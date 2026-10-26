@@ -175,6 +175,24 @@ class TestOpsEndpoints:
         assert resp.status_code == 200
         assert 'items' in resp.get_json()['data']
 
+    def test_ops_attention_includes_stuck_run(self, app_full, client_full):
+        """A16：待处理队列含「卡死工单」——running 且无租约锁。"""
+        _write_route('bugfix', BUGFIX_STEPS)
+        card = _create_card(client_full)
+        with app_full.app_context():
+            from modules.traveler.models import TravelerRun
+            from extensions import db
+            run = TravelerRun(card_id=card['id'], step='提出', status='running')
+            db.session.add(run)
+            db.session.commit()
+
+        resp = client_full.get('/api/ops/attention')
+        assert resp.status_code == 200
+        items = resp.get_json()['data']['items']
+        stuck = [it for it in items if it['type'] == 'stuck_run']
+        assert stuck, items
+        assert stuck[0]['link'] == '/traveler?card=%s' % card['id']
+
 
 class TestReapInterrupted:
     def test_reap(self, app_full, client_full):

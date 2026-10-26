@@ -170,7 +170,7 @@ def ops_status():
 
 @traveler_bp.route('/api/ops/attention')
 def ops_attention():
-    """作业段「待处理」（A16：原 /api/home/attention 搬入）。"""
+    """作业段「待处理」（A16：自原工作台待处理队列迁入）。"""
     items = []
     try:
         from modules.wiki.models import WikiPage
@@ -210,6 +210,28 @@ def ops_attention():
                 'link': '/automation',
                 'action_label': '查看',
             })
+    except Exception:
+        pass
+
+    try:
+        # 卡死工单（R2.5 待处理队列三要素之一，A16）：口径与 ops_status 的 stuck 一致
+        stuck = dispatch.stuck_runs()
+        if stuck:
+            first = stuck[0]
+            if len(stuck) == 1:
+                items.append({
+                    'type': 'stuck_run',
+                    'text': '工单 %s 卡死，待回收' % first.card_id,
+                    'link': '/traveler?card=%s' % first.card_id,
+                    'action_label': '查看',
+                })
+            else:
+                items.append({
+                    'type': 'stuck_run',
+                    'text': '%d 张工单卡死，待回收' % len(stuck),
+                    'link': '/traveler',
+                    'action_label': '查看',
+                })
     except Exception:
         pass
 

@@ -334,7 +334,17 @@
         fetchJSON('/api/traveler/cards').then(function (res) {
             cards = res.data || [];
             renderLanes();
+            applyCardDeepLink();
         }).catch(function () {});
+    }
+
+    function applyCardDeepLink() {
+        // 深链：/traveler?card=T001 直接打开该卡详情（A16 卡死工单 link 用）
+        var cardId = new URLSearchParams(window.location.search).get('card');
+        if (!cardId) return;
+        if (cards.some(function (c) { return c.id === cardId; })) {
+            select(cardId);
+        }
     }
 
     function loadRoutes() {

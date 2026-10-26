@@ -325,6 +325,25 @@ def reap_interrupted():
     return len(runs)
 
 
+def _is_stuck(run):
+    """判断单个 running run 是否卡死（A16 与 ops_status 共用的 stuck 口径）。"""
+    lock_path = _lock_path(run.card_id, run.step)
+    if not os.path.isfile(lock_path):
+        return True
+    pid, _ts = _read_lock(lock_path)
+    return not (pid is not None and _pid_alive(pid))
+
+
+def stuck_runs():
+    """卡死工单列表（A16 待处理队列「卡死工单」项）。
+
+    口径与 ops_status 的 stuck 完全一致：status=running 且（租约丢失/进程不存活）。
+    """
+    from modules.traveler.models import TravelerRun
+    runs = TravelerRun.query.filter_by(status='running').all()
+    return [run for run in runs if _is_stuck(run)]
+
+
 def ops_status():
     """作业状态（R2.6）：running / stuck 计数。
 
@@ -335,13 +354,8 @@ def ops_status():
     running = 0
     stuck = 0
     for run in runs:
-        lock_path = _lock_path(run.card_id, run.step)
-        if not os.path.isfile(lock_path):
+        if _is_stuck(run):
             stuck += 1
-            continue
-        pid, _ts = _read_lock(lock_path)
-        if pid is not None and _pid_alive(pid):
-            running += 1
         else:
-            stuck += 1
+            running += 1
     return {'running': running, 'stuck': stuck}
