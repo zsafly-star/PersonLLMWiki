@@ -23,20 +23,28 @@
     <script src="{{ url_for('static', filename='lib/chart.js') }}"></script>
 </head>
 <body>
+    {% comment %}
+    v1.3.0 R2.4 侧栏随段分治（D13）：
+    - wiki 组只出 Wiki·记忆·文章·图片；ops 组只出 工单·待办·自动化·共享中心
+    - 不出现分组标题文字（v0.3 被否的是分组文字，不是分治本身）
+    - 设置项在分组容器之外常显；从作业段进设置靠 ?from=ops 保组别，
+      否则设置页（active_view='settings' 回落 wiki 组）会把知识组 4 项
+      渲染进作业 iframe
+    {% endcomment %}
+    {% set ops_views = ['todo','automation','shared','traveler'] %}
+    {% set av = request.args.get('from') or active_view|default('') %}
+    {% set nav_group = 'ops' if av in ops_views else 'wiki' %}
     <div class="index-root">
         <div class="index-aside">
             <div class="index-aside-root">
                 <div class="aside-item-container">
                     <div class="item-menu-container">
                         <div class="aside-item item-user top-user">
-                            <div class="user-avatar" onclick="location.href='/settings'" style="cursor:pointer" role="button" tabindex="0" aria-label="用户头像，前往设置">
+                            <div class="user-avatar" onclick="location.href='/settings?from={{ nav_group }}'" style="cursor:pointer" role="button" tabindex="0" aria-label="用户头像，前往设置">
                                 <svg id="sidebar-avatar" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                             </div>
                         </div>
-                        <a href="/home" data-nav class="item-menu {% if active_view == 'home' %}is-active{% endif %}" aria-label="工作台">
-                            <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                            <span>工作台</span>
-                        </a>
+                        {% if nav_group == 'wiki' %}
                         <a href="/wiki" data-nav class="item-menu {% if active_view == 'wiki' %}is-active{% endif %}" aria-label="Wiki">
                             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
                             <span>Wiki</span>
@@ -53,6 +61,12 @@
                             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
                             <span>图片</span>
                         </a>
+                        {% endif %}
+                        {% if nav_group == 'ops' %}
+                        <a href="/traveler" data-nav class="item-menu {% if active_view == 'traveler' %}is-active{% endif %}" aria-label="工单">
+                            <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h4"/><path d="M7 14h10"/></svg>
+                            <span>工单</span>
+                        </a>
                         <a href="/todo" data-nav class="item-menu {% if active_view == 'todo' %}is-active{% endif %}" aria-label="待办">
                             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                             <span>待办</span>
@@ -65,8 +79,9 @@
                             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             <span>共享中心</span>
                         </a>
+                        {% endif %}
                     </div>
-                    <a href="/settings" data-nav class="aside-item item-setting {% if active_view == 'settings' %}is-active{% endif %}" aria-label="设置">
+                    <a href="/settings?from={{ nav_group }}" data-nav class="aside-item item-setting {% if active_view == 'settings' %}is-active{% endif %}" aria-label="设置">
                         <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                     </a>
                 </div>
@@ -86,6 +101,13 @@
             fn();
         }
     };
+
+    // v1.3.0 R2.7 三段刷新协议：壳层切到本段时发 {type:'refresh'}，页面自刷。
+    // 本协议只做刷新，不承担任何跨段跳转（跨段只走顶栏）。
+    window.addEventListener('message', function(e) {
+        if (e.origin !== location.origin) return;
+        if (e.data && e.data.type === 'refresh') location.reload();
+    });
     </script>
 
     <script src="{{ url_for('static', filename='js/index.js') }}"></script>
