@@ -1,4 +1,4 @@
-from flask import Flask, request
+from flask import Flask, request, redirect, url_for
 from flask_cors import CORS
 from config import Config, APP_NAME, APP_VERSION
 from extensions import db
@@ -50,6 +50,12 @@ app.register_blueprint(automation_bp)
 app.register_blueprint(agent_bp)
 app.register_blueprint(shared_bp)
 app.register_blueprint(memory_bp)
+
+@app.route('/')
+def index():
+    """浏览器访问 / 统一进入 Wiki/DSH 模式壳（自 home_bp 迁入，v1.3.0 R1.6）。"""
+    return redirect(url_for('agent.shell'))
+
 
 @app.route('/api')
 def api_index():
