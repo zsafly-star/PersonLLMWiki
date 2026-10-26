@@ -141,20 +141,3 @@ def home_attention():
         pass
 
     return jsonify({'code': 200, 'data': {'items': items}})
-
-
-@home_bp.route('/api/scheduler/status')
-def scheduler_status():
-    """定时任务调度器状态"""
-    from common.scheduler import get_scheduler_status
-    return jsonify({'code': 200, 'data': get_scheduler_status()})
-
-
-@home_bp.route('/api/scheduler/trigger/<job_id>', methods=['POST'])
-def trigger_scheduler_job(job_id):
-    """手动触发定时任务"""
-    from common.scheduler import trigger_job_now
-    ok, msg = trigger_job_now(job_id)
-    if ok:
-        return jsonify({'code': 200, 'message': msg})
-    return jsonify({'code': 400, 'message': msg})

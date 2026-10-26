@@ -1,7 +1,7 @@
 """自动化任务路由。"""
 import threading
 from datetime import datetime, date
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, jsonify
 from extensions import db
 from common.response import success_response, error_response
 from .models import AutomationTask, TaskRun
@@ -182,3 +182,22 @@ def toggle_task(task_id):
 
     _refresh_scheduler()
     return success_response(task.to_dict(), '已切换状态')
+
+
+# ────────────────── 调度器 API（自 home_bp 迁入，路径原样保留） ──────────────────
+
+@automation_bp.route('/api/scheduler/status')
+def scheduler_status():
+    """定时任务调度器状态"""
+    from common.scheduler import get_scheduler_status
+    return jsonify({'code': 200, 'data': get_scheduler_status()})
+
+
+@automation_bp.route('/api/scheduler/trigger/<job_id>', methods=['POST'])
+def trigger_scheduler_job(job_id):
+    """手动触发定时任务"""
+    from common.scheduler import trigger_job_now
+    ok, msg = trigger_job_now(job_id)
+    if ok:
+        return jsonify({'code': 200, 'message': msg})
+    return jsonify({'code': 400, 'message': msg})
