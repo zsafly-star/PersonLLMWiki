@@ -199,10 +199,40 @@ def _execute_automation_task(task_id):
     try:
         from app import app
         with app.app_context():
+            from modules.automation.models import AutomationTask
+            task = AutomationTask.query.get(task_id)
+            if task and _is_traveler_task(task):
+                _execute_traveler_task(task)
+                return
             from common.automation_runner import run_task
             run_task(task_id, trigger='scheduled')
     except Exception as e:
         logger.error(f'[Scheduler] 自动化任务 #{task_id} 执行失败: {e}')
+
+
+def _is_traveler_task(task):
+    """判断自动化任务是否随工单巡检任务（schedule_config 含 traveler 标记）。"""
+    if not task.schedule_config:
+        return False
+    try:
+        cfg = json.loads(task.schedule_config)
+        return bool(cfg.get('traveler'))
+    except (ValueError, TypeError):
+        return False
+
+
+def _execute_traveler_task(task):
+    """执行随工单巡检任务：改走 dispatch.run_step（trigger=cron）。"""
+    cfg = json.loads(task.schedule_config)
+    traveler = cfg.get('traveler', {})
+    card_id = traveler.get('card_id')
+    step = traveler.get('step')
+    if not card_id or not step:
+        logger.warning(f'[Scheduler] traveler 任务 #{task.id} 缺 card_id/step')
+        return
+    from common import dispatch
+    result = dispatch.run_step(card_id, step, trigger='cron')
+    logger.info(f'[Scheduler] traveler 任务 #{task.id} 触发结果: {result}')
 
 
 def _make_auto_wrapper(task_id):

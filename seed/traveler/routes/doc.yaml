@@ -1,0 +1,8 @@
+route: doc
+version: 2
+title: 文档/方案（无测试可跑，自检无意义）
+steps:
+  - {id: 提出, type: 开卡, actor: 提出方, exit: "§1 齐全 + 验收判据 A1..An 可执行"}
+  - {id: 制作, type: 制作, actor: 开发方, exit: "delivered + evidence"}
+  - {id: 专检, type: 检验, actor: 专检方, gate: [独立通道], on_fail: 制作}
+  - {id: 收口, type: 收口, actor: system, exit: "写 INDEX + 置 verified"}

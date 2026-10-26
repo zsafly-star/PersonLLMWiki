@@ -46,6 +46,9 @@ class Config:
     INSTANCE_PATH = os.path.join(USER_DATA_DIR, 'instance')
     MCP_DIR = os.path.join(USER_DATA_DIR, 'mcp')
     SKILLS_DIR = os.path.join(USER_DATA_DIR, 'skills')
+    # 随工单运行事实目录（卡/路线/角色，v1.3.0 P3）：与 RESOURCE_BASE_PATH 分开，
+    # 卡是运行事实、不是知识资产（D8/R3.10）
+    TRAVELER_PATH = os.path.join(USER_DATA_DIR, 'traveler')
 
     RESOURCE_BASE_PATH = os.getenv('RESOURCE_BASE_PATH',
                                    os.path.join(USER_DATA_DIR, 'resource'))

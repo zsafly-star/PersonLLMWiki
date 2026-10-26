@@ -22,6 +22,7 @@ def app_full(tmp_path, monkeypatch):
         article_bp, folder_bp, picture_bp,
         todo_bp, plan_bp, settings_bp,
         agent_bp, shared_bp, memory_bp,
+        traveler_bp,
     )
     from modules.wiki import wiki_bp
     from modules.weather import weather_bp
@@ -46,6 +47,7 @@ def app_full(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, 'INSTANCE_PATH', str(instance_dir))
     monkeypatch.setattr(Config, 'IMAGE_PATH', str(resource_dir / 'img'))
     monkeypatch.setattr(Config, 'ATTACHMENT_PATH', str(resource_dir / 'attachments'))
+    monkeypatch.setattr(Config, 'TRAVELER_PATH', str(resource_dir / 'traveler'))
 
     app = Flask(
         __name__,
@@ -80,6 +82,7 @@ def app_full(tmp_path, monkeypatch):
     app.register_blueprint(agent_bp)
     app.register_blueprint(shared_bp)
     app.register_blueprint(memory_bp)
+    app.register_blueprint(traveler_bp)
 
     # `/` → `/shell` 的 302 住在 app 层（src/app.py，v1.3.0 R1.6），
     # 不属于任何 blueprint；此处镜像注册同一行为

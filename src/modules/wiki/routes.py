@@ -284,12 +284,12 @@ def analyze_concept():
         if fd:
             title = fd['frontmatter'].get('title', slug)
 
-    from common import dsh_bridge
-    result = dsh_bridge.run_headless(f'分析概念 {title}')
-    if not result.get('success'):
-        return error_response(result.get('error') or 'DSH 深入分析失败', 502)
+    from common import dispatch
+    result = dispatch.run_adhoc(f'分析概念 {title}')
+    if not result.get('ok'):
+        return error_response(result.get('detail') or 'DSH 深入分析失败', 502)
 
-    return success_response({'title': title, 'output': result.get('output', '')}, '深入分析完成')
+    return success_response({'title': title, 'output': result.get('detail', '')}, '深入分析完成')
 
 
 @wiki_bp.route('/api/wiki/graph', methods=['GET'])

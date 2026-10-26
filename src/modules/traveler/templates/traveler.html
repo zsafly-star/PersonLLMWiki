@@ -1,0 +1,388 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .tr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .tr-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 12px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); }
+    .tr-top-left { display: flex; align-items: baseline; gap: 12px; }
+    .tr-h1 { font-size: 20px; font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .tr-subtitle { font-size: 12px; color: var(--color-muted, #64748B); }
+    .tr-top-right { display: flex; gap: 8px; }
+    .tr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; }
+    .tr-btn-primary { background: var(--wk-teal, #0D9488); border-color: var(--wk-teal, #0D9488); color: #fff; }
+    .tr-btn-primary:hover { filter: brightness(1.05); }
+    .tr-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* 三栏 */
+    .tr-layout { display: flex; flex: 1; min-height: 0; }
+    .tr-lanes { width: 220px; min-width: 180px; flex: 0 0 auto; border-right: 1px solid var(--color-border-light, #E2E8F0); overflow-y: auto; padding: 12px 10px; }
+    .tr-detail { flex: 1; min-width: 460px; overflow-y: auto; padding: 16px 20px; }
+    .tr-chat { width: 320px; min-width: 240px; flex: 0 0 auto; border-left: 1px solid var(--color-border-light, #E2E8F0); display: flex; flex-direction: column; }
+    .tr-chat-frame { flex: 1; border: 0; width: 100%; height: 100%; }
+    .tr-chat-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--color-muted, #64748B); font-size: 13px; padding: 20px; text-align: center; }
+
+    /* 泳道 */
+    .tr-lane { margin-bottom: 4px; }
+    .tr-lane-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; font-size: 12px; color: var(--color-muted, #64748B); border-bottom: 1px dashed var(--color-border, #334155); }
+    .tr-lane-count { background: var(--color-primary-lightest, #FDF2F8); color: var(--color-primary, #DB2777); border-radius: 10px; padding: 1px 7px; font-size: 11px; }
+    .tr-lane-body { padding: 6px 0; }
+    .tr-card-pill { display: block; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--color-border-light, #E2E8F0); margin-bottom: 6px; cursor: pointer; background: var(--wk-white, #fff); transition: border-color .15s; }
+    .tr-card-pill:hover { border-color: var(--wk-teal, #0D9488); }
+    .tr-card-pill.is-active { border-color: var(--wk-teal, #0D9488); box-shadow: 0 0 0 1px var(--wk-teal, #0D9488); }
+    .tr-card-pill-id { font-size: 12px; font-weight: 700; color: var(--wk-teal, #0D9488); }
+    .tr-card-pill-title { font-size: 13px; color: var(--wk-ink, #1E293B); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* 卡详情 */
+    .tr-detail-empty { color: var(--color-muted, #64748B); font-size: 14px; text-align: center; padding: 60px 0; }
+    .tr-detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .tr-detail-title { font-size: 17px; font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .tr-detail-meta { font-size: 12px; color: var(--color-muted, #64748B); margin-top: 3px; }
+    .tr-status-badge { padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+    .tr-status-active { background: var(--wk-amber, #D97706); color: #fff; }
+    .tr-status-verified { background: var(--wk-green, #059669); color: #fff; }
+
+    /* 工艺路线图（R3.8） */
+    .tr-flow { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 0; padding: 18px 0 22px; }
+    .tr-step { position: relative; width: 118px; border-radius: var(--wk-radius, 10px); padding: 12px 10px 10px; text-align: center; border: 1px solid var(--color-border, #334155); background: var(--wk-white, #fff); transition: none; }
+    .tr-step .tr-step-id { font-size: 14px; font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-step .tr-step-actor { font-size: 11px; color: var(--color-muted, #64748B); margin-top: 4px; }
+    .tr-step .tr-step-check { position: absolute; top: 8px; right: 8px; font-size: 14px; color: var(--wk-teal, #0D9488); display: none; }
+    /* 已过 */
+    .tr-step.done { border: 1px solid var(--color-border, #334155); border-left: 4px solid var(--wk-teal, #0D9488); }
+    .tr-step.done .tr-step-check { display: inline; }
+    .tr-step.done .tr-step-id { color: var(--color-muted, #64748B); }
+    /* 当前 */
+    .tr-step.current { border: 2px solid var(--wk-teal, #0D9488); box-shadow: 0 0 0 3px rgba(13, 148, 136, .18); }
+    .tr-step.current .tr-step-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--wk-teal, #0D9488); margin-left: 4px; animation: tr-breathe 1.4s ease-in-out infinite; }
+    /* 未到 */
+    .tr-step.todo { border: 1px dashed var(--color-border, #334155); background: var(--wk-snow, #F8FAFC); }
+    .tr-step.todo .tr-step-id { color: var(--color-muted, #64748B); }
+    /* 跳过 */
+    .tr-step.skipped { border: 1px dashed var(--color-border, #334155); background: var(--wk-snow, #F8FAFC); }
+    .tr-step.skipped .tr-step-id { color: var(--color-muted, #64748B); }
+    .tr-step.skipped .tr-step-skip { font-size: 11px; color: var(--color-muted, #64748B); margin-top: 4px; }
+    @keyframes tr-breathe { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+    /* 连接线（C3 伪元素，不上 SVG） */
+    .tr-arrow { width: 28px; height: 1px; align-self: center; background: var(--color-border, #334155); margin: 0 2px; }
+    .tr-arrow.pending { background: transparent; background-image: linear-gradient(to right, var(--color-border, #334155) 40%, transparent 40%); background-size: 8px 1px; background-repeat: repeat-x; }
+    .tr-arrow.current { background: var(--wk-teal, #0D9488); }
+    /* 退回角标（C3：红虚线退回，先用角标） */
+    .tr-reject { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--wk-red, #DC2626); }
+
+    .tr-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .tr-section { margin-top: 16px; }
+    .tr-section-title { font-size: 13px; font-weight: 600; color: var(--wk-ink, #1E293B); margin-bottom: 8px; }
+    .tr-body { font-size: 13px; color: var(--wk-stone, #475569); line-height: 1.7; white-space: pre-wrap; }
+    .tr-workspace { font-size: 12px; color: var(--color-muted, #64748B); }
+
+    /* 空状态（R3.10） */
+    .tr-empty { padding: 40px 20px; text-align: center; }
+    .tr-empty-hint { color: var(--color-muted, #64748B); font-size: 13px; margin-bottom: 18px; }
+    .tr-route-cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .tr-route-card { width: 200px; border: 1px solid var(--color-border-light, #E2E8F0); border-radius: var(--wk-radius, 10px); padding: 16px; text-align: left; cursor: pointer; background: var(--wk-white, #fff); }
+    .tr-route-card:hover { border-color: var(--wk-teal, #0D9488); }
+    .tr-route-card-name { font-size: 15px; font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .tr-route-card-desc { font-size: 12px; color: var(--color-muted, #64748B); margin-top: 6px; }
+    .tr-route-card-steps { font-size: 11px; color: var(--wk-teal, #0D9488); margin-top: 8px; }
+
+    /* 弹窗复用现有 am-modal */
+    .tr-form-field { display: block; margin-bottom: 12px; }
+    .tr-form-field span { display: block; font-size: 12px; color: var(--color-muted, #64748B); margin-bottom: 4px; }
+    .tr-form-field input, .tr-form-field select, .tr-form-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--color-border, #334155); border-radius: 8px; font-size: 13px; background: var(--wk-white, #fff); color: var(--wk-ink, #1E293B); }
+</style>
+
+<div class="tr-page">
+    <header class="tr-top">
+        <div class="tr-top-left">
+            <h1 class="tr-h1">工单</h1>
+            <span class="tr-subtitle">随工单 · 三栏工作台</span>
+        </div>
+        <div class="tr-top-right">
+            <button class="tr-btn tr-btn-primary" onclick="openCreateCard()">建卡</button>
+        </div>
+    </header>
+
+    <div class="tr-layout">
+        <aside class="tr-lanes" id="tr-lanes">
+            <div class="am-loading">加载中…</div>
+        </aside>
+        <main class="tr-detail" id="tr-detail">
+            <div class="tr-detail-empty">从左侧选择一张卡，或点击「建卡」开始</div>
+        </main>
+        <aside class="tr-chat" id="tr-chat">
+            <div class="tr-chat-placeholder">DSH 会话加载中…</div>
+        </aside>
+    </div>
+
+    <!-- 建卡弹窗 -->
+    <div class="am-modal-overlay" id="tr-create-modal" style="display:none" onclick="if(event.target===this)closeCreateCard()">
+        <div class="am-modal" style="max-width:520px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">建卡</h3>
+                <button class="am-modal-close" onclick="closeCreateCard()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body">
+                <label class="tr-form-field">
+                    <span>路线</span>
+                    <select id="tr-create-route"></select>
+                </label>
+                <label class="tr-form-field">
+                    <span>标题</span>
+                    <input id="tr-create-title" type="text" placeholder="随工单标题">
+                </label>
+                <label class="tr-form-field">
+                    <span>目标仓库（workspace，可选）</span>
+                    <input id="tr-create-workspace" type="text" placeholder="D:/repo/xxx">
+                </label>
+                <label class="tr-form-field">
+                    <span>需求描述（可选）</span>
+                    <textarea id="tr-create-body" rows="4" placeholder="背景、目标、验收判据…"></textarea>
+                </label>
+            </div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="closeCreateCard()">取消</button>
+                <button class="am-btn-primary" onclick="submitCreateCard()">创建</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var routes = [];
+    var cards = [];
+    var activeCardId = null;
+    var pollTimer = null;
+
+    function q(sel) { return document.querySelector(sel); }
+
+    function fetchJSON(url, opts) {
+        return fetch(url, opts).then(function (r) {
+            return r.json().then(function (body) {
+                if (!r.ok && body && body.code) throw new Error(body.message || ('HTTP ' + r.status));
+                return body;
+            });
+        });
+    }
+
+    // 泳道列顺序（所有路线工序并集，去重保序）
+    function laneOrder() {
+        var seen = [];
+        routes.forEach(function (rt) {
+            (rt.steps || []).forEach(function (s) {
+                if (seen.indexOf(s.id) === -1) seen.push(s.id);
+            });
+        });
+        return seen;
+    }
+
+    function renderLanes() {
+        var lanes = q('#tr-lanes');
+        var order = laneOrder();
+        if (cards.length === 0) {
+            lanes.innerHTML = '<div class="tr-empty"><div class="tr-empty-hint">还没有随工单</div>' +
+                '<div class="tr-route-cards">' + routeTemplateCards() + '</div></div>';
+            return;
+        }
+        var html = '';
+        order.forEach(function (lane) {
+            var inLane = cards.filter(function (c) { return c.current_step === lane; });
+            html += '<div class="tr-lane">' +
+                '<div class="tr-lane-head"><span>' + lane + '</span><span class="tr-lane-count">' + inLane.length + '</span></div>' +
+                '<div class="tr-lane-body">' +
+                inLane.map(function (c) {
+                    return '<div class="tr-card-pill' + (c.id === activeCardId ? ' is-active' : '') + '" onclick="__tr.select(\'' + c.id + '\')">' +
+                        '<div class="tr-card-pill-id">' + c.id + '</div>' +
+                        '<div class="tr-card-pill-title">' + esc(c.title) + '</div>' +
+                        '</div>';
+                }).join('') +
+                '</div></div>';
+        });
+        lanes.innerHTML = html;
+    }
+
+    function routeTemplateCards() {
+        return routes.map(function (rt) {
+            var steps = (rt.steps || []).map(function (s) { return s.id; }).join('→');
+            return '<div class="tr-route-card" onclick="__tr.createFromRoute(\'' + rt.key + '\')">' +
+                '<div class="tr-route-card-name">' + esc(rt.title || rt.key) + '</div>' +
+                '<div class="tr-route-card-desc">' + esc(rt.key) + '@v' + rt.version + '</div>' +
+                '<div class="tr-route-card-steps">' + esc(steps) + '</div>' +
+                '</div>';
+        }).join('');
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // 工序四态（A12）
+    function stepState(step, card) {
+        var sig = (card.steps && card.steps[step.id]) || {};
+        if (sig.skip) return 'skipped';
+        if (sig.done) return 'done';
+        if (card.current_step === step.id) return 'current';
+        return 'todo';
+    }
+
+    function renderFlow(route, card) {
+        var steps = route.steps || [];
+        var html = '<div class="tr-flow">';
+        steps.forEach(function (s, i) {
+            var state = stepState(s, card);
+            var sig = (card.steps && card.steps[s.id]) || {};
+            var cls = 'tr-step ' + state;
+            html += '<div class="' + cls + '">' +
+                '<span class="tr-step-check">✓</span>' +
+                '<div class="tr-step-id">' + esc(s.id) + (state === 'current' ? '<span class="tr-step-dot"></span>' : '') + '</div>' +
+                '<div class="tr-step-actor">' + esc(s.actor || '') + '</div>';
+            if (state === 'skipped') {
+                html += '<div class="tr-step-skip">跳过（' + esc(sig.reason || '未注明') + '）</div>';
+            }
+            if (sig.failed && s.on_fail) {
+                html += '<span class="tr-reject">↩ 退</span>';
+            }
+            html += '</div>';
+            if (i < steps.length - 1) {
+                var arrowCls = 'tr-arrow';
+                if (state === 'current') arrowCls += ' current';
+                else if (state === 'todo' || state === 'skipped') arrowCls += ' pending';
+                html += '<div class="' + arrowCls + '"></div>';
+            }
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function renderDetail(card, route) {
+        var detail = q('#tr-detail');
+        var statusCls = card.status === 'verified' ? 'tr-status-verified' : 'tr-status-active';
+        var statusText = card.status === 'verified' ? '已收口' : '进行中';
+        var html = '<div class="tr-detail-head">' +
+            '<div><div class="tr-detail-title">' + esc(card.id) + ' · ' + esc(card.title) + '</div>' +
+            '<div class="tr-detail-meta">' + esc(card.route) + ' · 当前工序：' + esc(card.current_step || '—') + '</div></div>' +
+            '<span class="tr-status-badge ' + statusCls + '">' + statusText + '</span></div>';
+        html += renderFlow(route, card);
+        if (card.workspace) {
+            html += '<div class="tr-workspace">目标仓库：' + esc(card.workspace) + '</div>';
+        }
+        if (card.body) {
+            html += '<div class="tr-section"><div class="tr-section-title">需求描述</div><div class="tr-body">' + esc(card.body) + '</div></div>';
+        }
+        html += '<div class="tr-actions">' +
+            '<button class="tr-btn tr-btn-primary" onclick="__tr.run(\'' + card.id + '\', \'' + esc(card.current_step || '') + '\')">跑这一道</button>' +
+            '<a class="tr-btn" href="/traveler/card/' + card.id + '/print" target="_blank">打印</a>' +
+            '</div>';
+        detail.innerHTML = html;
+    }
+
+    function select(cardId) {
+        activeCardId = cardId;
+        fetchJSON('/api/traveler/card/' + cardId).then(function (res) {
+            var data = res.data || {};
+            renderDetail(data.card, data.route);
+            renderLanes();
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    function run(cardId, step) {
+        if (!step) { showToast('当前没有可执行工序'); return; }
+        fetchJSON('/api/traveler/card/' + cardId + '/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ step: step })
+        }).then(function (res) {
+            var runId = res.data && res.data.run_id;
+            showToast('已受理，运行中…');
+            poll(runId, cardId);
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    function poll(runId, cardId) {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(function () {
+            fetchJSON('/api/traveler/run/' + runId).then(function (res) {
+                var run = res.data || {};
+                if (run.status === 'running') return;
+                clearInterval(pollTimer);
+                showToast(run.status === 'ok' ? '执行完成' : '执行失败');
+                loadCards();
+                if (cardId === activeCardId) select(cardId);
+            }).catch(function () { clearInterval(pollTimer); });
+        }, 1500);
+    }
+
+    function loadDsh() {
+        fetchJSON('/api/agent/status').then(function (res) {
+            var d = res.data || {};
+            var chat = q('#tr-chat');
+            if (d.url) {
+                chat.innerHTML = '<iframe class="tr-chat-frame" src="' + esc(d.url) + '"></iframe>';
+            } else {
+                chat.innerHTML = '<div class="tr-chat-placeholder">DSH 未就绪</div>';
+            }
+        }).catch(function () {
+            q('#tr-chat').innerHTML = '<div class="tr-chat-placeholder">DSH 未就绪</div>';
+        });
+    }
+
+    function loadCards() {
+        fetchJSON('/api/traveler/cards').then(function (res) {
+            cards = res.data || [];
+            renderLanes();
+        }).catch(function () {});
+    }
+
+    function loadRoutes() {
+        fetchJSON('/api/traveler/routes').then(function (res) {
+            routes = res.data || [];
+            var sel = q('#tr-create-route');
+            sel.innerHTML = routes.map(function (rt) {
+                return '<option value="' + rt.key + '">' + esc(rt.title || rt.key) + ' (' + rt.key + '@v' + rt.version + ')</option>';
+            }).join('');
+            renderLanes();
+        }).catch(function () {});
+    }
+
+    function openCreateCard() { q('#tr-create-modal').style.display = 'flex'; }
+    function closeCreateCard() { q('#tr-create-modal').style.display = 'none'; }
+
+    function createFromRoute(routeKey) {
+        var sel = q('#tr-create-route');
+        sel.value = routeKey;
+        openCreateCard();
+    }
+
+    function submitCreateCard() {
+        var route = q('#tr-create-route').value;
+        var title = q('#tr-create-title').value.trim();
+        var workspace = q('#tr-create-workspace').value.trim();
+        var body = q('#tr-create-body').value.trim();
+        if (!title) { showToast('标题不能为空'); return; }
+        fetchJSON('/api/traveler/cards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ route: route, title: title, workspace: workspace, body: body })
+        }).then(function (res) {
+            closeCreateCard();
+            showToast('建卡成功');
+            q('#tr-create-title').value = '';
+            q('#tr-create-workspace').value = '';
+            q('#tr-create-body').value = '';
+            loadCards();
+            select(res.data.id);
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    window.__tr = { select: select, run: run, createFromRoute: createFromRoute };
+
+    loadRoutes();
+    loadCards();
+    loadDsh();
+})();
+</script>
+{% endblock %}

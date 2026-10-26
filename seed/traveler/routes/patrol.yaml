@@ -1,0 +1,7 @@
+route: patrol
+version: 1
+title: 定时只读检查（无制作工序，D12 豁免）
+steps:
+  - {id: 巡检, type: 巡检, actor: system, exit: "只读检查：漂移 / 超时 / 僵尸卡"}
+  - {id: 开卡, type: 开卡, actor: system, exit: "发现异常才开新卡", optional: true}
+  - {id: 收口, type: 收口, actor: system, exit: "写 INDEX + 置 verified"}

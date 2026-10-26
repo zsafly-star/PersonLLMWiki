@@ -79,6 +79,20 @@ WIKI_TODO_MISSING = [
     "ALTER TABLE todo_item ADD COLUMN status TEXT DEFAULT 'todo'",
 ]
 
+# traveler_run 表（v1.3.0 P3）：不属于 1.2.3 老库形态，仅出现在"现代库"形态里
+_TRAVELER_RUN = [
+    """CREATE TABLE traveler_run (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id VARCHAR(20) NOT NULL,
+        step VARCHAR(50) NOT NULL,
+        trigger VARCHAR(20) DEFAULT 'manual',
+        status VARCHAR(20) DEFAULT 'running',
+        result TEXT DEFAULT '',
+        started_at DATETIME,
+        finished_at DATETIME
+    )""",
+]
+
 
 class TestOldDbBaseline:
     def test_first_run_baselines_and_applies_missing(self, tmp_path):
@@ -87,10 +101,10 @@ class TestOldDbBaseline:
 
         applied, baseline = migrate.run_migrations(str(db))
 
-        # 缺的 4 列被补上
-        assert applied == 4
-        # 其余 12 项已具备 → 打基线
-        assert baseline == len(migrate.MIGRATIONS) - 4
+        # 缺的 4 列 + traveler_run 表被补上
+        assert applied == 5
+        # 其余已具备的项 → 打基线
+        assert baseline == len(migrate.MIGRATIONS) - 5
         assert 'provenance_refs' in _cols(db, 'wiki_page')
         assert 'status' in _cols(db, 'todo_item')
         assert 'automation_task' in _tables(db)
@@ -121,7 +135,7 @@ class TestOldDbBaseline:
 class TestModernDb:
     def test_up_to_date_db_all_baseline(self, tmp_path):
         db = tmp_path / 'modern.db'
-        _make_db(db, OLD_DB + WIKI_TODO_MISSING)
+        _make_db(db, OLD_DB + WIKI_TODO_MISSING + _TRAVELER_RUN)
 
         applied, baseline = migrate.run_migrations(str(db))
         assert applied == 0
@@ -141,8 +155,8 @@ class TestEdgeCases:
         _make_db(db, ["CREATE TABLE keepme (id INTEGER PRIMARY KEY)"])
 
         applied, baseline = migrate.run_migrations(str(db))
-        # 两个建表 + 建表 DDL 不含 schedule_config（保持与历史 ALTER 一致）→ 补一列
-        assert applied == 3
+        # 三个建表 + 建表 DDL 不含 schedule_config（保持与历史 ALTER 一致）→ 补一列
+        assert applied == 4
         assert 'automation_task' in _tables(db)
         assert 'schedule_config' in _cols(db, 'automation_task')
         # 已有的无关表不受影响
@@ -156,7 +170,7 @@ class TestEdgeCases:
         ])
 
         applied, _ = migrate.run_migrations(str(db))
-        assert applied == 3  # review_status / author / todo_item.status
+        assert applied == 4  # review_status / author / todo_item.status / traveler_run.table
         cols = _cols(db, 'wiki_page')
         assert {'provenance_refs', 'review_status', 'author'} <= cols
 

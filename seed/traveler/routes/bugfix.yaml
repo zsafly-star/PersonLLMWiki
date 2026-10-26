@@ -1,0 +1,9 @@
+route: bugfix
+version: 2
+title: 代码改动（有可执行门槛）
+steps:
+  - {id: 提出, type: 开卡, actor: 提出方, exit: "§1 齐全 + 验收判据 A1..An 可执行"}
+  - {id: 制作, type: 制作, actor: 开发方, exit: "delivered + evidence", gate: [合同, pytest, 拒绝用例]}
+  - {id: 自检, type: 自检, actor: 开发方, exit: "自跑绿"}
+  - {id: 专检, type: 检验, actor: 专检方, gate: [独立通道, 黄金值], on_fail: 制作}
+  - {id: 收口, type: 收口, actor: system, exit: "写 INDEX + 置 verified"}

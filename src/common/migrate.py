@@ -82,6 +82,19 @@ _AUTOMATION_TASK_RUN_DDL = """
     )
 """
 
+_TRAVELER_RUN_DDL = """
+    CREATE TABLE traveler_run (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id VARCHAR(20) NOT NULL,
+        step VARCHAR(50) NOT NULL,
+        trigger VARCHAR(20) DEFAULT 'manual',
+        status VARCHAR(20) DEFAULT 'running',
+        result TEXT DEFAULT '',
+        started_at DATETIME,
+        finished_at DATETIME
+    )
+"""
+
 MIGRATIONS = [
     # wiki_page：概念溯源三列
     {
@@ -161,6 +174,12 @@ MIGRATIONS = [
         'id': 'automation_task_run.table',
         'probe': _table_created('automation_task_run'),
         'sql': _AUTOMATION_TASK_RUN_DDL,
+    },
+    # traveler_run：随工单运行流水（v1.3.0 P3，D8 流水入库）
+    {
+        'id': 'traveler_run.table',
+        'probe': _table_created('traveler_run'),
+        'sql': _TRAVELER_RUN_DDL,
     },
 ]
 
