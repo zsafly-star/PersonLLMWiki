@@ -25,7 +25,7 @@
 
     /* 分段开关（迁自 base.html，落地为具体色值） */
     .dsh-switch { display: inline-flex; align-items: center; background: #F1F5F9; border-radius: 8px; padding: 2px; }
-    .dsh-switch .dsh-seg { appearance: none; border: none; background: transparent; color: #94A3B8; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 6px; cursor: pointer; line-height: 1.4; transition: background .15s, color .15s; }
+    .dsh-switch .dsh-seg { appearance: none; border: none; background: transparent; color: #94A3B8; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 6px; cursor: pointer; line-height: 1.4; transition: background .15s, color .15s; }
     .dsh-switch .dsh-seg:hover { color: #134E4A; }
     .dsh-switch .dsh-seg.is-active { background: #0D9488; color: #fff; }
 
@@ -36,6 +36,9 @@
     .dsh-status-badge.version_low { background: #FEF2F2; color: #991B1B; }
     .dsh-status-badge.not_installed { background: #F3F4F6; color: #4B5563; }
     .dsh-status-badge.starting { background: #EFF6FF; color: #1D4ED8; }
+    /* 作业状态（R2.6）：在跑=绿点，卡住=橙红点，与 DSH 徽章分开两类病症 */
+    .dsh-status-badge.ops-run { background: #ECFDF5; color: #065F46; }
+    .dsh-status-badge.ops-stuck { background: #FFF7ED; color: #9A3412; }
 
     /* 窗口控制按钮 */
     .shell-bar-right { display: flex; align-items: center; margin-left: auto; height: 100%; }
@@ -102,8 +105,10 @@
             <div class="dsh-switch" id="dsh-switch" role="tablist" aria-label="模式切换">
                 <button class="dsh-seg is-active" id="seg-wiki" type="button" data-mode="wiki" role="tab" aria-selected="true">Wiki</button>
                 <button class="dsh-seg" id="seg-dsh" type="button" data-mode="dsh" role="tab" aria-selected="false">DSH</button>
+                <button class="dsh-seg" id="seg-ops" type="button" data-mode="ops" role="tab" aria-selected="false">作业</button>
             </div>
             <span class="dsh-status-badge" id="dsh-status-badge" title="检测中…">DSH 检测中…</span>
+            <span class="dsh-status-badge ops-run" id="ops-status-badge" title="作业状态" style="display:none;">作业</span>
         </div>
         <div class="shell-bar-right" id="shell-bar-right">
             <button class="win-btn" id="win-min" type="button" aria-label="最小化" title="最小化">
@@ -120,6 +125,7 @@
     <div class="shell-stage">
         <iframe id="iframe-wiki" src="{{ url_for('home.home') }}" title="PersonLLMWiki" allow="clipboard-read; clipboard-write"></iframe>
         <iframe id="iframe-dsh" style="display:none;" title="DeepSeek Harness" allow="clipboard-read; clipboard-write"></iframe>
+        <iframe id="iframe-ops" style="display:none;" data-src="/traveler" title="作业" allow="clipboard-read; clipboard-write"></iframe>
         <div class="shell-mask" id="dsh-mask">
             <div class="icon err" id="dsh-mask-icon">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>

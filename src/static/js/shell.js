@@ -6,22 +6,37 @@
  */
 (function () {
     var MODE_KEY = 'dsh_shell_mode';
+    var MODES = ['wiki', 'dsh', 'ops'];
     var STATUS_LABEL = { running: 'DSH 在线', starting: 'DSH 启动中，首次初始化可能需几分钟', not_running: 'DSH 未运行', version_low: 'DSH 版本过低', not_installed: 'DSH 未装' };
     var STATUS_SHORT = { running: 'DSH 在线', starting: 'DSH 启动中', not_running: 'DSH 未运行', version_low: 'DSH 版本过低', not_installed: 'DSH 未装' };
 
-    var currentMode = localStorage.getItem(MODE_KEY) === 'dsh' ? 'dsh' : 'wiki';
+    // R2.2 深链：/shell?mode=wiki|dsh|ops，URL 优先于 localStorage。
+    // 深链不走 switchMode（绕过 not_installed/version_low 的业务拦截），
+    // 直接设 currentMode → applyMode()，异常状态交给现有 mask 渲染。
+    function initialMode() {
+        var m = null;
+        try { m = new URLSearchParams(location.search).get('mode'); } catch (e) {}
+        if (MODES.indexOf(m) >= 0) return m;
+        m = localStorage.getItem(MODE_KEY);
+        return MODES.indexOf(m) >= 0 ? m : 'wiki';
+    }
+
+    var currentMode = initialMode();
     var dshStatus = null;
     // 已加载到 iframe 的 DSH URL（null 表示尚未加载）；url 变化（裸地址→带 token）时重载
     var dshLoadedUrl = null;
     var statusLoaded = false;
     var pollCount = 0;
     var maximized = false;
+    // R2.1 作业段懒加载：切过去才把 data-src 写入 src（照抄 dshLoadedUrl 那套）
+    var opsLoaded = false;
 
     var els = {
         shellBar: document.getElementById('shell-bar'),
         segSwitch: document.getElementById('dsh-switch'),
         iframeWiki: document.getElementById('iframe-wiki'),
         iframeDsh: document.getElementById('iframe-dsh'),
+        iframeOps: document.getElementById('iframe-ops'),
         mask: document.getElementById('dsh-mask'),
         maskIcon: document.getElementById('dsh-mask-icon'),
         maskTitle: document.getElementById('dsh-mask-title'),
@@ -29,7 +44,9 @@
         maskActions: document.getElementById('dsh-mask-actions'),
         segWiki: document.getElementById('seg-wiki'),
         segDsh: document.getElementById('seg-dsh'),
+        segOps: document.getElementById('seg-ops'),
         statusBadge: document.getElementById('dsh-status-badge'),
+        opsBadge: document.getElementById('ops-status-badge'),
         winMin: document.getElementById('win-min'),
         winMax: document.getElementById('win-max'),
         winClose: document.getElementById('win-close'),
@@ -79,11 +96,13 @@
     window.__setWinState = setWinState;
 
     function updateSeg() {
-        var dshOn = currentMode === 'dsh';
-        els.segWiki.classList.toggle('is-active', !dshOn);
-        els.segDsh.classList.toggle('is-active', dshOn);
-        els.segWiki.setAttribute('aria-selected', String(!dshOn));
-        els.segDsh.setAttribute('aria-selected', String(dshOn));
+        // 三段显式三值：每段只在自己激活时亮
+        els.segWiki.classList.toggle('is-active', currentMode === 'wiki');
+        els.segDsh.classList.toggle('is-active', currentMode === 'dsh');
+        els.segOps.classList.toggle('is-active', currentMode === 'ops');
+        els.segWiki.setAttribute('aria-selected', String(currentMode === 'wiki'));
+        els.segDsh.setAttribute('aria-selected', String(currentMode === 'dsh'));
+        els.segOps.setAttribute('aria-selected', String(currentMode === 'ops'));
     }
 
     function renderStatus() {
@@ -131,10 +150,30 @@
         }
     }
 
+    // R2.2：切换时 replaceState 回写 ?mode=（供桌面快捷方式/文档链接直达）
+    function syncUrlMode() {
+        try {
+            var u = new URL(location.href);
+            u.searchParams.set('mode', currentMode);
+            history.replaceState(null, '', u);
+        } catch (e) {}
+    }
+
+    // R2.7 三段刷新协议：切到某段时让目标 iframe 自刷一次。
+    // 只做刷新，不承担任何跨段跳转（D13：跨段只走顶栏）。
+    function notifyMode(mode) {
+        var frame = mode === 'wiki' ? els.iframeWiki : mode === 'dsh' ? els.iframeDsh : els.iframeOps;
+        if (!frame) return;
+        try { frame.contentWindow.postMessage({ type: 'refresh' }, location.origin); } catch (e) {}
+    }
+
     function applyMode() {
+        var wikiOn = currentMode === 'wiki';
         var dshOn = currentMode === 'dsh';
-        els.iframeWiki.style.display = dshOn ? 'none' : '';
+        var opsOn = currentMode === 'ops';
+        els.iframeWiki.style.display = wikiOn ? '' : 'none';
         els.iframeDsh.style.display = dshOn ? '' : 'none';
+        els.iframeOps.style.display = opsOn ? '' : 'none';
         els.mask.classList.toggle('show', statusLoaded && dshOn && !canUseDsh());
         updateSeg();
 
@@ -142,7 +181,13 @@
             els.iframeDsh.src = dshStatus.url;
             dshLoadedUrl = dshStatus.url;
         }
+        // R2.1 作业段懒加载：初始 src 在 data-src 上，首次切到才加载
+        if (opsOn && !opsLoaded && els.iframeOps && els.iframeOps.dataset.src) {
+            els.iframeOps.src = els.iframeOps.dataset.src;
+            opsLoaded = true;
+        }
         localStorage.setItem(MODE_KEY, currentMode);
+        syncUrlMode();
     }
 
     function switchMode(mode) {
@@ -156,10 +201,14 @@
                 return;
             }
             currentMode = 'dsh';
+        } else if (mode === 'ops') {
+            // 作业段自身不依赖 DSH 在线（能否跑卡由页面内自行提示）
+            currentMode = 'ops';
         } else {
             currentMode = 'wiki';
         }
         applyMode();
+        notifyMode(currentMode);
     }
 
     function startDsh() {
@@ -184,6 +233,33 @@
             });
     }
 
+    // R2.6 作业状态徽章：● N 在跑 / M 卡住。
+    // 「卡住」定义见 dispatch（running 且 租约超时/进程不存在/重启后未收口）。
+    // 端点未上线（404）时徽章隐藏，不打扰。
+    function renderOpsBadge(running, stuck) {
+        if (!els.opsBadge) return;
+        var has = running > 0 || stuck > 0;
+        els.opsBadge.style.display = has ? '' : 'none';
+        if (!has) return;
+        els.opsBadge.className = 'dsh-status-badge ' + (stuck > 0 ? 'ops-stuck' : 'ops-run');
+        var text = '作业 ' + running + ' 在跑';
+        if (stuck > 0) text += ' / ' + stuck + ' 卡住';
+        els.opsBadge.textContent = text;
+        els.opsBadge.title = stuck > 0
+            ? '有 ' + stuck + ' 个工序执行卡住（租约超时或进程消失）'
+            : '有 ' + running + ' 个工序正在执行';
+    }
+
+    function refreshOpsStatus() {
+        fetch('/api/ops/status')
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (res) {
+                var d = (res && res.data) || {};
+                renderOpsBadge(d.running || 0, d.stuck || 0);
+            })
+            .catch(function () { if (els.opsBadge) els.opsBadge.style.display = 'none'; });
+    }
+
     function refreshStatus() {
         fetch('/api/agent/status')
             .then(function (r) { return r.json(); })
@@ -205,6 +281,8 @@
     function schedulePoll() {
         pollCount++;
         var delay = pollCount < 3 ? 2000 : 10000;
+        // R2.6：作业状态复用同一轮询节奏，不另起一套打点
+        refreshOpsStatus();
         setTimeout(refreshStatus, delay);
     }
 
@@ -296,8 +374,10 @@
     // 栏上开关直接切换模式
     els.segWiki.addEventListener('click', function () { switchMode('wiki'); });
     els.segDsh.addEventListener('click', function () { switchMode('dsh'); });
+    els.segOps.addEventListener('click', function () { switchMode('ops'); });
 
-    // 托盘/外部调用入口：切换 Wiki/DSH
+    // 托盘/外部调用入口：Wiki↔DSH 两态轮换（D11：不进作业段；
+    // 当前处于作业段时按下回 Wiki 段）
     window.__shellToggleMode = function () {
         switchMode(currentMode === 'wiki' ? 'dsh' : 'wiki');
     };
@@ -306,19 +386,20 @@
     window.addEventListener('message', function (e) {
         if (e.origin !== location.origin) return;
         var d = e.data;
-        if (d && d.type === 'dsh-switch' && (d.mode === 'wiki' || d.mode === 'dsh')) {
+        if (d && d.type === 'dsh-switch' && MODES.indexOf(d.mode) >= 0) {
             switchMode(d.mode);
         }
     });
 
-    // 键盘快捷键：Ctrl+Shift+M 切换；Alt+1/2 直达（iframe 聚焦时无效，托盘为兜底）
+    // 键盘快捷键：Ctrl+Shift+M 两态切换；Alt+1/2/3 显式三值直达
+    // （已知限制：iframe 聚焦时快捷键无效，托盘为兜底）
     window.addEventListener('keydown', function (e) {
         if (e.ctrlKey && e.shiftKey && (e.key === 'M' || e.key === 'm')) {
             e.preventDefault();
             switchMode(currentMode === 'wiki' ? 'dsh' : 'wiki');
-        } else if (e.altKey && (e.key === '1' || e.key === '2')) {
+        } else if (e.altKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
             e.preventDefault();
-            switchMode(e.key === '1' ? 'wiki' : 'dsh');
+            switchMode(e.key === '1' ? 'wiki' : e.key === '2' ? 'dsh' : 'ops');
         }
     });
 
