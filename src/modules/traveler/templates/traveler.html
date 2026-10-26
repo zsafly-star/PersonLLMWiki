@@ -320,7 +320,7 @@
         fetchJSON('/api/agent/status').then(function (res) {
             var d = res.data || {};
             var chat = q('#tr-chat');
-            if (d.url) {
+            if (d.status === 'running' && d.url) {
                 chat.innerHTML = '<iframe class="tr-chat-frame" src="' + esc(d.url) + '"></iframe>';
             } else {
                 chat.innerHTML = '<div class="tr-chat-placeholder">DSH 未就绪</div>';
