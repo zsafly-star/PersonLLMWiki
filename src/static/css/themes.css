@@ -486,3 +486,21 @@
     border-color: var(--color-primary);
     outline: none;
 }
+
+/* ── Wiki 页面 token（v1.3.0 C4 自 wiki.html 页面级样式提为全局）──
+   固定色值、不随主题切换；作业段（traveler）直接复用，避免两套 token 漂移。 */
+:root {
+    --wk-ink: #1E293B;
+    --wk-stone: #475569;
+    --wk-soft: #64748B;
+    --wk-line: #E2E8F0;
+    --wk-snow: #F8FAFC;
+    --wk-white: #FFFFFF;
+    --wk-blue: #2563EB;
+    --wk-green: #059669;
+    --wk-amber: #D97706;
+    --wk-red: #DC2626;
+    --wk-teal: #0D9488;
+    --wk-radius: 10px;
+    --wk-xxs: 4px; --wk-xs: 8px; --wk-sm: 12px; --wk-md: 16px; --wk-lg: 24px; --wk-xl: 32px; --wk-2xl: 48px;
+}

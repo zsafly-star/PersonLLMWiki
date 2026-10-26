@@ -18,6 +18,35 @@ def wiki_page():
     return render_template('wiki.html', active_view='wiki')
 
 
+@wiki_bp.route('/api/wiki/stats', methods=['GET'])
+def wiki_stats():
+    """知识库统计（v1.3.0 R2.5：原 /api/dashboard 的 knowledge 块迁入，A16 数据一致）。
+
+    db_pages：已入库概念页（approved + chat）；pending_candidates：待审批候选；
+    local_concepts / common_concepts：文件系统概念页数（本地 / 公共库）。
+    """
+    total_pages = WikiPage.query.filter(
+        WikiPage.review_status.in_(['approved', 'chat'])
+    ).count()
+    pending_candidates = WikiPage.query.filter_by(review_status='pending').count()
+
+    local_concepts = 0
+    common_concepts = 0
+    try:
+        local_concepts = len(wiki_service.list_concept_pages())
+        if Config.INSTANCE_MODE == 'personal' and Config.COMMON_RESOURCE_PATH:
+            common_concepts = len(wiki_service.list_common_concept_pages())
+    except Exception:
+        pass
+
+    return success_response({
+        'db_pages': total_pages,
+        'pending_candidates': pending_candidates,
+        'local_concepts': local_concepts,
+        'common_concepts': common_concepts,
+    })
+
+
 @wiki_bp.route('/graph')
 def graph_page():
     """重定向到 Wiki 页（星链已合并入 Wiki 的「星链」tab）。"""

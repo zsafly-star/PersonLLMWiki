@@ -7,20 +7,7 @@
 
 <style>
 /* ── Font & Variables ── */
-:root {
-  --wk-ink: #1E293B;
-  --wk-stone: #475569;
-  --wk-soft: #64748B;
-  --wk-line: #E2E8F0;
-  --wk-snow: #F8FAFC;
-  --wk-white: #FFFFFF;
-  --wk-blue: #2563EB;
-  --wk-green: #059669;
-  --wk-amber: #D97706;
-  --wk-red: #DC2626;
-  --wk-radius: 10px;
-  --wk-xxs: 4px; --wk-xs: 8px; --wk-sm: 12px; --wk-md: 16px; --wk-lg: 24px; --wk-xl: 32px; --wk-2xl: 48px;
-}
+/* --wk-* token 已提为全局（v1.3.0 C4，见 static/css/themes.css 末尾） */
 
 /* ── Page Shell ── */
 .wk-shell {
@@ -364,6 +351,10 @@
       <div class="wk-stat__num" id="wk-s-candidate">—</div>
       <div class="wk-stat__label">待审批</div>
     </div>
+    <div class="wk-stat" data-tab="concepts" onclick="switchTab('concepts')" id="wk-stat-common" style="display:none;">
+      <div class="wk-stat__num" id="wk-s-common">—</div>
+      <div class="wk-stat__label">公共库</div>
+    </div>
   </div>
 
   <!-- ── Toolbar ── -->
@@ -527,14 +518,22 @@ function eHtml(msg) { return '<div class="wk-empty"><div>—</div>' + msg + '</d
 
 /* ═══ Stats ═══ */
 function loadStats() {
-  fetch('/api/wiki/pages').then(r => r.json()).then(function(r) {
-    if (r.code === 200) { var el = document.getElementById('wk-s-concept'); if (el) el.textContent = (r.data || []).length; }
+  // v1.3.0 R2.5：知识统计改调 /api/wiki/stats（原 /api/dashboard 的 knowledge 块迁入，A16）
+  fetch('/api/wiki/stats').then(r => r.json()).then(function(r) {
+    if (r.code !== 200) return;
+    var d = r.data || {};
+    var c = document.getElementById('wk-s-concept');
+    if (c) c.textContent = d.db_pages || d.local_concepts || 0;
+    var p = document.getElementById('wk-s-candidate');
+    if (p) p.textContent = d.pending_candidates || 0;
+    var common = d.common_concepts || 0;
+    var m = document.getElementById('wk-s-common');
+    var mc = document.getElementById('wk-stat-common');
+    if (m) m.textContent = common;
+    if (mc) mc.style.display = common > 0 ? '' : 'none';
   }).catch(function(){});
   fetch('/api/wiki/sources').then(r => r.json()).then(function(r) {
     if (r.code === 200) { var el = document.getElementById('wk-s-source'); if (el) el.textContent = (r.data || []).length; }
-  }).catch(function(){});
-  fetch('/api/wiki/candidates').then(r => r.json()).then(function(r) {
-    if (r.code === 200) { var el = document.getElementById('wk-s-candidate'); if (el) el.textContent = (r.data || []).length; }
   }).catch(function(){});
 }
 
