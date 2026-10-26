@@ -110,7 +110,7 @@
             <div class="tr-detail-empty">从左侧选择一张卡，或点击「建卡」开始</div>
         </main>
         <aside class="tr-chat" id="tr-chat">
-            <div class="tr-chat-placeholder">DSH 会话加载中…</div>
+            <div class="tr-chat-placeholder">选择卡后开始会话</div>
         </aside>
     </div>
 
@@ -282,6 +282,7 @@
 
     function select(cardId) {
         activeCardId = cardId;
+        resetChat('运行「跑这一道」以加载 DSH 会话');
         fetchJSON('/api/traveler/card/' + cardId).then(function (res) {
             var data = res.data || {};
             renderDetail(data.card, data.route);
@@ -291,6 +292,7 @@
 
     function run(cardId, step) {
         if (!step) { showToast('当前没有可执行工序'); return; }
+        loadDsh();
         fetchJSON('/api/traveler/card/' + cardId + '/run', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -314,6 +316,11 @@
                 if (cardId === activeCardId) select(cardId);
             }).catch(function () { clearInterval(pollTimer); });
         }, 1500);
+    }
+
+    function resetChat(text) {
+        // 右栏按需加载：默认/换卡时回到占位，只有点「跑这一道」才 loadDsh
+        q('#tr-chat').innerHTML = '<div class="tr-chat-placeholder">' + esc(text || '选择卡后开始会话') + '</div>';
     }
 
     function loadDsh() {
@@ -392,7 +399,6 @@
 
     loadRoutes();
     loadCards();
-    loadDsh();
 })();
 </script>
 {% endblock %}
