@@ -1,6 +1,6 @@
-"""页面层路由骨架测试（v1.3.0 R1.5 / P1a 基线）。
+"""页面层路由骨架测试（v1.3.0 R1.5 基线，P2/P3 扩充三段分治与随工单页）。
 
-P1a 只锁现状基线；三段分治（A1–A3）的正反判据随 P2 落地后在此扩充。
+覆盖：根/旧路由 302（A4/A7）、页面可达、侧栏 4/4 分治（A3）、shell 三段与 iframe（A1/A2/A5）、scheduler API 归属（A6）。
 """
 import re
 
@@ -41,13 +41,19 @@ class TestRootAndLegacy:
 
 class TestPageRoutesReachable:
     @pytest.mark.parametrize('path', [
-        '/shell', '/todo', '/automation', '/shared',
+        '/shell', '/todo', '/automation', '/shared', '/traveler',
         '/settings', '/wiki', '/memory', '/article', '/picture',
     ])
     def test_page_renders_200(self, client_full, path):
         resp = client_full.get(path)
         assert resp.status_code == 200, f'{path} 应 200，实际 {resp.status_code}'
         assert b'<!DOCTYPE html>' in resp.data or b'<!doctype html>' in resp.data
+
+    @pytest.mark.parametrize('mode', ['wiki', 'dsh', 'ops'])
+    def test_shell_mode_deep_link_200(self, client_full, mode):
+        """A2：/shell?mode= 深链均 200（mask 由 JS 渲染，服务端只出壳）。"""
+        resp = client_full.get(f'/shell?mode={mode}')
+        assert resp.status_code == 200
 
 
 class TestSchedulerApiOwnership:
