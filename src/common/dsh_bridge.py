@@ -636,12 +636,14 @@ def stop():
 
 # ─── headless 调用 ─────────────────────────────────────────
 
-def run_headless(prompt, timeout=600):
+def run_headless(prompt, timeout=600, cwd=None):
     """控制台定时任务 headless 调用封装。
 
     Args:
         prompt: 任务提示词
         timeout: 超时秒数
+        cwd: 被干活的目标目录（作业卡的目标仓库等）；None 时保持
+             原行为（在 DSH 命令所在目录执行）
 
     Returns:
         dict: {success, output, error, exit_code}
@@ -655,7 +657,7 @@ def run_headless(prompt, timeout=600):
         proc = subprocess.run(
             [cmd, '--profile', 'headless', prompt],
             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout,
-            cwd=os.path.dirname(cmd),
+            cwd=cwd if cwd is not None else os.path.dirname(cmd),
             env=_subprocess_env(),
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )

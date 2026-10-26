@@ -278,6 +278,42 @@ class TestRunHeadless:
         assert r['success'] is False
         assert 'DSH 不可用' in r['error']
 
+    def _mock_ok(self, monkeypatch):
+        """让 run_headless 走到 subprocess.run：状态可用 + 可解析命令。"""
+        monkeypatch.setattr(
+            dsh_bridge, 'get_status',
+            lambda: {'status': dsh_bridge.STATUS_RUNNING},
+        )
+        monkeypatch.setattr(dsh_bridge, '_resolve_dsh_cmd', lambda: 'C:/dsh/dsh.cmd')
+
+        class _Proc:
+            returncode = 0
+            stdout = 'done'
+            stderr = ''
+
+        recorded = {}
+
+        def _fake_run(args, **kwargs):
+            recorded['kwargs'] = kwargs
+            return _Proc()
+
+        monkeypatch.setattr(dsh_bridge.subprocess, 'run', _fake_run)
+        return recorded
+
+    def test_cwd_passed_to_subprocess(self, monkeypatch, tmp_path):
+        # A9：显式 cwd 必须原样传给 DSH 进程（作业段针对目标仓库干活）
+        recorded = self._mock_ok(monkeypatch)
+        r = dsh_bridge.run_headless('do something', cwd=str(tmp_path))
+        assert r['success'] is True
+        assert recorded['kwargs']['cwd'] == str(tmp_path)
+
+    def test_cwd_none_keeps_legacy_behavior(self, monkeypatch):
+        # A9：cwd=None 时与旧行为完全一致（DSH 命令所在目录）
+        recorded = self._mock_ok(monkeypatch)
+        r = dsh_bridge.run_headless('do something')
+        assert r['success'] is True
+        assert recorded['kwargs']['cwd'] == 'C:/dsh'
+
 
 class TestCheckUpdate:
     def test_registry_unreachable(self, monkeypatch):
