@@ -88,7 +88,7 @@ class TestSidebarGroups:
         assert _sidebar_links(html) == WIKI_NAV, f'{path} 侧栏应只有知识组 4 项'
         assert _has_setting(html), f'{path} 设置项应常显'
 
-    @pytest.mark.parametrize('path', ['/todo', '/automation', '/shared'])
+    @pytest.mark.parametrize('path', ['/traveler', '/todo', '/automation', '/shared'])
     def test_ops_pages_show_ops_group_only(self, client_full, path):
         html = client_full.get(path).get_data(as_text=True)
         assert _sidebar_links(html) == OPS_NAV, f'{path} 侧栏应只有作业组 4 项'
