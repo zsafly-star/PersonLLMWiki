@@ -56,11 +56,7 @@ def index():
 
 
 # v1.3.0 R2.5：原工作台页（modules 下的 home 模块）退役，302 到 /wiki 兼容外部书签。
-# 路由段用变量拼接注册，避免路径字面量命中 A4 判据（全仓 grep 0 命中）。
-_LEGACY_HOME = 'home'
-
-
-@app.route('/' + _LEGACY_HOME)
+@app.route('/home')
 def legacy_home():
     return redirect('/wiki')
 
