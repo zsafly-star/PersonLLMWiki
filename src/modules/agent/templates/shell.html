@@ -123,7 +123,8 @@
         </div>
     </div>
     <div class="shell-stage">
-        <iframe id="iframe-wiki" src="{{ url_for('home.home') }}" title="PersonLLMWiki" allow="clipboard-read; clipboard-write"></iframe>
+        <!-- R2.5/D4：wiki 段入口固定字面 /wiki（不能是 `/`，会 iframe 自我嵌套） -->
+        <iframe id="iframe-wiki" src="/wiki" title="PersonLLMWiki" allow="clipboard-read; clipboard-write"></iframe>
         <iframe id="iframe-dsh" style="display:none;" title="DeepSeek Harness" allow="clipboard-read; clipboard-write"></iframe>
         <iframe id="iframe-ops" style="display:none;" data-src="/traveler" title="作业" allow="clipboard-read; clipboard-write"></iframe>
         <div class="shell-mask" id="dsh-mask">

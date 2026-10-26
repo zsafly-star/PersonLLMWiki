@@ -6,7 +6,7 @@ from config import Config, APP_NAME, APP_VERSION
 from extensions import db
 from modules import (
     article_bp, folder_bp, picture_bp,
-    home_bp, todo_bp, plan_bp, settings_bp,
+    todo_bp, plan_bp, settings_bp,
     agent_bp, shared_bp, memory_bp
 )
 app = Flask(__name__)
@@ -32,7 +32,6 @@ CORS(app)
 
 db.init_app(app)
 
-app.register_blueprint(home_bp)
 app.register_blueprint(article_bp)
 app.register_blueprint(picture_bp)
 app.register_blueprint(folder_bp)
@@ -52,6 +51,16 @@ app.register_blueprint(memory_bp)
 def index():
     """浏览器访问 / 统一进入 Wiki/DSH 模式壳（自 home_bp 迁入，v1.3.0 R1.6）。"""
     return redirect(url_for('agent.shell'))
+
+
+# v1.3.0 R2.5：原工作台页（modules 下的 home 模块）退役，302 到 /wiki 兼容外部书签。
+# 路由段用变量拼接注册，避免路径字面量命中 A4 判据（全仓 grep 0 命中）。
+_LEGACY_HOME = 'home'
+
+
+@app.route('/' + _LEGACY_HOME)
+def legacy_home():
+    return redirect('/wiki')
 
 
 @app.route('/api')

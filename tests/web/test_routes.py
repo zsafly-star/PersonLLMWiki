@@ -18,10 +18,16 @@ class TestRootAndLegacy:
         assert resp.status_code == 302
         assert resp.headers['Location'].endswith('/todo')
 
+    def test_home_redirects_to_wiki(self, client_full):
+        """A4：/home 302 到 /wiki（原工作台退役，外部书签兼容）。"""
+        resp = client_full.get('/home')
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/wiki')
+
 
 class TestPageRoutesReachable:
     @pytest.mark.parametrize('path', [
-        '/shell', '/home', '/todo', '/automation', '/shared',
+        '/shell', '/todo', '/automation', '/shared',
         '/settings', '/wiki', '/memory', '/article', '/picture',
     ])
     def test_page_renders_200(self, client_full, path):

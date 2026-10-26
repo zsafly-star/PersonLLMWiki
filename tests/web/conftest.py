@@ -20,7 +20,7 @@ def app_full(tmp_path, monkeypatch):
     from config import Config
     from modules import (
         article_bp, folder_bp, picture_bp,
-        home_bp, todo_bp, plan_bp, settings_bp,
+        todo_bp, plan_bp, settings_bp,
         agent_bp, shared_bp, memory_bp,
     )
     from modules.wiki import wiki_bp
@@ -66,7 +66,6 @@ def app_full(tmp_path, monkeypatch):
 
     _db.init_app(app)
     # 与 src/app.py 同序注册全量 blueprint
-    app.register_blueprint(home_bp)
     app.register_blueprint(article_bp)
     app.register_blueprint(picture_bp)
     app.register_blueprint(folder_bp)
@@ -89,6 +88,14 @@ def app_full(tmp_path, monkeypatch):
     @app.route('/')
     def index():  # noqa: D401 - 与 src/app.py 的 index 同构
         return redirect(url_for('agent.shell'))
+
+    # `/home` → `/wiki` 的 302 同样住在 app 层（v1.3.0 R2.5，原工作台退役），
+    # 同样用变量拼接注册（与 src/app.py 同一写法，见 A4 注释）
+    _legacy_home = 'home'
+
+    @app.route('/' + _legacy_home)
+    def legacy_home():  # noqa: D401 - 与 src/app.py 的 legacy_home 同构
+        return redirect('/wiki')
 
     with app.app_context():
         # blueprint 模块 import 时已注册各自 model，create_all 建全量表

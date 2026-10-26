@@ -23,14 +23,14 @@
     <script src="{{ url_for('static', filename='lib/chart.js') }}"></script>
 </head>
 <body>
-    {% comment %}
+    {#
     v1.3.0 R2.4 侧栏随段分治（D13）：
     - wiki 组只出 Wiki·记忆·文章·图片；ops 组只出 工单·待办·自动化·共享中心
     - 不出现分组标题文字（v0.3 被否的是分组文字，不是分治本身）
     - 设置项在分组容器之外常显；从作业段进设置靠 ?from=ops 保组别，
       否则设置页（active_view='settings' 回落 wiki 组）会把知识组 4 项
       渲染进作业 iframe
-    {% endcomment %}
+    #}
     {% set ops_views = ['todo','automation','shared','traveler'] %}
     {% set av = request.args.get('from') or active_view|default('') %}
     {% set nav_group = 'ops' if av in ops_views else 'wiki' %}
