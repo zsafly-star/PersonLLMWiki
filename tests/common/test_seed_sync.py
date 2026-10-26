@@ -15,7 +15,7 @@ import filecmp
 import pytest
 
 
-# ---- 被测逻辑（从 app.py _seed_smart_sync 提取，保证与生产逻辑一致） ----
+# ---- 被测逻辑（复刻自 common/bootstrap.py 的 _seed_smart_sync，v1.3.0 R1.3 起生产版在该模块） ----
 
 def smart_sync(seed_dir, target_dir):
     """seed → target 智能同步。
