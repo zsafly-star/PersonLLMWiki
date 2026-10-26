@@ -2,7 +2,21 @@
 
 P1a 只锁现状基线；三段分治（A1–A3）的正反判据随 P2 落地后在此扩充。
 """
+import re
+
 import pytest
+
+WIKI_NAV = ['/wiki', '/memory', '/article', '/picture']
+OPS_NAV = ['/traveler', '/todo', '/automation', '/shared']
+
+
+def _sidebar_links(html):
+    """提取侧栏分组容器内的 item-menu 链接（顺序即渲染顺序）。"""
+    return re.findall(r'<a href="([^"]+)" data-nav class="item-menu', html)
+
+
+def _has_setting(html):
+    return 'aside-item item-setting' in html
 
 
 class TestRootAndLegacy:
@@ -63,3 +77,59 @@ class TestSchedulerApiOwnership:
         }
         for endpoint in endpoints.values():
             assert endpoint.startswith(f'{automation_bp.name}.')
+
+
+class TestSidebarGroups:
+    """A3：侧栏随段分治（D13）正反两向——"必不含"那一半才是真判据。"""
+
+    @pytest.mark.parametrize('path', ['/wiki', '/memory', '/article', '/picture'])
+    def test_wiki_pages_show_wiki_group_only(self, client_full, path):
+        html = client_full.get(path).get_data(as_text=True)
+        assert _sidebar_links(html) == WIKI_NAV, f'{path} 侧栏应只有知识组 4 项'
+        assert _has_setting(html), f'{path} 设置项应常显'
+
+    @pytest.mark.parametrize('path', ['/todo', '/automation', '/shared'])
+    def test_ops_pages_show_ops_group_only(self, client_full, path):
+        html = client_full.get(path).get_data(as_text=True)
+        assert _sidebar_links(html) == OPS_NAV, f'{path} 侧栏应只有作业组 4 项'
+        assert _has_setting(html), f'{path} 设置项应常显'
+
+    def test_settings_from_ops_keeps_ops_group(self, client_full):
+        """A3 明细：作业段点设置（?from=ops）→ 仍渲染作业组 4 项。"""
+        html = client_full.get('/settings?from=ops').get_data(as_text=True)
+        assert _sidebar_links(html) == OPS_NAV
+        assert not set(WIKI_NAV) & set(_sidebar_links(html))
+
+    def test_settings_without_from_falls_back_wiki(self, client_full):
+        """直接访问 /settings（无 from）→ 回落 wiki 组。"""
+        html = client_full.get('/settings').get_data(as_text=True)
+        assert _sidebar_links(html) == WIKI_NAV
+
+    def test_sidebar_has_no_group_title(self, client_full):
+        """D13：不出现分组标题文字。"""
+        html = client_full.get('/wiki').get_data(as_text=True)
+        for word in ['知识组', '效率组', '作业组', '工作组']:
+            assert word not in html
+
+
+class TestShellThreeSegments:
+    """A1/A2/A5 的可测部分：shell 三段结构 + iframe 入口。"""
+
+    def test_shell_has_three_segments(self, client_full):
+        html = client_full.get('/shell').get_data(as_text=True)
+        assert 'id="seg-wiki"' in html and 'Wiki</button>' in html
+        assert 'id="seg-dsh"' in html and 'DSH</button>' in html
+        assert 'id="seg-ops"' in html and '作业</button>' in html
+
+    def test_shell_iframes(self, client_full):
+        """A5：iframe-wiki 指向字面 /wiki（不含 /shell）；ops 懒加载 src=/traveler。"""
+        html = client_full.get('/shell').get_data(as_text=True)
+        assert 'id="iframe-wiki" src="/wiki"' in html
+        assert 'id="iframe-ops"' in html and 'data-src="/traveler"' in html
+        assert 'src="/shell"' not in html
+
+    def test_shell_loads_external_js(self, client_full):
+        """R2.3：内联 IIFE 外置，壳层只引 shell.js。"""
+        html = client_full.get('/shell').get_data(as_text=True)
+        assert 'js/shell.js' in html
+        assert 'window.__shellToggleMode' not in html  # 已移入外置文件

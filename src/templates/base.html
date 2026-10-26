@@ -29,11 +29,13 @@
     - 不出现分组标题文字（v0.3 被否的是分组文字，不是分治本身）
     - 设置项在分组容器之外常显；从作业段进设置靠 ?from=ops 保组别，
       否则设置页（active_view='settings' 回落 wiki 组）会把知识组 4 项
-      渲染进作业 iframe
+      渲染进作业 iframe。注意：from 的值是组名（wiki|ops），
+      不是页面名，故先判组名、再回落 active_view。
     #}
     {% set ops_views = ['todo','automation','shared','traveler'] %}
-    {% set av = request.args.get('from') or active_view|default('') %}
-    {% set nav_group = 'ops' if av in ops_views else 'wiki' %}
+    {% set _from = request.args.get('from') or '' %}
+    {% set _av = active_view|default('') %}
+    {% set nav_group = 'ops' if _from == 'ops' or (_from == '' and _av in ops_views) else 'wiki' %}
     <div class="index-root">
         <div class="index-aside">
             <div class="index-aside-root">
