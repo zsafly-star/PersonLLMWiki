@@ -98,7 +98,7 @@
             <span class="tr-subtitle">随工单 · 三栏工作台</span>
         </div>
         <div class="tr-top-right">
-            <button class="tr-btn tr-btn-primary" onclick="openCreateCard()">建卡</button>
+            <button class="tr-btn tr-btn-primary" onclick="__tr.openCreateCard()">建卡</button>
         </div>
     </header>
 
@@ -115,11 +115,11 @@
     </div>
 
     <!-- 建卡弹窗 -->
-    <div class="am-modal-overlay" id="tr-create-modal" style="display:none" onclick="if(event.target===this)closeCreateCard()">
+    <div class="am-modal-overlay" id="tr-create-modal" style="display:none" onclick="if(event.target===this)__tr.closeCreateCard()">
         <div class="am-modal" style="max-width:520px">
             <div class="am-modal-head">
                 <h3 class="am-modal-title">建卡</h3>
-                <button class="am-modal-close" onclick="closeCreateCard()" aria-label="关闭">
+                <button class="am-modal-close" onclick="__tr.closeCreateCard()" aria-label="关闭">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                 </button>
             </div>
@@ -142,8 +142,8 @@
                 </label>
             </div>
             <div class="am-modal-foot">
-                <button class="am-btn-ghost" onclick="closeCreateCard()">取消</button>
-                <button class="am-btn-primary" onclick="submitCreateCard()">创建</button>
+                <button class="am-btn-ghost" onclick="__tr.closeCreateCard()">取消</button>
+                <button class="am-btn-primary" onclick="__tr.submitCreateCard()">创建</button>
             </div>
         </div>
     </div>
@@ -395,7 +395,7 @@
         }).catch(function (e) { showToast(e.message); });
     }
 
-    window.__tr = { select: select, run: run, createFromRoute: createFromRoute };
+    window.__tr = { select: select, run: run, createFromRoute: createFromRoute, openCreateCard: openCreateCard, closeCreateCard: closeCreateCard, submitCreateCard: submitCreateCard };
 
     loadRoutes();
     loadCards();
