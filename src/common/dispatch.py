@@ -425,6 +425,29 @@ def _append_manual_signature(ticket, step, kind, verdict, reason, chat_id):
     ticket.setdefault('signatures', []).append(sig)
 
 
+def _append_root_dispatch(ticket, step, verdict, action, target):
+    """主对话补「收回」记录（v1.4.2 R4.4）。
+
+    每道工序结束（成功解析 verdict）后往 root_chat 追加一条 role=dispatch 调度流水，
+    让「主对话（调度）」全文能看到调度轨迹。root_chat 为空（老工单/未走 start）则跳过。
+    """
+    root_chat = ticket.get('root_chat')
+    if not root_chat:
+        return
+    if action == 'step':
+        dest = target
+    elif action == 'done':
+        dest = '收口'
+    else:
+        dest = '暂停'
+    session_driver.append_events(
+        root_chat,
+        [{'type': 'text',
+          'payload': {'role': 'dispatch',
+                      'text': '%s %s → %s' % (step, verdict, dest)},
+          'ts': session_driver.now_iso(), 'raw': ''}])
+
+
 def _apply_transition(ticket, action, target):
     """按跳转结论改写工单状态与当前工序（PRD §6.1）。"""
     if action == 'done':
@@ -487,6 +510,7 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
             _append_transition(ticket, step, target if action == 'step' else None,
                                verdict['verdict'], verdict.get('evidence'), role_id, chat_id)
             _apply_transition(ticket, action, target)
+            _append_root_dispatch(ticket, step, verdict['verdict'], action, target)
             store.save_ticket(ticket)
             return {'action': action, 'target': target}
         except Exception:
