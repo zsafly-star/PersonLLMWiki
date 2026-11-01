@@ -37,7 +37,23 @@ python tools/import_from_plw.py --plw-home <dir>   # 指定 PLW 数据根
 
 - 文件 4 目录逐个拷入，目标已存在一律跳过（不覆盖），拷入文件记入各目录 `.imported`
 - `traveler_chat` / `traveler_event` 两表 INSERT OR REPLACE 重放；幂等，连跑两次第二次「新增 0」
-- `traveler_run`（v1.3.0 卡片运行流水）明确不迁移
+- `traveler_run`（v1.3.0 卡片运行流水）明确不迁移；`cards/` 同为 v1.3.0 遗留，
+  一律不导入（报告单列跳过行）；已存在的 `cards/` 不自动删除，确认无需迁移后可手动删除
+- 导入前建议先 `--dry-run` 看一遍将发生的变更
+- 首次启动可能非空：本机 `~/.traveler` 若已有 v1.4.2 存量导入（工单/需求/角色），
+  `.imported` 标记存在，重复导入会自动跳过
+
+## 由 PLW 按需拉起（v1.5.0 R1.7）
+
+访问 PLW 的 `/traveler` 页面时探活失败会自动拉起本服务（lazy spawn）：
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `TRAVELER_SVC_AUTOSTART` | 开 | `0` 关闭自动拉起，只显示提示页 |
+| `TRAVELER_SVC_AUTOSTOP` | 关 | `1` 时 PLW 退出收掉**它自己拉起的**进程（手工起的不动） |
+| `TRAVELER_SVC_SPAWN_TIMEOUT_S` | 8 | 拉起后等待就绪的超时秒数 |
+
+拉起与探活日志：`~/.traveler/logs/svc.log`；pid 记录：`~/.traveler/svc.pid`。
 
 ## 测试
 

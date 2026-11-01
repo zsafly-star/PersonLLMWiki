@@ -9,8 +9,12 @@ import shutil
 
 
 def ensure_dirs(home):
-    """数据根目录族（roles/routes/demands/tickets/cards/locks）。"""
-    for sub in ('roles', 'routes', 'demands', 'tickets', 'cards', 'locks'):
+    """数据根目录族（roles/routes/demands/tickets/locks）。
+
+    v1.5.0 R1.8：不再创建 cards/（v1.3.0 遗留；已存在的目录不删除，
+    用户可手动清理；store.migrate_legacy_cards 仍可读旧卡作迁移源）。
+    """
+    for sub in ('roles', 'routes', 'demands', 'tickets', 'locks'):
         os.makedirs(os.path.join(home, sub), exist_ok=True)
 
 

@@ -24,6 +24,12 @@ import shutil
 import sqlite3
 import sys
 
+# R1.9：PowerShell 默认 GBK 控制台下中文输出不乱码
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 # 让脚本在任意 cwd 下都能找到 traveler-svc 根的 settings/domain
 _SVC_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _SVC_ROOT not in sys.path:
@@ -139,6 +145,9 @@ def main():
     if not args.dry_run:
         os.makedirs(args.svc_home, exist_ok=True)
     import_files(plw_traveler_dir, args.svc_home, dry_run=args.dry_run)
+    # R1.8：cards/ 是 v1.3.0 遗留，不导入（源目录存在也跳过，单列一行说明）
+    if os.path.isdir(os.path.join(plw_traveler_dir, 'cards')):
+        print('[Files] cards 已跳过（v1.3.0 遗留，不导入）')
     import_db(plw_db, svc_db, dry_run=args.dry_run)
     print('导入完成（traveler_run 遗留表不迁移）')
 
