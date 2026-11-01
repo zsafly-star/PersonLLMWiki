@@ -55,6 +55,36 @@ python tools/import_from_plw.py --plw-home <dir>   # 指定 PLW 数据根
 
 拉起与探活日志：`~/.traveler/logs/svc.log`；pid 记录：`~/.traveler/svc.pid`。
 
+## MCP 工具面（v1.5.0 P2）
+
+服务自带 MCP Streamable HTTP 端点，DSH 等本机 agent 可直连：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/mcp` | JSON-RPC：`initialize` / `ping` / `tools/list` / `tools/call`；无 `id` 的 notification → 202 空体 |
+| GET | `/mcp` | SSE（`text/event-stream`）：只下发 `notifications/tools/list_changed`，空闲 15s 心跳 |
+| DELETE | `/mcp` | 带 `Mcp-Session-Id` 移除会话（幂等） |
+
+启动时幂等写注册文件 `~/.traveler/mcp/service.json`（host/port/path/url/version/tools），
+外部按该文件发现服务；写失败不阻断启动，排查看 `logs/svc.log`。
+
+**七个工具**（名字固定，注册后 `mcp__traveler__*`）：
+
+| 组 | 工具 | 作用 |
+|---|---|---|
+| core | `traveler_status` / `traveler_context` / `traveler_attach` | 看状态 / 取上下文（≤4 KiB，超长记 `truncated_fields`）/ 登记产物 |
+| run | `traveler_verdict` / `traveler_ask_human` / `traveler_next_step` | 交结论（独立检验角色校验，错误零写入）/ 向人提问 / 看下一道 |
+| inspect | `traveler_rejections` | 查退回/重做记录 |
+
+`tools/list` 按工单状态分组暴露（R2.5）：会话未绑定 → 全 7 个；`person_answer`（有未决
+attention）→ core+inspect；`working`/`idle` → core+run+inspect。首个带 `ticket_id` 的
+工具调用即绑定会话，分组变化经 SSE `tools/list_changed` 通知。
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `TRAVELER_MCP_TOKEN` | 未设 | 设了才要求 `Authorization: Bearer <token>`（否则 401）；只绑 127.0.0.1，禁止 0.0.0.0 |
+| `TRAVELER_MCP_META` | 未设 | `=1` 时元工具 `traveler_tools`/`traveler_invoke` 进 `tools/list`；不开也始终能 `tools/call`（能调到全部 7 个的兜底口径） |
+
 ## 测试
 
 ```bash
@@ -62,10 +92,10 @@ cd traveler-svc
 python -m pytest -q
 ```
 
-## 还没做（P2/P3 范围，另发指令）
+## 还没做（P3 范围，另发指令）
 
-- MCP 工具面（P2）
-- stage / attention / job / 不变量四机制（P3）
+- stage / attention / job / 不变量四机制（P3；P2 用临时状态源 `_p2_state()` 驱动
+  工具分组，P3 落 `stage()` 时只改这一处取数）
 - cron 执行器：`schedule` 落库 + 校验语义保留（AutomationTask 表），但 APScheduler
   执行器属 PLW 自动化模块，本服务不实现，挂定时的工单不会被本服务自动拉起
 - `ops_attention` 只保留卡死工单待处理项；PLW 域的 wiki 审批 / 公共库同步 / 编译失败
