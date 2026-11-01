@@ -491,6 +491,9 @@ def load_ticket(ticket_id):
         'finished_at': meta.get('finished_at', ''),
         'signatures': meta.get('signatures') if isinstance(meta.get('signatures'), list) else [],
         'transitions': meta.get('transitions') if isinstance(meta.get('transitions'), list) else [],
+        # §12.3：MCP 工具写入的两个可选列表字段；老工单没有 → []，不报错
+        'attention': meta.get('attention') if isinstance(meta.get('attention'), list) else [],
+        'attachments': meta.get('attachments') if isinstance(meta.get('attachments'), list) else [],
     }
 
 
@@ -511,6 +514,9 @@ def save_ticket(ticket):
         'finished_at': ticket.get('finished_at', ''),
         'signatures': ticket.get('signatures', []) or [],
         'transitions': ticket.get('transitions', []) or [],
+        # §12.3：可选列表字段，缺省写 []（load 读回对称）
+        'attention': ticket.get('attention', []) or [],
+        'attachments': ticket.get('attachments', []) or [],
     }
     fm = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, default_flow_style=False)
     content = '---\n' + fm + '---\n'

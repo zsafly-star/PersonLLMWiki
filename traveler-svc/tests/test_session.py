@@ -96,7 +96,7 @@ def _pass_events(text=None):
 
 class TestBuildPrompt:
     def test_prompt_contains_role_and_mark(self, app_full):
-        """A1：角色规范 / 门槛 / 需求正文 / role-mark 钩子都进 prompt。"""
+        """A1（R2.4 拆分后）：角色规范仍在；需求/门槛不再内联；工具指令进 prompt。"""
         _seed_roles_and_route()
         route = store.load_route('bugfix')
         step = store.find_step(route, '制作')
@@ -105,12 +105,26 @@ class TestBuildPrompt:
         demand = {'title': '修复登录超时', 'body': '正文内容'}
 
         p = session_driver.build_prompt(ticket, route, step, role, demand)
-        assert '角色规范-developer' in p
-        assert 'pytest' in p                       # 门槛注入
-        assert '需求标题：修复登录超时' in p
-        assert '需求正文：正文内容' in p
+        assert '角色规范-developer' in p          # A1：角色规范仍在
         assert '[role-mark:' in p                  # A1 测试钩子
-        assert '{"verdict": "pass|fail|rework|need_human"' in p  # 输出要求
+        assert 'traveler_verdict' in p             # R2.4：结论用工具交
+        assert 'traveler_context' in p             # R2.4：上下文用工具取
+        # R2.4：以下内容不再内联（防反弹反向断言）
+        assert 'pytest' not in p                   # 门槛不注入
+        assert '需求标题：修复登录超时' not in p    # 需求不注入
+        assert '需求正文：正文内容' not in p
+
+    def test_prompt_compact(self, app_full):
+        """R2.4：prompt ≤40 行且 ≤2 KiB（防反弹）。"""
+        _seed_roles_and_route()
+        route = store.load_route('bugfix')
+        step = store.find_step(route, '制作')
+        role = store.load_role('developer')
+        demand = {'title': '修复登录超时', 'body': '正文' * 5000}  # 万字正文也不进 prompt
+        p = session_driver.build_prompt(
+            {'id': 'T001', 'demand': 'RQ001'}, route, step, role, demand)
+        assert len(p.splitlines()) <= 40
+        assert len(p.encode('utf-8')) <= 2048
 
 
 class TestEventStore:

@@ -183,42 +183,30 @@ def count_skill_calls(events):
 # ─── prompt 组装（A1） ────────────────────────────────────
 
 def build_prompt(ticket, route, step_def, role, demand=None):
-    """组装工序子会话 prompt（PRD §8.4）。
+    """组装工序子会话 prompt（v1.5.0 P2 · R2.4 拆分后）。
 
-    [角色规范] → [禁止项] → [工单上下文] → [输出要求] → 测试钩子。
+    只保留：角色规范 + 本工序指令（actor/exit）+ 输出要求（≤40 行 / ≤2 KiB）。
+    需求正文 / 路线全表 / gate 命令不再内联——agent 改调 traveler_context 获取；
+    parse_model_verdict()/resolve_verdict() 原样保留做兜底（只降频，不删）。
+    [role-mark] 测试钩子与 skill 禁用（A12/D12）保留。
     """
     role = role or {}
     lines = ['【角色规范】', role.get('prompt', '') or '（无）', '']
 
-    lines.append('【禁止项】')
-    lines.append('不要调用 skill 工具；只使用随工单上下文。')
-    for f in (role.get('forbidden') or []):
-        lines.append('- ' + str(f))
-    lines.append('')
-
-    lines.append('【工单上下文】')
-    lines.append('工单 %s · 需求 %s' % (ticket.get('id'), ticket.get('demand')))
-    if demand:
-        lines.append('需求标题：%s' % demand.get('title', ''))
-        if demand.get('body'):
-            lines.append('需求正文：%s' % demand.get('body'))
-    lines.append('路线：%s@v%s（%s）' % (
-        route.get('route'), route.get('version'), route.get('title', '')))
-    lines.append('本工序：%s' % step_def.get('id', ''))
-    if step_def.get('gate'):
-        lines.append('门槛：%s' % ', '.join(str(g) for g in step_def['gate']))
+    lines.append('【本工序】')
+    actor = step_def.get('actor') or step_def.get('role') or ''
+    lines.append('工单 %s · 工序 %s（%s）'
+                 % (ticket.get('id'), step_def.get('id', ''), actor))
     if step_def.get('exit'):
         lines.append('出口判据：%s' % step_def.get('exit'))
-    can_write = (role.get('can_write') or [])
-    if can_write:
-        lines.append('可写范围：%s' % ', '.join(str(w) for w in can_write))
+    lines.append('不要调用 skill 工具；只使用随工单上下文。')
     lines.append('')
 
     lines.append('【输出要求】')
-    lines.append('完成任务后，在回复末尾用 ```json 代码块输出结构化结论：')
-    lines.append('```json')
-    lines.append('{"verdict": "pass|fail|rework|need_human", "summary": "一句话", "evidence": ["path#L1"]}')
-    lines.append('```')
+    lines.append('上下文（需求/路线/门槛/上一轮退回）先用工具 traveler_context 获取。')
+    lines.append('结论用工具交：traveler_verdict（pass|fail|rework）；'
+                 '要人决定用 traveler_ask_human。')
+    lines.append('不要再把结论写进自由文本。')
     lines.append('--')
     import uuid
     lines.append('[role-mark:%s]' % uuid.uuid4().hex)

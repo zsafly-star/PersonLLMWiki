@@ -22,6 +22,7 @@ from settings import Config
 from domain import store
 from runtime import session_driver
 from domain import transition
+from domain import verdicts
 
 # 租约超时（须 > run_headless 的 600s 超时）
 LOCK_TIMEOUT = timedelta(seconds=900)
@@ -376,53 +377,12 @@ def _step_role_id(step_def):
             or store.ACTOR_TO_ROLE_KEY.get(step_def.get('actor', ''), ''))
 
 
-def _append_signature(ticket, step, role_id, kind, verdict, evidence, summary, chat_id):
-    """向工单追加一条工序签（只追加，不擦除，A7）。"""
-    sig = {
-        'step': step,
-        'role': role_id,
-        'kind': kind,  # sign / fail / rework / need_human / skip / cancel
-        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
-        'by': role_id,
-        'dur': None,
-        'chat': chat_id,
-        'verdict': verdict,
-        'evidence': evidence or [],
-        'note': summary or '',
-    }
-    ticket.setdefault('signatures', []).append(sig)
-
-
-def _append_transition(ticket, from_step, to_step, verdict, evidence, by, chat_id):
-    """追加跳转记录（R2.4）。"""
-    t = {
-        'from_step': from_step,
-        'to_step': to_step,
-        'verdict': verdict,
-        'evidence': evidence or [],
-        'by': by,
-        'chat': chat_id,
-        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
-    }
-    ticket.setdefault('transitions', []).append(t)
-
-
-def _append_manual_signature(ticket, step, kind, verdict, reason, chat_id):
-    """追加一条人工签名（v1.4.2 R1.2）：by=manual、role=human，只追加不擦除。"""
-    sig = {
-        'step': step,
-        'role': 'human',
-        'kind': kind,  # sign / fail / rework
-        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
-        'by': 'manual',
-        'dur': None,
-        'chat': chat_id or '',
-        'verdict': verdict,  # pass / fail / rework
-        'evidence': [],
-        'note': reason or '',
-        'reason': reason or '',
-    }
-    ticket.setdefault('signatures', []).append(sig)
+# D11（§12.0）：写工单原语移至 domain/verdicts.py（单一写入函数，run 收尾与
+# MCP traveler_verdict 共用）；保留旧名供既有调用方与测试引用。
+_append_signature = verdicts.append_signature
+_append_transition = verdicts.append_transition
+_append_manual_signature = verdicts.append_manual_signature
+_apply_transition = verdicts.apply_transition
 
 
 def _append_root_dispatch(ticket, step, verdict, action, target):
@@ -446,22 +406,6 @@ def _append_root_dispatch(ticket, step, verdict, action, target):
           'payload': {'role': 'dispatch',
                       'text': '%s %s → %s' % (step, verdict, dest)},
           'ts': session_driver.now_iso(), 'raw': ''}])
-
-
-def _apply_transition(ticket, action, target):
-    """按跳转结论改写工单状态与当前工序（PRD §6.1）。"""
-    if action == 'done':
-        ticket['status'] = 'verified'
-        ticket['current_step'] = ''
-        ticket['finished_at'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
-    elif action == 'pause':
-        ticket['status'] = 'paused'
-        ticket['current_step'] = target or ticket.get('current_step', '')
-    elif action == 'step':
-        ticket['status'] = 'running'
-        ticket['current_step'] = target
-    else:
-        ticket['status'] = 'paused'
 
 
 def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=None):
@@ -497,22 +441,35 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
                 return {'action': 'pause', 'target': step}
 
             verdict = transition.resolve_verdict(res.get('events'), step_def.get('gate'), cwd)
+
+            ticket = store.load_ticket(ticket_id)
+            # R2.4：agent 已用 traveler_verdict 工具落盘（该 chat 在本工序已有
+            # sign/fail/rework 签）→ 解析兜底不再写，避免二次跳转覆盖工具结论
+            tool_signed = any(
+                s.get('chat') == chat_id and s.get('step') == step
+                and s.get('kind') in ('sign', 'fail', 'rework')
+                for s in (ticket or {}).get('signatures', []))
+            if tool_signed and ticket is not None:
+                tool_sig = [s for s in ticket.get('signatures', [])
+                            if s.get('chat') == chat_id and s.get('step') == step][-1]
+                session_driver.mark_chat(chat_id, 'done',
+                                         verdict=tool_sig.get('verdict'),
+                                         finished_at=session_driver.now_iso())
+                return {'action': 'recorded_via_tool'}
+
             session_driver.mark_chat(
                 chat_id, 'done', verdict=verdict['verdict'],
                 verdict_raw=verdict.get('verdict_raw'), code=verdict.get('code'),
                 finished_at=session_driver.now_iso())
 
-            ticket = store.load_ticket(ticket_id)
-            kind = 'sign' if verdict['verdict'] == 'pass' else verdict['verdict']
-            _append_signature(ticket, step, role_id, kind, verdict['verdict'],
-                              verdict.get('evidence'), verdict.get('summary'), chat_id)
-            action, target = transition.resolve_jump(step, verdict['verdict'], route)
-            _append_transition(ticket, step, target if action == 'step' else None,
-                               verdict['verdict'], verdict.get('evidence'), role_id, chat_id)
-            _apply_transition(ticket, action, target)
-            _append_root_dispatch(ticket, step, verdict['verdict'], action, target)
+            # D11：签名+跳转+迁移走单一写入函数，与 MCP traveler_verdict 共用
+            applied = verdicts.apply_verdict(
+                ticket, step, verdict['verdict'], verdict.get('evidence'),
+                verdict.get('summary'), chat_id, route, role_id)
+            _append_root_dispatch(ticket, step, verdict['verdict'],
+                                  applied['action'], applied['target'])
             store.save_ticket(ticket)
-            return {'action': action, 'target': target}
+            return {'action': applied['action'], 'target': applied['target']}
         except Exception:
             try:
                 session_driver.mark_chat(chat_id, 'interrupted', code='EXEC_ERROR')
@@ -711,6 +668,14 @@ def skip_ticket_step(ticket_id, step, reason):
     return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
 
+def _resolve_attentions(ticket, step, by='manual'):
+    """D16：人工判定后解决该工序未决 attention（顺带写 resolved_at，为 P3 预埋）。"""
+    for att in ticket.get('attention', []):
+        if att.get('step') == step and not att.get('resolved_at'):
+            att['resolved_by'] = by
+            att['resolved_at'] = verdicts.now_ts()
+
+
 def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
     """人工判定闭环（v1.4.2 D1/D2）：把人的结论写成 by=manual 签名并驱动跳转。
 
@@ -741,6 +706,7 @@ def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
         _append_transition(ticket, step, tgt if act == 'step' else None,
                            'pass', [], 'manual', awaiting['chat_id'])
         _apply_transition(ticket, act, tgt)
+        _resolve_attentions(ticket, step)  # D16：顺带解决未决 attention
         store.save_ticket(ticket)
         return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
@@ -760,6 +726,7 @@ def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
         _append_transition(ticket, step, tgt if act == 'step' else None,
                            action, [], 'manual', awaiting['chat_id'])
         _apply_transition(ticket, act, tgt)
+        _resolve_attentions(ticket, step)  # D16：顺带解决未决 attention
         store.save_ticket(ticket)
         return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
