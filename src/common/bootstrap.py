@@ -169,7 +169,6 @@ def run_startup(app):
     # 导入全部 model，让 db.create_all() 能建全量表（自 app.py 迁入）
     from modules.wiki.models import WikiPage  # noqa: F401
     from modules.automation.models import AutomationTask, TaskRun  # noqa: F401
-    from modules.traveler.models import TravelerRun  # noqa: F401
     from modules.weather.models import WeatherConfig  # noqa: F401
     from common.llm_config import LLMProviderConfig  # noqa: F401
     from common.embedding_config import EmbeddingConfig  # noqa: F401
@@ -178,20 +177,9 @@ def run_startup(app):
     run_migrations(
         app.config['SQLALCHEMY_DATABASE_URI'].replace('sqlite:///', ''))
 
-    # 僵死收口（v1.3.0 R3.5/A17）：进程重启时，把所有仍为 running 的
-    # traveler run 置 interrupted 并释放租约，否则「卡住」永远是 1。
-    try:
-        from common.dispatch import reap_interrupted
-        reap_interrupted()
-    except Exception as e:
-        print(f"[Traveler] 僵死收口失败（非致命）: {e}")
-
-    # 会话僵死收口（v1.4.0 A16）：running 的 chat 置 interrupted、工单置 paused
-    try:
-        from common.dispatch import reap_chats
-        reap_chats()
-    except Exception as e:
-        print(f"[Traveler] 会话收口失败（非致命）: {e}")
+    # v1.5.0 P1 R1.4：随工单已独立为 traveler-svc（本仓 traveler-svc/），
+    # 僵死收口（reap_interrupted / reap_chats）与 TravelerRun 建表随迁，
+    # PLW 侧不再执行；库中三张 traveler 旧表保留不动。
 
     # Phase 2: personal 模式下启动时尝试同步公共库
     if Config.INSTANCE_MODE == 'personal' and Config.COMMON_RESOURCE_PATH:

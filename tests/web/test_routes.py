@@ -42,7 +42,7 @@ class TestRootAndLegacy:
 
 class TestPageRoutesReachable:
     @pytest.mark.parametrize('path', [
-        '/shell', '/todo', '/automation', '/shared', '/traveler',
+        '/shell', '/todo', '/automation', '/shared',
         '/settings', '/wiki', '/memory', '/article', '/picture',
     ])
     def test_page_renders_200(self, client_full, path):
@@ -55,6 +55,40 @@ class TestPageRoutesReachable:
         """A2：/shell?mode= 深链均 200（mask 由 JS 渲染，服务端只出壳）。"""
         resp = client_full.get(f'/shell?mode={mode}')
         assert resp.status_code == 200
+
+
+class TestTravelerForward:
+    """v1.5.0 P1 R1.4：随工单已独立为 traveler-svc，PLW 侧只做转发。"""
+
+    def test_traveler_302_when_svc_alive(self, client_full, monkeypatch):
+        """服务可达 → 302 保路径+query 转发到 TRAVELER_SVC_URL。"""
+        import modules.traveler as tv
+        monkeypatch.setattr(tv, '_svc_alive', lambda: True)
+        resp = client_full.get('/traveler?tab=run&ticket=T001')
+        assert resp.status_code == 302
+        assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler?tab=run&ticket=T001'
+
+    def test_traveler_302_keeps_sub_path(self, client_full, monkeypatch):
+        import modules.traveler as tv
+        monkeypatch.setattr(tv, '_svc_alive', lambda: True)
+        resp = client_full.get('/traveler/ticket/T001/print')
+        assert resp.status_code == 302
+        assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler/ticket/T001/print'
+
+    def test_traveler_fallback_page_when_svc_down(self, client_full, monkeypatch):
+        """服务不可达 → 200 提示页（含起服务命令），不再渲染旧工作台。"""
+        import modules.traveler as tv
+        monkeypatch.setattr(tv, '_svc_alive', lambda: False)
+        resp = client_full.get('/traveler')
+        assert resp.status_code == 200
+        assert b'<!DOCTYPE html>' in resp.data
+        assert 'traveler-svc' in resp.get_data(as_text=True)
+
+    def test_ops_status_302(self, client_full):
+        """ops API 直接 302（fetch 自动跟随；不可达时进 catch 隐藏徽章）。"""
+        resp = client_full.get('/api/ops/status')
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/api/ops/status')
 
 
 class TestSchedulerApiOwnership:
@@ -95,7 +129,7 @@ class TestSidebarGroups:
         assert _sidebar_links(html) == WIKI_NAV, f'{path} 侧栏应只有知识组 4 项'
         assert _has_setting(html), f'{path} 设置项应常显'
 
-    @pytest.mark.parametrize('path', ['/traveler', '/todo', '/automation', '/shared'])
+    @pytest.mark.parametrize('path', ['/todo', '/automation', '/shared'])
     def test_ops_pages_show_ops_group_only(self, client_full, path):
         html = client_full.get(path).get_data(as_text=True)
         assert _sidebar_links(html) == OPS_NAV, f'{path} 侧栏应只有作业组 3 项'

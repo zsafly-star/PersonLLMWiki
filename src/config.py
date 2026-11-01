@@ -49,6 +49,8 @@ class Config:
     # 随工单运行事实目录（卡/路线/角色，v1.3.0 P3）：与 RESOURCE_BASE_PATH 分开，
     # 卡是运行事实、不是知识资产（D8/R3.10）
     TRAVELER_PATH = os.path.join(USER_DATA_DIR, 'traveler')
+    # 随工单独立服务地址（v1.5.0 P1 R1.4）：/traveler 页面与 ops API 302 转发目标
+    TRAVELER_SVC_URL = os.getenv('TRAVELER_SVC_URL', 'http://127.0.0.1:8091')
 
     RESOURCE_BASE_PATH = os.getenv('RESOURCE_BASE_PATH',
                                    os.path.join(USER_DATA_DIR, 'resource'))

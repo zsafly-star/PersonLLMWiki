@@ -284,8 +284,13 @@ def analyze_concept():
         if fd:
             title = fd['frontmatter'].get('title', slug)
 
-    from common import dispatch
-    result = dispatch.run_adhoc(f'分析概念 {title}')
+    # v1.5.0 P1 R1.4：dispatch.run_adhoc 随 traveler 迁出，此处内联等价包装
+    from common import dsh_bridge
+    _out = dsh_bridge.run_headless(f'分析概念 {title}')
+    result = {
+        'ok': _out.get('success', False),
+        'detail': (_out.get('output') if _out.get('success') else _out.get('error')) or '',
+    }
     if not result.get('ok'):
         return error_response(result.get('detail') or 'DSH 深入分析失败', 502)
 

@@ -222,17 +222,12 @@ def _is_traveler_task(task):
 
 
 def _execute_traveler_task(task):
-    """执行随工单巡检任务：改走 dispatch.run_step（trigger=cron）。"""
-    cfg = json.loads(task.schedule_config)
-    traveler = cfg.get('traveler', {})
-    card_id = traveler.get('card_id')
-    step = traveler.get('step')
-    if not card_id or not step:
-        logger.warning(f'[Scheduler] traveler 任务 #{task.id} 缺 card_id/step')
-        return
-    from common import dispatch
-    result = dispatch.run_step(card_id, step, trigger='cron')
-    logger.info(f'[Scheduler] traveler 任务 #{task.id} 触发结果: {result}')
+    """随工单巡检任务已随 traveler 独立（v1.5.0 P1 R1.4）。
+
+    PLW 侧不再执行：cron 执行语义归 traveler-svc（见 traveler-svc/README.md
+    「还没做」），此处仅记日志跳过，避免调度器报错。
+    """
+    logger.info(f'[Scheduler] traveler 任务 #{task.id} 已迁 traveler-svc，PLW 侧跳过执行')
 
 
 def _make_auto_wrapper(task_id):

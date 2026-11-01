@@ -11,7 +11,6 @@ from datetime import datetime
 
 from extensions import db
 from common import dsh_bridge
-from common import dispatch
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +42,13 @@ def run_task(task_id, trigger='scheduled'):
             _update_task_last(task, status='error')
             return run.id
 
-        _hr = dispatch.run_adhoc(task.prompt)
+        # 统一经 dsh_bridge 走 DSH headless 执行（v1.5.0 P1 R1.4：
+        # dispatch.run_adhoc 随 traveler 迁出，此处内联等价包装）
+        _out = dsh_bridge.run_headless(task.prompt)
+        _hr = {
+            'ok': _out.get('success', False),
+            'detail': (_out.get('output') if _out.get('success') else _out.get('error')) or '',
+        }
         if _hr.get('ok'):
             _finish_run(run, status='ok', response=_hr.get('detail', ''))
             _update_task_last(task, status='ok')
