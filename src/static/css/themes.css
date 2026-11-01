@@ -503,4 +503,31 @@
     --wk-teal: #0D9488;
     --wk-radius: 10px;
     --wk-xxs: 4px; --wk-xs: 8px; --wk-sm: 12px; --wk-md: 16px; --wk-lg: 24px; --wk-xl: 32px; --wk-2xl: 48px;
+    /* 作业段字号三档与行高（v1.4.2 R4.1）：标题 15 / 正文 13 / 辅助 12 */
+    --fs-title: 15px;
+    --fs-body: 13px;
+    --fs-aux: 12px;
+    --lh-body: 1.6;
+}
+
+/* 全局字体栈（v1.4.2 R4.1）：正文中文优先，等宽代码/数字用 Cascadia Mono。
+   不放 @font-face、不打包字体文件（更纱黑体 20MB+，明确不做）。 */
+:root {
+    --font-sans: "Microsoft YaHei UI", "PingFang SC", "Source Han Sans SC", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+
+/* 数字列对齐（v1.4.2 R4.1）：tab 徽标、耗时、tokens、列表时间与工单号等
+   用等宽数字，避免「看起来不专业」的错位。 */
+.tr-meta, .ev-time, .cl-meta, .cl-verdict,
+.tr-step-id, .tr-step-actor, .tr-step-rounds, .tr-step-flag,
+.tr-tree-title, .tr-tree-node,
+.tr-awaiting-badge, .tr-awaiting-step, .tr-awaiting-role,
+.tr-awaiting-reason, .tr-awaiting-evidence,
+.tr-conclusion-summary, .tr-conclusion-evidence, .tr-conclusion-dest,
+.tk-count, .tk-chip, .pool-counts, .pool-row-id, .pool-row-sub,
+.pool-row-side, .pool-badge, .pool-d-meta, .pool-d-tickets,
+.rt-sub, .rt-ws, .rt-steps, .rl-count, .rl-list-id, .rl-list-name,
+.tr-usage-bar, .tr-usage-step, .tr-usage-fill {
+    font-variant-numeric: tabular-nums;
 }

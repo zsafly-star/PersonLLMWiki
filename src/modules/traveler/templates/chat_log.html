@@ -5,18 +5,18 @@
     .cl-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
     .cl-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); gap: 12px; }
     .cl-top-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-    .cl-h1 { font-size: 18px; font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
-    .cl-meta { font-size: 12px; color: var(--color-muted, #64748B); }
-    .cl-verdict { font-size: 12px; font-weight: 600; }
+    .cl-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .cl-meta { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .cl-verdict { font-size: var(--fs-aux); font-weight: 600; }
     .v-pass { color: var(--wk-green, #059669); }
     .v-fail { color: var(--wk-red, #DC2626); }
     .v-rework { color: var(--wk-amber, #D97706); }
     .v-need_human { color: var(--wk-amber, #D97706); }
     .v-none { color: var(--color-muted, #94A3B8); }
     .cl-top-right { display: flex; gap: 8px; }
-    .cl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; text-decoration: none; }
+    .cl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; font-size: var(--fs-body); font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; text-decoration: none; }
 
-    .cl-crumbs { display: flex; align-items: center; gap: 6px; padding: 10px 20px 0; font-size: 12px; color: var(--color-muted, #64748B); }
+    .cl-crumbs { display: flex; align-items: center; gap: 6px; padding: 10px 20px 0; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
     .cl-crumbs a { color: var(--wk-teal, #0D9488); text-decoration: none; }
     .cl-crumbs a:hover { text-decoration: underline; }
     .cl-crumb-here { color: var(--wk-ink, #1E293B); font-weight: 600; }
@@ -29,14 +29,24 @@
     .ev-user { background: var(--wk-snow, #F8FAFC); }
     .ev-assistant { background: var(--wk-white, #fff); }
     .ev-dispatch { background: #F0FDFA; }
-    .ev-role { font-size: 11px; font-weight: 700; color: var(--color-muted, #64748B); display: block; margin-bottom: 4px; }
-    .ev-body { font-size: 13px; color: var(--wk-stone, #475569); white-space: pre-wrap; line-height: 1.7; word-break: break-word; }
-    .ev-sys { font-size: 12px; color: var(--color-muted, #64748B); text-align: center; padding: 4px; }
+    .ev-role { font-size: var(--fs-aux); font-weight: 700; color: var(--color-muted, #64748B); display: block; margin-bottom: 4px; }
+    .ev-body { font-size: var(--fs-body); color: var(--wk-stone, #475569); white-space: pre-wrap; line-height: 1.7; word-break: break-word; }
+    .ev-sys { font-size: var(--fs-aux); color: var(--color-muted, #64748B); text-align: center; padding: 4px; }
     .ev-final { border: 1px solid var(--wk-teal, #0D9488); border-radius: 8px; padding: 8px 12px; background: #F0FDFA; }
-    .ev-collapse { border: 1px dashed var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; font-size: 12px; color: var(--color-muted, #64748B); }
+    .ev-collapse { border: 1px dashed var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
     .ev-collapse summary { cursor: pointer; }
-    .ev-collapse pre { font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); margin-top: 6px; }
-    .cl-empty { color: var(--color-muted, #64748B); font-size: 13px; text-align: center; padding: 40px 0; }
+    .ev-collapse pre { font-size: var(--fs-aux); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); margin-top: 6px; }
+    .cl-empty { color: var(--color-muted, #64748B); font-size: var(--fs-body); text-align: center; padding: 40px 0; }
+
+    /* 步骤时间线（v1.4.2 R4.2）：与 traveler.html 保持一致 */
+    .tr-tl-step { border: 1px solid var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; background: var(--wk-white, #fff); }
+    .tr-tl-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-tl-count { font-size: var(--fs-aux); color: var(--color-muted, #64748B); font-weight: 500; }
+    .tr-tl-dur { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); margin-left: auto; }
+    .tr-tl-step details { border-top: 1px dashed var(--color-border-light, #E2E8F0); margin-top: 6px; padding-top: 4px; }
+    .tr-tl-step summary { cursor: pointer; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-tl-step pre { font-size: var(--fs-aux); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); }
+    .ev-time { float: right; font-size: var(--fs-aux); color: var(--color-muted, #94A3B8); margin-left: 8px; }
 </style>
 
 <div class="cl-page">
@@ -125,6 +135,73 @@
         return '<details><summary>' + esc(preview) + ' …（展开全文）</summary><div class="ev-body">' + esc(s) + '</div></details>';
     }
 
+    function parseTs(ts) {
+        if (!ts) return NaN;
+        var m = String(ts).match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
+        if (!m) return NaN;
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])).getTime();
+    }
+    function fmtTime(ts) {
+        var m = String(ts || '').match(/(\d{2}):(\d{2}):(\d{2})/);
+        return m ? m[0] : '';
+    }
+    function timeHtml(ts) {
+        var t = fmtTime(ts);
+        return t ? '<span class="ev-time">' + esc(t) + '</span>' : '';
+    }
+    function fmtDurMs(ms) {
+        if (!isFinite(ms) || ms <= 0) return '';
+        if (ms < 1000) return (ms / 1000).toFixed(1) + 's';
+        var totalSec = Math.round(ms / 1000);
+        var m = Math.floor(totalSec / 60), s = totalSec % 60;
+        return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
+    }
+    function isStepEvent(t) {
+        return t === 'thinking' || t === 'tool_call' || t === 'tool_result';
+    }
+    function stepNodeHtml(group) {
+        var toolNames = [];
+        var parts = { thinking: [], tool_call: [], tool_result: [] };
+        group.forEach(function (ev) {
+            var p = ev.payload || {};
+            if (ev.type === 'tool_call') {
+                toolNames.push(p.name || p.tool || p.tool_name || 'tool');
+            }
+            (parts[ev.type] = parts[ev.type] || []).push(p);
+        });
+        var uniq = toolNames.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var toolLabel = uniq.length ? uniq[0] : '';
+        if (uniq.length > 1) toolLabel += ' +' + (uniq.length - 1);
+        var a = parseTs(group[0].ts), b = parseTs(group[group.length - 1].ts);
+        var dur = (!isNaN(a) && !isNaN(b) && b >= a) ? fmtDurMs(b - a) : '';
+        var head = '<span class="tr-tl-head">' + esc(toolLabel || '步骤') +
+            '<span class="tr-tl-count">' + group.length + ' 条</span>' +
+            (dur ? '<span class="tr-tl-dur">' + esc(dur) + '</span>' : '') +
+            timeHtml(group[group.length - 1].ts) + '</span>';
+        var body = '';
+        if (parts.thinking.length) body += '<details><summary>thinking · 思考过程</summary><pre>' + esc(JSON.stringify(parts.thinking, null, 2)) + '</pre></details>';
+        if (parts.tool_call.length) body += '<details><summary>🔧 工具调用</summary><pre>' + esc(JSON.stringify(parts.tool_call, null, 2)) + '</pre></details>';
+        if (parts.tool_result.length) body += '<details><summary>📄 工具结果</summary><pre>' + esc(JSON.stringify(parts.tool_result, null, 2)) + '</pre></details>';
+        return '<div class="tr-tl-step">' + head + body + '</div>';
+    }
+    function renderEventList(evs) {
+        var html = '';
+        var i = 0;
+        while (i < evs.length) {
+            var ev = evs[i];
+            if (isStepEvent(ev.type)) {
+                var j = i, group = [];
+                while (j < evs.length && isStepEvent(evs[j].type)) { group.push(evs[j]); j++; }
+                html += stepNodeHtml(group);
+                i = j;
+            } else {
+                html += eventHtml(ev);
+                i++;
+            }
+        }
+        return html;
+    }
+
     function eventHtml(ev) {
         var t = ev.type, p = ev.payload || {};
         if (t === 'text') {
@@ -160,7 +237,7 @@
         if (events.length === 0) { container.innerHTML = '<div class="cl-empty">暂无事件</div>'; return; }
         var more = oldestSeq !== null
             ? '<div class="cl-more"><button class="cl-btn" id="cl-more">加载更早</button></div>' : '';
-        container.innerHTML = more + events.map(eventHtml).join('');
+        container.innerHTML = more + renderEventList(events);
         var btn = q('#cl-more');
         if (btn) btn.onclick = function () { loadOlder(); };
         var body = q('.cl-body');

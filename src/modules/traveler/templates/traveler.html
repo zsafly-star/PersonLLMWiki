@@ -5,16 +5,16 @@
     .tr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
     .tr-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); gap: 12px; }
     .tr-top-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-    .tr-h1 { font-size: 18px; font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
-    .tr-meta { font-size: 12px; color: var(--color-muted, #64748B); }
+    .tr-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .tr-meta { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
     .tr-top-right { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; text-decoration: none; }
+    .tr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; font-size: var(--fs-body); font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; text-decoration: none; }
     .tr-btn-primary { background: var(--wk-teal, #0D9488); border-color: var(--wk-teal, #0D9488); color: #fff; }
     .tr-btn-danger { color: var(--wk-red, #DC2626); border-color: var(--wk-red, #DC2626); }
     .tr-back { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--color-border-light, #E2E8F0); color: var(--wk-ink, #1E293B); text-decoration: none; }
     .tr-back:hover { background: var(--wk-snow, #F8FAFC); border-color: var(--color-border, #334155); }
     .tr-btn:disabled { opacity: .5; cursor: not-allowed; }
-    .tr-status { padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+    .tr-status { padding: 3px 10px; border-radius: 12px; font-size: var(--fs-aux); font-weight: 600; }
     .st-confirmed { background: #94A3B8; color: #fff; }
     .st-running { background: var(--wk-amber, #D97706); color: #fff; }
     .st-paused { background: var(--wk-red, #DC2626); color: #fff; }
@@ -37,21 +37,21 @@
     .tr-step.current { border-color: var(--wk-teal, #0D9488); box-shadow: 0 0 0 2px rgba(13,148,136,.15); }
     @keyframes tr-breathe { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
     .tr-step-main { flex: 1; min-width: 0; }
-    .tr-step-id { font-size: 14px; font-weight: 600; color: var(--wk-ink, #1E293B); }
-    .tr-step-actor { font-size: 11px; color: var(--color-muted, #64748B); margin-top: 2px; }
-    .tr-step-rounds { font-size: 11px; color: var(--wk-teal, #0D9488); margin-top: 2px; }
-    .tr-step-flag { font-size: 11px; margin-top: 4px; }
+    .tr-step-id { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-step-actor { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-top: 2px; }
+    .tr-step-rounds { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); margin-top: 2px; }
+    .tr-step-flag { font-size: var(--fs-aux); margin-top: 4px; }
     .tr-step-flag.gate { color: var(--wk-red, #DC2626); font-weight: 600; }
     .tr-step-check { flex: 0 0 auto; color: var(--wk-green, #059669); font-weight: 700; }
     .tr-flow-actions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-    .tr-flow-actions .tr-btn { padding: 4px 10px; font-size: 12px; }
+    .tr-flow-actions .tr-btn { padding: 4px 10px; font-size: var(--fs-aux); }
 
     /* 会话树（右栏） */
-    .tr-tree-title { font-size: 12px; font-weight: 700; color: var(--color-muted, #64748B); margin-bottom: 10px; }
-    .tr-tree-node { padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--wk-ink, #1E293B); cursor: pointer; }
+    .tr-tree-title { font-size: var(--fs-aux); font-weight: 700; color: var(--color-muted, #64748B); margin-bottom: 10px; }
+    .tr-tree-node { padding: 6px 8px; border-radius: 6px; font-size: var(--fs-aux); color: var(--wk-ink, #1E293B); cursor: pointer; }
     .tr-tree-node:hover { background: var(--wk-snow, #F8FAFC); }
     .tr-tree-node.is-active { background: var(--wk-snow, #F8FAFC); box-shadow: inset 3px 0 0 var(--wk-teal, #0D9488); }
-    .tr-tree-node .verdict { font-size: 11px; }
+    .tr-tree-node .verdict { font-size: var(--fs-aux); }
     .v-pass { color: var(--wk-green, #059669); }
     .v-fail { color: var(--wk-red, #DC2626); }
     .v-rework { color: var(--wk-amber, #D97706); }
@@ -61,47 +61,63 @@
 
     /* 中间会话 */
     .tr-center-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    .tr-center-title { font-size: 14px; font-weight: 600; color: var(--wk-ink, #1E293B); }
-    .tr-center-title a { color: var(--wk-teal, #0D9488); text-decoration: none; margin-left: 8px; font-size: 12px; font-weight: 500; }
+    .tr-center-title { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-center-title a { color: var(--wk-teal, #0D9488); text-decoration: none; margin-left: 8px; font-size: var(--fs-aux); font-weight: 500; }
     .tr-events { display: flex; flex-direction: column; gap: 8px; }
 
     .ev-text { border: 1px solid var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 8px 12px; }
     .ev-user { background: var(--wk-snow, #F8FAFC); }
     .ev-assistant { background: var(--wk-white, #fff); }
-    .ev-role { font-size: 11px; font-weight: 700; color: var(--color-muted, #64748B); display: block; margin-bottom: 4px; }
-    .ev-body { font-size: 13px; color: var(--wk-stone, #475569); white-space: pre-wrap; line-height: 1.7; word-break: break-word; }
-    .ev-sys { font-size: 12px; color: var(--color-muted, #64748B); text-align: center; padding: 4px; }
+    .ev-role { font-size: var(--fs-aux); font-weight: 700; color: var(--color-muted, #64748B); display: block; margin-bottom: 4px; }
+    .ev-body { font-size: var(--fs-body); color: var(--wk-stone, #475569); white-space: pre-wrap; line-height: 1.7; word-break: break-word; }
+    .ev-sys { font-size: var(--fs-aux); color: var(--color-muted, #64748B); text-align: center; padding: 4px; }
     .ev-final { border: 1px solid var(--wk-teal, #0D9488); border-radius: 8px; padding: 8px 12px; background: #F0FDFA; }
-    .ev-collapse { border: 1px dashed var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; font-size: 12px; color: var(--color-muted, #64748B); }
+    .ev-collapse { border: 1px dashed var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
     .ev-collapse summary { cursor: pointer; }
-    .ev-collapse pre { font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); }
+    .ev-collapse pre { font-size: var(--fs-aux); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); }
 
-    .tr-empty { color: var(--color-muted, #64748B); font-size: 13px; text-align: center; padding: 40px 0; }
+    .tr-empty { color: var(--color-muted, #64748B); font-size: var(--fs-body); text-align: center; padding: 40px 0; }
 
     /* 待人工横幅（v1.4.2 R1.3） */
     .tr-awaiting { margin: 12px 20px 0; padding: 14px 16px; border: 1px solid var(--wk-amber, #D97706); border-left: 4px solid var(--wk-amber, #D97706); border-radius: 10px; background: #FFFBEB; }
     .tr-awaiting-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
-    .tr-awaiting-badge { font-size: 13px; font-weight: 700; color: var(--wk-amber, #D97706); }
-    .tr-awaiting-step { font-size: 13px; font-weight: 600; color: var(--wk-ink, #1E293B); }
-    .tr-awaiting-role { font-size: 12px; color: var(--color-muted, #64748B); }
-    .tr-awaiting-reason { font-size: 13px; color: var(--wk-stone, #475569); margin-bottom: 4px; }
-    .tr-awaiting-evidence { font-size: 12px; color: var(--color-muted, #64748B); margin-bottom: 10px; }
+    .tr-awaiting-badge { font-size: var(--fs-body); font-weight: 700; color: var(--wk-amber, #D97706); }
+    .tr-awaiting-step { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-awaiting-role { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-awaiting-reason { font-size: var(--fs-body); color: var(--wk-stone, #475569); margin-bottom: 4px; }
+    .tr-awaiting-evidence { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-bottom: 10px; }
     .tr-awaiting-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
     /* 结论卡（v1.4.2 R2.1） */
     .tr-conclusion { position: sticky; top: 0; z-index: 5; padding: 10px 12px; border: 1px solid var(--wk-teal, #0D9488); border-radius: 8px; background: #F0FDFA; margin-bottom: 12px; }
     .tr-conclusion-none { border-color: var(--color-border-light, #E2E8F0); background: var(--wk-snow, #F8FAFC); color: var(--color-muted, #64748B); }
     .tr-conclusion-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
-    .tr-conclusion-summary { font-size: 13px; color: var(--wk-stone, #475569); margin-bottom: 2px; }
-    .tr-conclusion-evidence { font-size: 12px; color: var(--color-muted, #64748B); margin-bottom: 2px; }
-    .tr-conclusion-dest { font-size: 12px; color: var(--wk-teal, #0D9488); }
+    .tr-conclusion-summary { font-size: var(--fs-body); color: var(--wk-stone, #475569); margin-bottom: 2px; }
+    .tr-conclusion-evidence { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-bottom: 2px; }
+    .tr-conclusion-dest { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); }
 
     /* 事件行时间（v1.4.2 R2.3） */
-    .ev-time { float: right; font-size: 11px; color: var(--color-muted, #94A3B8); margin-left: 8px; }
+    .ev-time { float: right; font-size: var(--fs-aux); color: var(--color-muted, #94A3B8); margin-left: 8px; }
     .ev-status-fold { border-style: dashed; }
 
     /* 待人工状态徽标（v1.4.2 R1.5） */
     .st-awaiting { background: var(--wk-amber, #D97706); color: #fff; }
+
+    /* 步骤时间线（v1.4.2 R4.2）：连续 thinking/tool 合并为一个节点 */
+    .tr-tl-step { border: 1px solid var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 6px 12px; background: var(--wk-white, #fff); }
+    .tr-tl-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-tl-count { font-size: var(--fs-aux); color: var(--color-muted, #64748B); font-weight: 500; }
+    .tr-tl-dur { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); margin-left: auto; }
+    .tr-tl-step details { border-top: 1px dashed var(--color-border-light, #E2E8F0); margin-top: 6px; padding-top: 4px; }
+    .tr-tl-step summary { cursor: pointer; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-tl-step pre { font-size: var(--fs-aux); white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; color: var(--wk-stone, #475569); }
+
+    /* 每道工序耗时条（v1.4.2 R4.3） */
+    .tr-usage-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 20px 0; }
+    .tr-usage-step { display: flex; align-items: center; gap: 8px; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-usage-label { min-width: 120px; }
+    .tr-usage-track { flex: 1; height: 6px; border-radius: 3px; background: var(--color-border-light, #E2E8F0); overflow: hidden; }
+    .tr-usage-fill { display: block; height: 100%; background: var(--wk-teal, #0D9488); border-radius: 3px; }
 </style>
 
 <div class="tr-page">
@@ -117,6 +133,9 @@
         </div>
         <div class="tr-top-right" id="tr-actions"></div>
     </header>
+
+    <!-- 每道工序耗时条（v1.4.2 R4.3，纯前端，无数据则隐藏） -->
+    <div class="tr-usage-bar" id="tr-usage" style="display:none"></div>
 
     <!-- 待人工横幅（v1.4.2 R1.3，D3 条件下才显示） -->
     <div class="tr-awaiting" id="tr-awaiting" style="display:none">
@@ -150,10 +169,10 @@
                 </button>
             </div>
             <div class="am-modal-body">
-                <p style="font-size:13px;color:var(--wk-stone,#475569)">免除「<b id="tr-skip-step-name"></b>」这道工序（责任判断，需填写理由）。</p>
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">免除「<b id="tr-skip-step-name"></b>」这道工序（责任判断，需填写理由）。</p>
                 <label style="display:block;margin-top:12px">
-                    <span style="display:block;font-size:12px;color:var(--color-muted,#64748B);margin-bottom:4px">理由</span>
-                    <textarea id="tr-skip-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size:13px"></textarea>
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">理由</span>
+                    <textarea id="tr-skip-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
                 </label>
             </div>
             <div class="am-modal-foot">
@@ -173,21 +192,21 @@
                 </button>
             </div>
             <div class="am-modal-body">
-                <p style="font-size:13px;color:var(--wk-stone,#475569)">把「<b id="tr-fail-step"></b>」退回重来（责任留痕，需填写理由）。</p>
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">把「<b id="tr-fail-step"></b>」退回重来（责任留痕，需填写理由）。</p>
                 <label style="display:block;margin-top:12px">
-                    <span style="display:block;font-size:12px;color:var(--color-muted,#64748B);margin-bottom:4px">类型</span>
-                    <select id="tr-fail-kind" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size:13px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">类型</span>
+                    <select id="tr-fail-kind" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)">
                         <option value="fail">退回（fail）</option>
                         <option value="rework">重做（rework）</option>
                     </select>
                 </label>
                 <label style="display:block;margin-top:12px">
-                    <span style="display:block;font-size:12px;color:var(--color-muted,#64748B);margin-bottom:4px">目标工序</span>
-                    <select id="tr-fail-target" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size:13px"></select>
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">目标工序</span>
+                    <select id="tr-fail-target" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></select>
                 </label>
                 <label style="display:block;margin-top:12px">
-                    <span style="display:block;font-size:12px;color:var(--color-muted,#64748B);margin-bottom:4px">理由（必填）</span>
-                    <textarea id="tr-fail-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size:13px"></textarea>
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">理由（必填）</span>
+                    <textarea id="tr-fail-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
                 </label>
             </div>
             <div class="am-modal-foot">
@@ -207,10 +226,10 @@
                 </button>
             </div>
             <div class="am-modal-body">
-                <p style="font-size:13px;color:var(--wk-stone,#475569)">填写补充要求，将注入新会话的 prompt 后重新执行本工序。</p>
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">填写补充要求，将注入新会话的 prompt 后重新执行本工序。</p>
                 <label style="display:block;margin-top:12px">
-                    <span style="display:block;font-size:12px;color:var(--color-muted,#64748B);margin-bottom:4px">补充要求（必填）</span>
-                    <textarea id="tr-resume-note" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size:13px"></textarea>
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">补充要求（必填）</span>
+                    <textarea id="tr-resume-note" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
                 </label>
             </div>
             <div class="am-modal-foot">
@@ -291,6 +310,35 @@
         return '耗时 ' + m + 'm ' + s + 's';
     }
 
+    function stepDurations() {
+        var dur = {};
+        chats.forEach(function (c) {
+            if (!c.step) return;
+            var s = parseTs(c.started_at), e = parseTs(c.finished_at);
+            if (isNaN(s) || isNaN(e) || e <= s) return;
+            dur[c.step] = (dur[c.step] || 0) + (e - s);
+        });
+        return dur;
+    }
+
+    function renderUsageBar() {
+        var el = q('#tr-usage');
+        if (!el) return;
+        var dur = stepDurations();
+        var steps = Object.keys(dur);
+        if (steps.length === 0) { el.style.display = 'none'; el.innerHTML = ''; return; }
+        var max = 0;
+        steps.forEach(function (s) { max = Math.max(max, dur[s]); });
+        var html = '';
+        steps.forEach(function (s) {
+            var pct = max > 0 ? Math.round(dur[s] / max * 100) : 0;
+            html += '<div class="tr-usage-step"><span class="tr-usage-label">' + esc(s) + ' ' +
+                esc(fmtDurMs(dur[s])) + '</span><span class="tr-usage-track"><span class="tr-usage-fill" style="width:' + pct + '%"></span></span></div>';
+        });
+        el.innerHTML = html;
+        el.style.display = 'flex';
+    }
+
     function renderHeader() {
         q('#tr-title').textContent = ticket.id + ' · ' + (demand ? demand.title : '');
         var st = ticket.status;
@@ -314,6 +362,7 @@
         }
         actions += '<a class="tr-btn" href="/traveler/ticket/' + ticketId + '/print" target="_blank">打印</a>';
         q('#tr-actions').innerHTML = actions;
+        renderUsageBar();
     }
 
     function stepDefOf(stepId) {
@@ -424,7 +473,7 @@
         var html = '<div class="tr-tree-title">会话树</div>';
         if (root) {
             html += '<div class="tr-tree-node' + (root.id === activeChatId ? ' is-active' : '') + '" onclick="__tr.selectChat(\'' + root.id + '\')">' +
-                '▾ 主对话（调度） <a href="/traveler/chat/' + root.id + '" target="_blank" style="color:var(--wk-teal,#0D9488);font-size:11px">全文</a></div>';
+                '▾ 主对话（调度） <a href="/traveler/chat/' + root.id + '" target="_blank" style="color:var(--wk-teal,#0D9488);font-size: var(--fs-aux)">全文</a></div>';
         }
         var steps = (route && route.steps) || [];
         steps.forEach(function (s) {
@@ -453,7 +502,7 @@
 
     function centerHeadHtml(c) {
         var title = c.step ? ('当前会话 · ' + esc(c.step) + ' · ' + esc(roleName(c.role_id || ''))) : '主对话（调度）';
-        var tech = '<button class="tr-btn" onclick="__tr.toggleTech()" style="padding:2px 8px;font-size:11px">' +
+        var tech = '<button class="tr-btn" onclick="__tr.toggleTech()" style="padding:2px 8px;font-size: var(--fs-aux)">' +
             (showTech ? '隐藏技术流水' : '显示技术流水') + '</button>';
         return '<div class="tr-center-head"><div class="tr-center-title">' + title +
             '<a href="/traveler/chat/' + c.id + '" target="_blank">全文</a></div>' + tech + verdictHtml(c) + '</div>';
@@ -520,6 +569,13 @@
     function timeHtml(ts) {
         var t = fmtTime(ts);
         return t ? '<span class="ev-time">' + esc(t) + '</span>' : '';
+    }
+    function fmtDurMs(ms) {
+        if (!isFinite(ms) || ms <= 0) return '';
+        if (ms < 1000) return (ms / 1000).toFixed(1) + 's';
+        var totalSec = Math.round(ms / 1000);
+        var m = Math.floor(totalSec / 60), s = totalSec % 60;
+        return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
     }
 
     function parseVerdictRaw(raw) {
@@ -615,6 +671,35 @@
         return '<div class="ev-sys">状态更新' + timeHtml(ev.ts) + '</div>';
     }
 
+    function isStepEvent(t) {
+        return t === 'thinking' || t === 'tool_call' || t === 'tool_result';
+    }
+    function stepNodeHtml(group) {
+        var toolNames = [];
+        var parts = { thinking: [], tool_call: [], tool_result: [] };
+        group.forEach(function (ev) {
+            var p = ev.payload || {};
+            if (ev.type === 'tool_call') {
+                toolNames.push(p.name || p.tool || p.tool_name || 'tool');
+            }
+            (parts[ev.type] = parts[ev.type] || []).push(p);
+        });
+        var uniq = toolNames.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var toolLabel = uniq.length ? uniq[0] : '';
+        if (uniq.length > 1) toolLabel += ' +' + (uniq.length - 1);
+        var a = parseTs(group[0].ts), b = parseTs(group[group.length - 1].ts);
+        var dur = (!isNaN(a) && !isNaN(b) && b >= a) ? fmtDurMs(b - a) : '';
+        var head = '<span class="tr-tl-head">' + esc(toolLabel || '步骤') +
+            '<span class="tr-tl-count">' + group.length + ' 条</span>' +
+            (dur ? '<span class="tr-tl-dur">' + esc(dur) + '</span>' : '') +
+            timeHtml(group[group.length - 1].ts) + '</span>';
+        var body = '';
+        if (parts.thinking.length) body += '<details><summary>thinking · 思考过程</summary><pre>' + esc(JSON.stringify(parts.thinking, null, 2)) + '</pre></details>';
+        if (parts.tool_call.length) body += '<details><summary>🔧 工具调用</summary><pre>' + esc(JSON.stringify(parts.tool_call, null, 2)) + '</pre></details>';
+        if (parts.tool_result.length) body += '<details><summary>📄 工具结果</summary><pre>' + esc(JSON.stringify(parts.tool_result, null, 2)) + '</pre></details>';
+        return '<div class="tr-tl-step">' + head + body + '</div>';
+    }
+
     function renderEventList(evs) {
         if (showTech) return (evs || []).map(eventHtml).join('');
         var html = '';
@@ -632,6 +717,11 @@
                         esc(JSON.stringify(payloads.map(function (p) { return p.payload; }), null, 2)) + '</pre></details>';
                 }
                 i = j;
+            } else if (isStepEvent(ev.type)) {
+                var j2 = i, group = [];
+                while (j2 < evs.length && isStepEvent(evs[j2].type)) { group.push(evs[j2]); j2++; }
+                html += stepNodeHtml(group);
+                i = j2;
             } else {
                 html += eventHtml(ev);
                 i++;
