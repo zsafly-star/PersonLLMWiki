@@ -20,9 +20,14 @@ from datetime import datetime, timedelta
 
 from config import Config
 from common import traveler_store as store
+from common import session_driver
+from common import transition
 
 # 租约超时（须 > run_headless 的 600s 超时）
 LOCK_TIMEOUT = timedelta(seconds=900)
+
+# 单工单最大派发次数（含退回重做，防跑飞，PRD §14）
+MAX_STEPS_PER_TICKET = 20
 
 
 def _locks_dir():
@@ -359,3 +364,414 @@ def ops_status():
         else:
             running += 1
     return {'running': running, 'stuck': stuck}
+
+
+# ─── 会话调度（v1.4.0 P2） ──────────────────────────────
+
+def _step_role_id(step_def):
+    """取工序角色 id：v3 用 role，旧路线回退 actor 映射。"""
+    if not step_def:
+        return ''
+    return ((step_def.get('role') or '').strip()
+            or store.ACTOR_TO_ROLE_KEY.get(step_def.get('actor', ''), ''))
+
+
+def _append_signature(ticket, step, role_id, kind, verdict, evidence, summary, chat_id):
+    """向工单追加一条工序签（只追加，不擦除，A7）。"""
+    sig = {
+        'step': step,
+        'role': role_id,
+        'kind': kind,  # sign / fail / rework / need_human / skip / cancel
+        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+        'by': role_id,
+        'dur': None,
+        'chat': chat_id,
+        'verdict': verdict,
+        'evidence': evidence or [],
+        'note': summary or '',
+    }
+    ticket.setdefault('signatures', []).append(sig)
+
+
+def _append_transition(ticket, from_step, to_step, verdict, evidence, by, chat_id):
+    """追加跳转记录（R2.4）。"""
+    t = {
+        'from_step': from_step,
+        'to_step': to_step,
+        'verdict': verdict,
+        'evidence': evidence or [],
+        'by': by,
+        'chat': chat_id,
+        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+    }
+    ticket.setdefault('transitions', []).append(t)
+
+
+def _append_manual_signature(ticket, step, kind, verdict, reason, chat_id):
+    """追加一条人工签名（v1.4.2 R1.2）：by=manual、role=human，只追加不擦除。"""
+    sig = {
+        'step': step,
+        'role': 'human',
+        'kind': kind,  # sign / fail / rework
+        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+        'by': 'manual',
+        'dur': None,
+        'chat': chat_id or '',
+        'verdict': verdict,  # pass / fail / rework
+        'evidence': [],
+        'note': reason or '',
+        'reason': reason or '',
+    }
+    ticket.setdefault('signatures', []).append(sig)
+
+
+def _apply_transition(ticket, action, target):
+    """按跳转结论改写工单状态与当前工序（PRD §6.1）。"""
+    if action == 'done':
+        ticket['status'] = 'verified'
+        ticket['current_step'] = ''
+        ticket['finished_at'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+    elif action == 'pause':
+        ticket['status'] = 'paused'
+        ticket['current_step'] = target or ticket.get('current_step', '')
+    elif action == 'step':
+        ticket['status'] = 'running'
+        ticket['current_step'] = target
+    else:
+        ticket['status'] = 'paused'
+
+
+def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=None):
+    """后台线程：运行一个已建 chat 的子会话，判 verdict、写签与跳转。
+
+    extra_note：人工「补充要求继续」注入的备注，拼进 prompt（v1.4.2 D2）。
+    """
+    with app.app_context():
+        try:
+            ticket = store.load_ticket(ticket_id)
+            if ticket is None:
+                session_driver.mark_chat(chat_id, 'interrupted', code='TICKET_NOT_FOUND')
+                return None
+            route = store.load_route(ticket['route'])
+            step_def = store.find_step(route, step)
+            if step_def is None:
+                session_driver.mark_chat(chat_id, 'interrupted', code='STEP_NOT_FOUND')
+                return None
+            role_id = _step_role_id(step_def)
+            role = store.load_role(role_id) or {}
+            demand = store.load_demand(ticket.get('demand'))
+            prompt = session_driver.build_prompt(ticket, route, step_def, role, demand)
+            if extra_note:
+                prompt += '\n\n【补充要求】\n' + extra_note
+            cwd = ticket.get('workspace') or None
+
+            res = session_driver.run_sub_session(chat_id, prompt, cwd)
+            if not res.get('ok'):
+                ticket = store.load_ticket(ticket_id)
+                if ticket is not None:
+                    ticket['status'] = 'paused'
+                    store.save_ticket(ticket)
+                return {'action': 'pause', 'target': step}
+
+            verdict = transition.resolve_verdict(res.get('events'), step_def.get('gate'), cwd)
+            session_driver.mark_chat(
+                chat_id, 'done', verdict=verdict['verdict'],
+                verdict_raw=verdict.get('verdict_raw'), code=verdict.get('code'),
+                finished_at=session_driver.now_iso())
+
+            ticket = store.load_ticket(ticket_id)
+            kind = 'sign' if verdict['verdict'] == 'pass' else verdict['verdict']
+            _append_signature(ticket, step, role_id, kind, verdict['verdict'],
+                              verdict.get('evidence'), verdict.get('summary'), chat_id)
+            action, target = transition.resolve_jump(step, verdict['verdict'], route)
+            _append_transition(ticket, step, target if action == 'step' else None,
+                               verdict['verdict'], verdict.get('evidence'), role_id, chat_id)
+            _apply_transition(ticket, action, target)
+            store.save_ticket(ticket)
+            return {'action': action, 'target': target}
+        except Exception:
+            try:
+                session_driver.mark_chat(chat_id, 'interrupted', code='EXEC_ERROR')
+            except Exception:
+                pass
+            return None
+        finally:
+            _release(lock_path)
+
+
+def _pause_ticket(ticket_id):
+    """把 running 工单置 paused（只在仍是 running 时写回，避免覆盖已收口/取消）。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is not None and ticket.get('status') == 'running':
+        ticket['status'] = 'paused'
+        store.save_ticket(ticket)
+
+
+def _dispatch_loop(app, ticket_id, first_note=None):
+    """主对话调度循环：串行派发 current_step，直到 pause / done（D10）。
+
+    first_note：人工「补充要求继续」的备注，仅注入重跑的第一道工序（v1.4.2 D2）。
+    """
+    with app.app_context():
+        guard = 0
+        while guard < MAX_STEPS_PER_TICKET:
+            guard += 1
+            ticket = store.load_ticket(ticket_id)
+            if ticket is None or ticket.get('status') != 'running':
+                return
+            step = ticket.get('current_step')
+            if not step:
+                _pause_ticket(ticket_id)
+                return
+            route = store.load_route(ticket['route'])
+            step_def = store.find_step(route, step) if route else None
+            if step_def is None:
+                _pause_ticket(ticket_id)
+                return
+            lock_path = _claim(ticket_id, step)
+            if lock_path is None:
+                _pause_ticket(ticket_id)
+                return
+            chat = session_driver.create_chat(
+                ticket_id, parent_id=ticket.get('root_chat') or None,
+                step=step, role_id=_step_role_id(step_def))
+            result = _execute_sub_session(app, ticket_id, step, chat['id'], lock_path, first_note)
+            first_note = None  # 仅首道注入，后续工序不再携带
+            if result is None:
+                # 子会话异常（EXEC_ERROR）：工单停止，避免卡 running
+                _pause_ticket(ticket_id)
+                return
+            if result['action'] != 'step':
+                # pause / done 已由 _apply_transition 改写状态
+                return
+        # 达到单工单最大派发次数（防跑飞，PRD §14）：暂停工单，避免卡在 running 永久轮询
+        _pause_ticket(ticket_id)
+
+
+def start_ticket(ticket_id):
+    """开始执行（建主对话 + 异步派发首道，D11/D14）。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+    if ticket.get('status') != 'confirmed':
+        return {'ok': False, 'code': 'TICKET_DONE',
+                'detail': '工单状态不允许开始（%s）' % ticket.get('status')}
+    ws = ticket.get('workspace')
+    if ws and not os.path.isdir(ws):
+        return {'ok': False, 'code': 'WORKSPACE_NOT_EXIST', 'detail': '目标仓库不存在：%s' % ws}
+
+    from common import dsh_bridge
+    if dsh_bridge.get_status()['status'] in ('not_installed', 'version_low'):
+        return {'ok': False, 'code': 'DSH_NOT_AVAILABLE', 'detail': '请先启动 DeepSeek Harness'}
+
+    root_chat = session_driver.create_chat(ticket_id, parent_id=None, step='', role_id='')
+    session_driver.append_events(
+        root_chat['id'],
+        [{'type': 'text', 'payload': {'role': 'dispatch', 'text': '工单开始执行'},
+          'ts': session_driver.now_iso(), 'raw': ''}])
+    ticket['root_chat'] = root_chat['id']
+    ticket['status'] = 'running'
+    store.save_ticket(ticket)
+
+    from flask import current_app
+    app = current_app._get_current_object()
+    threading.Thread(target=_dispatch_loop, args=(app, ticket_id), daemon=True).start()
+    return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+
+def resume_ticket(ticket_id, note=None):
+    """从 paused 继续（起新 chat，不续旧会话，Q2）。
+
+    note：人工「补充要求继续」的备注，注入重跑首道工序的 prompt（v1.4.2 D2）；
+    None 表示普通「继续」（中断后重跑，不注入）。
+    """
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+    if ticket.get('status') != 'paused':
+        return {'ok': False, 'code': 'TICKET_NOT_PAUSED',
+                'detail': '工单当前非暂停态（%s）' % ticket.get('status')}
+    ticket['status'] = 'running'
+    store.save_ticket(ticket)
+
+    from flask import current_app
+    app = current_app._get_current_object()
+    threading.Thread(target=_dispatch_loop, args=(app, ticket_id, note), daemon=True).start()
+    return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+
+def _release_demand_if_idle(demand_id):
+    """工单取消后，若该需求已无活跃工单，则回退为待排（pool），可重新排程。"""
+    if not demand_id:
+        return
+    if store.has_active_ticket(demand_id):
+        return
+    demand = store.load_demand(demand_id)
+    if demand is not None and demand.get('status') == 'scheduled':
+        demand['status'] = 'pool'
+        store.save_demand(demand)
+
+
+def cancel_ticket(ticket_id):
+    """取消工单：状态 cancelled，chat 置 interrupted，保留可查（Q5）。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+    if ticket.get('status') in ('verified', 'cancelled'):
+        return {'ok': False, 'code': 'TICKET_DONE', 'detail': '工单已结束'}
+    ticket['status'] = 'cancelled'
+    ticket['finished_at'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+    store.save_ticket(ticket)
+    for c in session_driver.list_ticket_chats(ticket_id):
+        if c.get('status') in ('pending', 'running'):
+            session_driver.mark_chat(c['id'], 'interrupted')
+    _release_demand_if_idle(ticket.get('demand'))
+    return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+
+def run_ticket_step(ticket_id, step, trigger='manual'):
+    """手动跑某道工序（含重做），返回 {ok, chat_id} 或 {ok: False, code, detail}。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+    route = store.load_route(ticket['route'])
+    step_def = store.find_step(route, step) if route else None
+    if step_def is None:
+        return {'ok': False, 'code': 'STEP_NOT_FOUND',
+                'detail': '工序 %s 不在路线 %s 中' % (step, ticket.get('route'))}
+
+    existing = session_driver.find_running_chat(ticket_id, step)
+    if existing:
+        return {'ok': True, 'chat_id': existing['id']}
+
+    lock_path = _claim(ticket_id, step)
+    if lock_path is None:
+        return {'ok': False, 'code': 'CLAIM_CONFLICT',
+                'detail': '工序 %s 正在执行中' % step}
+
+    chat = session_driver.create_chat(
+        ticket_id, parent_id=ticket.get('root_chat') or None,
+        step=step, role_id=_step_role_id(step_def))
+    from flask import current_app
+    app = current_app._get_current_object()
+    threading.Thread(
+        target=_execute_sub_session,
+        args=(app, ticket_id, step, chat['id'], lock_path), daemon=True).start()
+    return {'ok': True, 'chat_id': chat['id']}
+
+
+def skip_ticket_step(ticket_id, step, reason):
+    """免除某道工序（D15/Q6）：必须带 reason，已签署不可免除。"""
+    reason = (reason or '').strip()
+    if not reason:
+        return {'ok': False, 'code': 'SKIP_REASON_REQUIRED', 'detail': '免除工序必须填写理由'}
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+    route = store.load_route(ticket['route'])
+    step_def = store.find_step(route, step) if route else None
+    if step_def is None:
+        return {'ok': False, 'code': 'STEP_NOT_FOUND',
+                'detail': '工序 %s 不在路线中' % step}
+    if any(s.get('step') == step and s.get('kind') == 'sign'
+           for s in ticket.get('signatures', [])):
+        return {'ok': False, 'code': 'STEP_ALREADY_SIGNED', 'detail': '该工序已签署，不能免除'}
+
+    role_id = _step_role_id(step_def)
+    _append_signature(ticket, step, role_id, 'skip', 'skip', [], reason, '')
+    action, target = transition.resolve_jump(step, 'pass', route)
+    _append_transition(ticket, step, target if action == 'step' else None,
+                       'skip', [], role_id, '')
+    _apply_transition(ticket, action, target)
+    store.save_ticket(ticket)
+    return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+
+def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
+    """人工判定闭环（v1.4.2 D1/D2）：把人的结论写成 by=manual 签名并驱动跳转。
+
+    action ∈ {pass, fail, rework, resume}；复用 transition.resolve_jump + save_ticket，
+    不新增写工单文件的逻辑（C2）。人工 pass 不经门禁复核（C4）。
+    """
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
+
+    awaiting = store.awaiting_human(ticket)
+    if awaiting is None or awaiting['step'] != step:
+        return {'ok': False, 'code': 'NOT_AWAITING_HUMAN',
+                'detail': '工单当前不处于待人工判定状态'}
+    route = store.load_route(ticket['route'])
+    step_def = store.find_step(route, step) if route else None
+    if step_def is None:
+        return {'ok': False, 'code': 'STEP_NOT_FOUND', 'detail': '工序 %s 不在路线中' % step}
+
+    # 该步已签署则不可再判（防御，与 skip 的 STEP_ALREADY_SIGNED 一致）
+    if any(s.get('step') == step and s.get('kind') == 'sign'
+           for s in ticket.get('signatures', [])):
+        return {'ok': False, 'code': 'STEP_ALREADY_SIGNED', 'detail': '该工序已签署'}
+
+    if action == 'pass':
+        _append_manual_signature(ticket, step, 'sign', 'pass', '', awaiting['chat_id'])
+        act, tgt = transition.resolve_jump(step, 'pass', route)
+        _append_transition(ticket, step, tgt if act == 'step' else None,
+                           'pass', [], 'manual', awaiting['chat_id'])
+        _apply_transition(ticket, act, tgt)
+        store.save_ticket(ticket)
+        return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+    if action in ('fail', 'rework'):
+        reason = (reason or '').strip()
+        if not reason:
+            return {'ok': False, 'code': 'REASON_REQUIRED', 'detail': '退回/重做必须填写理由'}
+        target = (target or '').strip()
+        if target:
+            if store.find_step(route, target) is None:
+                return {'ok': False, 'code': 'BAD_TARGET', 'detail': '目标工序 %s 不在本路线' % target}
+            act, tgt = 'step', target
+        else:
+            act, tgt = transition.resolve_jump(step, action, route)
+        kind = 'fail' if action == 'fail' else 'rework'
+        _append_manual_signature(ticket, step, kind, action, reason, awaiting['chat_id'])
+        _append_transition(ticket, step, tgt if act == 'step' else None,
+                           action, [], 'manual', awaiting['chat_id'])
+        _apply_transition(ticket, act, tgt)
+        store.save_ticket(ticket)
+        return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
+
+    if action == 'resume':
+        note = (note or '').strip()
+        if not note:
+            return {'ok': False, 'code': 'NOTE_REQUIRED', 'detail': '补充要求必须填写备注'}
+        return resume_ticket(ticket_id, note=note)
+
+    return {'ok': False, 'code': 'BAD_ACTION', 'detail': '未知判定动作: %s' % action}
+
+
+def ticket_events(chat_id, before_seq=None, after_seq=None, limit=50):
+    """分页/增量读取会话事件（R2.5）；chat 不存在返回 None。"""
+    if session_driver.get_chat(chat_id) is None:
+        return None
+    return session_driver.list_events(chat_id, before_seq=before_seq, after_seq=after_seq, limit=limit)
+
+
+def reap_chats():
+    """僵死收口（A16）：把所有 running 的 chat 置 interrupted + 工单 paused + 释放租约。"""
+    from modules.traveler.models import TravelerChat
+    from extensions import db
+    chats = TravelerChat.query.filter_by(status='running').all()
+    tickets_touched = set()
+    for chat in chats:
+        chat.status = 'interrupted'
+        chat.finished_at = session_driver.now_iso()
+        if not chat.code:
+            chat.code = 'INTERRUPTED'
+        tickets_touched.add(chat.ticket_id)
+        _release(_lock_path(chat.ticket_id, chat.step))
+    db.session.commit()
+    for tid in tickets_touched:
+        ticket = store.load_ticket(tid)
+        if ticket is not None and ticket.get('status') == 'running':
+            ticket['status'] = 'paused'
+            store.save_ticket(ticket)
+    return len(chats)

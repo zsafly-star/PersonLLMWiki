@@ -7,6 +7,8 @@
 4. 状态机（无 DSH → not_installed；版本过低 → version_low）
 """
 
+import os
+
 import pytest
 
 from common import dsh_bridge
@@ -269,6 +271,63 @@ class TestResolveDshCmd:
             'dsh_cmd': str(d), 'dsh_url': 'http://x', 'auto_start': False,
         })
         assert dsh_bridge._resolve_dsh_cmd() == str(d / 'node_modules' / '.bin' / 'dsh.cmd')
+
+
+class TestResolveNodeArgv:
+    """Windows 下绕过 npm .cmd shim，避免多行/特殊字符 prompt 被 cmd.exe 截断。"""
+
+    def test_non_cmd_returns_unchanged(self):
+        assert dsh_bridge._resolve_node_argv('C:/dsh/dsh') == ('C:/dsh/dsh', None)
+        assert dsh_bridge._resolve_node_argv(None) == (None, None)
+        assert dsh_bridge._resolve_node_argv('') == ('', None)
+
+    def test_cmd_shim_resolves_node_and_binjs(self, tmp_path, monkeypatch):
+        d = tmp_path / 'harness'
+        (d / 'node_modules' / '.bin').mkdir(parents=True)
+        (d / 'node_modules' / '@deepseek-ai' / 'dsh' / 'lib').mkdir(parents=True)
+        bin_js = d / 'node_modules' / '@deepseek-ai' / 'dsh' / 'lib' / 'bin.js'
+        bin_js.write_text('// bin', encoding='utf-8')
+        shim = d / 'node_modules' / '.bin' / 'dsh.cmd'
+        shim.write_text(
+            '@ECHO off\r\n"%_prog%" "%dp0%\\..\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n',
+            encoding='utf-8',
+        )
+        monkeypatch.setattr(dsh_bridge, '_find_node', lambda: 'C:/node/node.exe')
+        node, js = dsh_bridge._resolve_node_argv(str(shim))
+        assert node == 'C:/node/node.exe'
+        assert os.path.normpath(js) == os.path.normpath(str(bin_js))
+
+    def test_cmd_shim_without_js_reference_falls_back(self, tmp_path, monkeypatch):
+        shim = tmp_path / 'dsh.cmd'
+        shim.write_text('@ECHO off\r\necho hi\r\n', encoding='utf-8')
+        monkeypatch.setattr(dsh_bridge, '_find_node', lambda: 'C:/node/node.exe')
+        assert dsh_bridge._resolve_node_argv(str(shim)) == (str(shim), None)
+
+    def test_cmd_shim_binjs_nonexistent_falls_back(self, tmp_path, monkeypatch):
+        d = tmp_path / 'harness'
+        (d / 'node_modules' / '.bin').mkdir(parents=True)
+        shim = d / 'node_modules' / '.bin' / 'dsh.cmd'
+        shim.write_text(
+            '@ECHO off\r\n"%_prog%" "%dp0%\\..\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n',
+            encoding='utf-8',
+        )
+        monkeypatch.setattr(dsh_bridge, '_find_node', lambda: 'C:/node/node.exe')
+        # bin.js 不存在 → 回退原命令，避免 node 启动失败
+        assert dsh_bridge._resolve_node_argv(str(shim)) == (str(shim), None)
+
+    def test_cmd_shim_no_node_falls_back(self, tmp_path, monkeypatch):
+        d = tmp_path / 'harness'
+        (d / 'node_modules' / '.bin').mkdir(parents=True)
+        (d / 'node_modules' / '@deepseek-ai' / 'dsh' / 'lib').mkdir(parents=True)
+        bin_js = d / 'node_modules' / '@deepseek-ai' / 'dsh' / 'lib' / 'bin.js'
+        bin_js.write_text('// bin', encoding='utf-8')
+        shim = d / 'node_modules' / '.bin' / 'dsh.cmd'
+        shim.write_text(
+            '@ECHO off\r\n"%_prog%" "%dp0%\\..\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n',
+            encoding='utf-8',
+        )
+        monkeypatch.setattr(dsh_bridge, '_find_node', lambda: None)
+        assert dsh_bridge._resolve_node_argv(str(shim)) == (str(shim), None)
 
 
 class TestRunHeadless:

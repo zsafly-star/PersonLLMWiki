@@ -1,9 +1,44 @@
 route: bugfix
-version: 2
+version: 3
 title: 代码改动（有可执行门槛）
+workspace_required: true
 steps:
-  - {id: 提出, type: 开卡, actor: 提出方, exit: "§1 齐全 + 验收判据 A1..An 可执行"}
-  - {id: 制作, type: 制作, actor: 开发方, exit: "delivered + evidence", gate: [合同, pytest, 拒绝用例]}
-  - {id: 自检, type: 自检, actor: 开发方, exit: "自跑绿"}
-  - {id: 专检, type: 检验, actor: 专检方, gate: [独立通道, 黄金值], on_fail: 制作}
-  - {id: 收口, type: 收口, actor: system, exit: "写 INDEX + 置 verified"}
+  - id: 提出
+    type: 开卡
+    role: proposer
+    exit: "§1 齐全 + 验收判据 A1..An 可执行"
+    on:
+      pass: 制作
+      fail: 提出
+      need_human: pause
+  - id: 制作
+    type: 制作
+    role: developer
+    exit: "delivered + evidence"
+    gate: [合同, pytest, 拒绝用例]
+    on:
+      pass: 自检
+      fail: 提出
+  - id: 自检
+    type: 自检
+    role: developer
+    exit: "自跑绿"
+    on:
+      pass: 专检
+      fail: 制作
+  - id: 专检
+    type: 检验
+    role: inspector
+    gate: [独立通道, 黄金值]
+    on:
+      pass: 收口
+      fail: 制作
+      rework: 制作
+      need_human: pause
+  - id: 收口
+    type: 收口
+    role: system
+    exit: "写 INDEX + 置 verified"
+    on:
+      pass: done
+      fail: 专检

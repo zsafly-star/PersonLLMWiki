@@ -1,7 +1,29 @@
 route: patrol
-version: 1
+version: 3
 title: 定时只读检查（无制作工序，D12 豁免）
+workspace_required: false
 steps:
-  - {id: 巡检, type: 巡检, actor: system, exit: "只读检查：漂移 / 超时 / 僵尸卡"}
-  - {id: 开卡, type: 开卡, actor: system, exit: "发现异常才开新卡", optional: true}
-  - {id: 收口, type: 收口, actor: system, exit: "写 INDEX + 置 verified"}
+  - id: 巡检
+    type: 巡检
+    role: system
+    exit: "只读检查：漂移 / 超时 / 僵尸卡"
+    on:
+      pass: 收口
+      fail: 开卡
+      need_human: pause
+  - id: 开卡
+    type: 开卡
+    role: system
+    exit: "发现异常才开新卡"
+    optional: true
+    on:
+      pass: 收口
+      fail: 收口
+      need_human: pause
+  - id: 收口
+    type: 收口
+    role: system
+    exit: "写 INDEX + 置 verified"
+    on:
+      pass: done
+      fail: 巡检

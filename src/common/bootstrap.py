@@ -5,57 +5,112 @@ src/app.py 只保留应用装配与路由；加播种源/启动步骤改这里�
 
 必须在 Flask app_context 内调用。
 """
+import json
 import os
 import threading
 
 from config import Config
 from extensions import db
 
+# 播种清单文件名：记录「上次同步后的用户文件 hash」，用于角色页编辑不被 seed 覆盖（PRD §10.5 R2）
+_SEED_MANIFEST_NAME = '.seed_manifest.json'
 
-def _seed_smart_sync(seed_dir, target_dir, label):
-    """智能同步：seed 中有变化的文件覆盖更新，seed 中新增的直接追加，用户自建的保留不动。"""
+
+def _file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(65536), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _seed_smart_sync(seed_dir, target_dir, label, protect_user_edits=False):
+    """智能同步 seed → target。
+
+    - 默认（protect_user_edits=False）：seed 有变化覆盖、新增追加、用户自建保留（旧行为）。
+    - protect_user_edits=True（角色/路线等用户可在界面编辑的对象）：
+      用 `.seed_manifest.json` 记录上次同步后的用户文件 hash；启动时若用户文件 hash 与
+      记录一致（用户没改）→ 允许 seed 覆盖升级；若不一致（用户改过）→ 跳过覆盖并保留用户版本
+      （PRD §10.5 R2 修法 a，对应 A19「重启后仍是新内容」）。
+    """
     if not os.path.isdir(seed_dir):
         print(f"[Seed] {label} 播种源不存在，跳过: {seed_dir}")
         return
 
     os.makedirs(target_dir, exist_ok=True)
     import shutil
-    import filecmp
+
+    manifest = {}
+    manifest_path = os.path.join(target_dir, _SEED_MANIFEST_NAME)
+    if protect_user_edits and os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, 'r', encoding='utf-8') as f:
+                manifest = json.load(f) or {}
+        except (ValueError, IOError):
+            manifest = {}
+
+    # 收集 seed 内全部文件（相对路径 → 绝对路径）
+    files = {}
+    for root, _dirs, filenames in os.walk(seed_dir):
+        for fn in filenames:
+            if fn == _SEED_MANIFEST_NAME:
+                continue
+            abs_path = os.path.join(root, fn)
+            files[os.path.relpath(abs_path, seed_dir)] = abs_path
 
     updated = 0
     added = 0
+    skipped = 0
 
-    for item in os.listdir(seed_dir):
-        src = os.path.join(seed_dir, item)
-        dst = os.path.join(target_dir, item)
+    for rel, src in files.items():
+        dst = os.path.join(target_dir, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
 
-        if os.path.isdir(src):
-            # 目录：递归同步所有文件
-            os.makedirs(dst, exist_ok=True)
-            for root, _dirs, files in os.walk(src):
-                rel = os.path.relpath(root, src)
-                dst_root = os.path.join(dst, rel) if rel != '.' else dst
-                os.makedirs(dst_root, exist_ok=True)
-                for f in files:
-                    sf = os.path.join(root, f)
-                    df = os.path.join(dst_root, f)
-                    if not os.path.exists(df):
-                        shutil.copy2(sf, df)
-                        added += 1
-                    elif not filecmp.cmp(sf, df, shallow=False):
-                        shutil.copy2(sf, df)
-                        updated += 1
-        else:
-            # 文件
-            if not os.path.exists(dst):
+        if not os.path.exists(dst):
+            shutil.copy2(src, dst)
+            added += 1
+            if protect_user_edits:
+                manifest[rel] = _file_sha256(dst)
+            continue
+
+        if protect_user_edits:
+            user_hash = _file_sha256(dst)
+            recorded = manifest.get(rel)
+            if recorded is None:
+                # 用户文件已存在但清单无记录（升级前遗留）：视为用户可能改过，保留不动并记下当前 hash
+                manifest[rel] = user_hash
+                skipped += 1
+                continue
+            if user_hash != recorded:
+                # 用户改过 → 跳过覆盖，保留用户版本（A19 关键：页面保存后重启不还原）
+                manifest[rel] = user_hash
+                skipped += 1
+                print(f"[Seed] {rel} 已被用户修改，保留用户版本")
+                continue
+            # 用户未改（与上次同步后一致）→ 允许 seed 覆盖升级
+            if _file_sha256(src) != user_hash:
                 shutil.copy2(src, dst)
-                added += 1
-            elif not filecmp.cmp(src, dst, shallow=False):
-                shutil.copy2(src, dst)
+                manifest[rel] = _file_sha256(dst)
                 updated += 1
+            continue
 
-    if updated or added:
-        print(f"[Seed] {label} 同步: +{added} 新增, ~{updated} 更新")
+        # 旧逻辑：filecmp 逐文件比对，内容不同就覆盖
+        import filecmp
+        if not filecmp.cmp(src, dst, shallow=False):
+            shutil.copy2(src, dst)
+            updated += 1
+
+    if protect_user_edits:
+        try:
+            with open(manifest_path, 'w', encoding='utf-8') as f:
+                json.dump(manifest, f, ensure_ascii=False, indent=2)
+        except IOError:
+            pass
+
+    if updated or added or skipped:
+        print(f"[Seed] {label} 同步: +{added} 新增, ~{updated} 更新"
+              + (f", !{skipped} 用户修改保留" if skipped else ""))
     else:
         print(f"[Seed] {label} 已是最新")
 
@@ -86,7 +141,8 @@ def run_startup(app):
     _seed_smart_sync(
         os.path.join(Config.SEED_DIR, 'traveler'),
         Config.TRAVELER_PATH,
-        '随工单(路线/角色)')
+        '随工单(路线/角色)',
+        protect_user_edits=True)  # 角色/路线可在界面编辑，用户改过则不覆盖（PRD §10.5 R2 / A19）
 
     # ===== 创建目录 =====
     # 用户数据目录
@@ -129,6 +185,13 @@ def run_startup(app):
         reap_interrupted()
     except Exception as e:
         print(f"[Traveler] 僵死收口失败（非致命）: {e}")
+
+    # 会话僵死收口（v1.4.0 A16）：running 的 chat 置 interrupted、工单置 paused
+    try:
+        from common.dispatch import reap_chats
+        reap_chats()
+    except Exception as e:
+        print(f"[Traveler] 会话收口失败（非致命）: {e}")
 
     # Phase 2: personal 模式下启动时尝试同步公共库
     if Config.INSTANCE_MODE == 'personal' and Config.COMMON_RESOURCE_PATH:

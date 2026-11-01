@@ -316,6 +316,35 @@ def _subprocess_env():
     return env
 
 
+def _resolve_node_argv(dsh_cmd):
+    """若 dsh 命令是 npm 的 cmd/bat shim，返回 (node_exe, bin_js) 以绕过 cmd.exe。
+
+    Windows 下通过 .cmd shim 传多行/含特殊字符（< > & | 换行）的 prompt 会被
+    cmd.exe 二次解析：换行被当作命令分隔符、< 被当作重定向，导致 prompt 被截断
+    （实测只收到第一行）。这里提取 shim 里指向的 bin.js，改用 `node bin.js`
+    直执行——参数经 CreateProcess 直传 node，不再经 cmd.exe，多行/特殊字符完整。
+    """
+    import re
+    if not dsh_cmd or os.path.splitext(dsh_cmd)[1].lower() not in ('.cmd', '.bat'):
+        return dsh_cmd, None
+    try:
+        with open(dsh_cmd, 'r', encoding='utf-8', errors='replace') as f:
+            content = f.read()
+    except (OSError, IOError):
+        return dsh_cmd, None
+    m = re.search(r'["\']([^"\']+\.js)["\']', content)
+    if not m:
+        return dsh_cmd, None
+    js_path = m.group(1)
+    # npm shim 用 %dp0% 指代 shim 所在目录（node_modules\.bin）
+    js_path = js_path.replace('%dp0%', os.path.dirname(dsh_cmd) + os.sep)
+    bin_js = os.path.normpath(js_path)
+    node = _find_node()
+    if not node or not os.path.isfile(bin_js):
+        return dsh_cmd, None
+    return node, bin_js
+
+
 def _version_tuple(version):
     """把版本号拆为可比较元组，pre-release 视为低于正式版。
 
@@ -653,9 +682,14 @@ def run_headless(prompt, timeout=600, cwd=None):
         return {'success': False, 'output': '', 'error': f'DSH 不可用（{status["status"]}）', 'exit_code': None}
 
     cmd = _resolve_dsh_cmd()
+    exe, bin_js = _resolve_node_argv(cmd)
+    if bin_js:
+        argv = [exe, bin_js, '--profile', 'headless', prompt]
+    else:
+        argv = [cmd, '--profile', 'headless', prompt]
     try:
         proc = subprocess.run(
-            [cmd, '--profile', 'headless', prompt],
+            argv,
             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout,
             cwd=cwd if cwd is not None else os.path.dirname(cmd),
             env=_subprocess_env(),
@@ -671,6 +705,104 @@ def run_headless(prompt, timeout=600, cwd=None):
         return {'success': False, 'output': '', 'error': f'执行超时（>{timeout}s）', 'exit_code': None}
     except (OSError, subprocess.SubprocessError) as e:
         return {'success': False, 'output': '', 'error': str(e), 'exit_code': None}
+
+
+# ─── headless JSON 事件流（v1.4.0 会话调度） ─────────────
+
+def run_headless_json(prompt, session_id=None, cwd=None, timeout=900):
+    """headless `--json` 事件流封装（v1.4.0 会话调度，R2.1）。
+
+    与 run_headless 的区别：追加 `--json` 逐行事件流，支持 `--session-id`
+    续接（只续不建，D8/C10）；从 `session` 事件取 sessionId。
+
+    Args:
+        prompt: 任务提示词
+        session_id: 续接的 DSH session id；None 表示首跑（新建会话）
+        cwd: 目标目录（会话分区键，D9）
+        timeout: 单步超时
+
+    Returns:
+        dict: {success, dsh_session_id, events, error, exit_code, session_not_exist}
+        events 为 list[dict]，每项 {type, payload, ts, raw}。
+    """
+    status = get_status()
+    if status['status'] in (STATUS_NOT_INSTALLED, STATUS_VERSION_LOW):
+        return {'success': False, 'dsh_session_id': None, 'events': [],
+                'error': f'DSH 不可用（{status["status"]}）', 'exit_code': None,
+                'session_not_exist': False}
+
+    cmd = _resolve_dsh_cmd()
+    exe, bin_js = _resolve_node_argv(cmd)
+    if bin_js:
+        args = [exe, bin_js, '--profile', 'headless', '--json']
+    else:
+        args = [cmd, '--profile', 'headless', '--json']
+    if session_id:
+        args += ['--session-id', session_id]
+    args.append(prompt)
+
+    try:
+        proc = subprocess.run(
+            args, capture_output=True, text=True, encoding='utf-8', errors='replace',
+            timeout=timeout, cwd=cwd if cwd is not None else os.path.dirname(cmd),
+            env=_subprocess_env(),
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        )
+    except subprocess.TimeoutExpired:
+        return {'success': False, 'dsh_session_id': None, 'events': [],
+                'error': f'执行超时（>{timeout}s）', 'exit_code': None, 'session_not_exist': False}
+    except (OSError, subprocess.SubprocessError) as e:
+        return {'success': False, 'dsh_session_id': None, 'events': [],
+                'error': str(e), 'exit_code': None, 'session_not_exist': False}
+
+    stdout = proc.stdout or ''
+    stderr = proc.stderr or ''
+    events, dsh_session_id = _parse_json_events(stdout)
+    session_not_exist = bool(session_id) and 'does not exist' in (stdout + stderr)
+    return {
+        'success': proc.returncode == 0,
+        'dsh_session_id': dsh_session_id,
+        'events': events,
+        'error': '' if proc.returncode == 0 else (stderr or stdout or '执行失败'),
+        'exit_code': proc.returncode,
+        'session_not_exist': session_not_exist,
+    }
+
+
+def _parse_json_events(stdout):
+    """把 `--json` 的 stdout 逐行解析为事件流，提取 sessionId。
+
+    容错（C7）：非 JSON 行与未知 type 均保留 raw，不抛错。
+    """
+    import datetime
+    events = []
+    dsh_session_id = None
+    for line in (stdout or '').splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            events.append({'type': 'unknown', 'payload': {'_raw': line},
+                           'ts': datetime.datetime.now().isoformat(), 'raw': line})
+            continue
+        if not isinstance(obj, dict):
+            obj = {'_raw': line}
+        etype = obj.get('type') or _infer_event_type(obj)
+        if etype == 'session' and not dsh_session_id:
+            sid = obj.get('sessionId') or obj.get('session_id') or obj.get('id')
+            if sid:
+                dsh_session_id = str(sid)
+        events.append({'type': etype, 'payload': obj,
+                       'ts': datetime.datetime.now().isoformat(), 'raw': line})
+    return events, dsh_session_id
+
+
+def _infer_event_type(obj):
+    if 'sessionId' in obj or 'session_id' in obj:
+        return 'session'
+    return 'unknown'
 
 
 # ─── 更新检查 ──────────────────────────────────────────────

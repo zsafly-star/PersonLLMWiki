@@ -53,6 +53,26 @@ def _table_created(table):
     return probe
 
 
+def _index_created(name):
+    def probe(conn):
+        row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name=?",
+            (name,),
+        ).fetchone()
+        return row is not None
+    return probe
+
+
+def _traveler_run_reaped(conn):
+    """traveler_run.migrate 的 probe：无 running 行即视为已收口（幂等）。"""
+    if not _table_exists(conn, 'traveler_run'):
+        return True
+    row = conn.execute(
+        "SELECT COUNT(*) FROM traveler_run WHERE status='running'"
+    ).fetchone()
+    return row[0] == 0
+
+
 _AUTOMATION_TASK_DDL = """
     CREATE TABLE automation_task (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,6 +112,37 @@ _TRAVELER_RUN_DDL = """
         result TEXT DEFAULT '',
         started_at DATETIME,
         finished_at DATETIME
+    )
+"""
+
+# v1.4.0：会话元数据 + 会话事件（真源=DB，会话与事件不入文件）
+_TRAVELER_CHAT_DDL = """
+    CREATE TABLE traveler_chat (
+        id              TEXT PRIMARY KEY,
+        ticket_id       TEXT NOT NULL,
+        parent_id       TEXT,
+        step            TEXT NOT NULL DEFAULT '',
+        role_id         TEXT NOT NULL DEFAULT '',
+        dsh_session_id  TEXT,
+        status          TEXT NOT NULL DEFAULT 'pending',
+        verdict         TEXT,
+        verdict_raw     TEXT,
+        code            TEXT,
+        started_at      TEXT,
+        finished_at     TEXT,
+        tokens_in       INTEGER DEFAULT 0,
+        tokens_out      INTEGER DEFAULT 0
+    )
+"""
+
+_TRAVELER_EVENT_DDL = """
+    CREATE TABLE traveler_event (
+        chat_id  TEXT NOT NULL,
+        seq      INTEGER NOT NULL,
+        type     TEXT NOT NULL,
+        payload  TEXT NOT NULL DEFAULT '{}',
+        ts       TEXT NOT NULL,
+        PRIMARY KEY (chat_id, seq)
     )
 """
 
@@ -180,6 +231,33 @@ MIGRATIONS = [
         'id': 'traveler_run.table',
         'probe': _table_created('traveler_run'),
         'sql': _TRAVELER_RUN_DDL,
+    },
+    # v1.4.0：会话元数据 + 会话事件（真源=DB，C5/C6）
+    {
+        'id': 'traveler_chat.table',
+        'probe': _table_created('traveler_chat'),
+        'sql': _TRAVELER_CHAT_DDL,
+    },
+    {
+        'id': 'traveler_chat.idx_ticket',
+        'probe': _index_created('idx_chat_ticket'),
+        'sql': "CREATE INDEX idx_chat_ticket ON traveler_chat(ticket_id, started_at)",
+    },
+    {
+        'id': 'traveler_chat.idx_session',
+        'probe': _index_created('idx_chat_session'),
+        'sql': "CREATE INDEX idx_chat_session ON traveler_chat(dsh_session_id)",
+    },
+    {
+        'id': 'traveler_event.table',
+        'probe': _table_created('traveler_event'),
+        'sql': _TRAVELER_EVENT_DDL,
+    },
+    # v1.4.0：旧 traveler_run 的 running 收口为 interrupted（仅作历史，新代码不再写）
+    {
+        'id': 'traveler_run.migrate',
+        'probe': _traveler_run_reaped,
+        'sql': "UPDATE traveler_run SET status='interrupted', finished_at=CURRENT_TIMESTAMP WHERE status='running'",
     },
 ]
 

@@ -39,6 +39,15 @@ def _tables(path):
         conn.close()
 
 
+def _indexes(path):
+    conn = sqlite3.connect(str(path))
+    try:
+        return {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index'")}
+    finally:
+        conn.close()
+
+
 # 1.2.3 形态老库：automation 两表已是最新，wiki_page 缺溯源三列、todo_item 缺 status
 _AUTOMATION_MODERN = [
     """CREATE TABLE automation_task (
@@ -101,14 +110,19 @@ class TestOldDbBaseline:
 
         applied, baseline = migrate.run_migrations(str(db))
 
-        # 缺的 4 列 + traveler_run 表被补上
-        assert applied == 5
+        # 缺的 4 列 + traveler_run 表 + traveler_chat/event 表 + 2 索引 被补上
+        assert applied == 9
         # 其余已具备的项 → 打基线
-        assert baseline == len(migrate.MIGRATIONS) - 5
+        assert baseline == len(migrate.MIGRATIONS) - 9
         assert 'provenance_refs' in _cols(db, 'wiki_page')
         assert 'status' in _cols(db, 'todo_item')
         assert 'automation_task' in _tables(db)
         assert 'schema_version' in _tables(db)
+        # v1.4.0 新增的会话真源表与索引
+        assert 'traveler_chat' in _tables(db)
+        assert 'traveler_event' in _tables(db)
+        assert 'idx_chat_ticket' in _indexes(db)
+        assert 'idx_chat_session' in _indexes(db)
 
     def test_second_run_is_noop(self, tmp_path):
         db = tmp_path / 'old.db'
@@ -138,11 +152,31 @@ class TestModernDb:
         _make_db(db, OLD_DB + WIKI_TODO_MISSING + _TRAVELER_RUN)
 
         applied, baseline = migrate.run_migrations(str(db))
-        assert applied == 0
-        assert baseline == len(migrate.MIGRATIONS)
+        # 现代库已具备历史全部项；仅新增的 traveler_chat/event 表 + 2 索引缺失
+        assert applied == 4
+        assert baseline == len(migrate.MIGRATIONS) - 4
 
         applied2, baseline2 = migrate.run_migrations(str(db))
         assert (applied2, baseline2) == (0, 0)
+
+
+class TestTravelerRunReap:
+    def test_running_rows_reaped_to_interrupted(self, tmp_path):
+        # 现代库但 traveler_run 残留 running 行 → traveler_run.migrate 收口为 interrupted
+        db = tmp_path / 'reap.db'
+        _make_db(db, OLD_DB + WIKI_TODO_MISSING + _TRAVELER_RUN + [
+            "INSERT INTO traveler_run (card_id, step, status) VALUES ('C1', '制作', 'running')",
+        ])
+
+        migrate.run_migrations(str(db))
+
+        conn = sqlite3.connect(str(db))
+        try:
+            rows = list(conn.execute(
+                "SELECT status FROM traveler_run WHERE card_id='C1'"))
+        finally:
+            conn.close()
+        assert rows == [('interrupted',)]
 
 
 class TestEdgeCases:
@@ -155,8 +189,10 @@ class TestEdgeCases:
         _make_db(db, ["CREATE TABLE keepme (id INTEGER PRIMARY KEY)"])
 
         applied, baseline = migrate.run_migrations(str(db))
-        # 三个建表 + 建表 DDL 不含 schedule_config（保持与历史 ALTER 一致）→ 补一列
-        assert applied == 4
+        # 5 个建表（automation_task/run、traveler_run/chat/event）
+        # + schedule_config 补列（建表 DDL 不含该列，保持与历史 ALTER 一致）
+        # + traveler_chat 的 2 个索引
+        assert applied == 8
         assert 'automation_task' in _tables(db)
         assert 'schedule_config' in _cols(db, 'automation_task')
         # 已有的无关表不受影响
@@ -170,7 +206,9 @@ class TestEdgeCases:
         ])
 
         applied, _ = migrate.run_migrations(str(db))
-        assert applied == 4  # review_status / author / todo_item.status / traveler_run.table
+        # review_status / author / todo_item.status / traveler_run.table
+        # / traveler_chat.table / 2 索引 / traveler_event.table
+        assert applied == 8
         cols = _cols(db, 'wiki_page')
         assert {'provenance_refs', 'review_status', 'author'} <= cols
 
