@@ -1,0 +1,20 @@
+{# 右栏：会话树（v1.5.0 P1 R1.2 自 traveler.html 拆出，HTML/CSS 原样搬迁，行为零变化）。
+   容器 #tr-tree 由主模板 JS（renderTree）填充。
+   .v-* verdict 徽标类同时被中栏会话头复用，CSS 全局生效。 #}
+<style>
+    .tr-tree-col { width: 260px; min-width: 200px; flex: 0 0 auto; border-left: 1px solid var(--color-border-light, #E2E8F0); overflow-y: auto; padding: 16px 14px; }
+
+    /* 会话树（右栏） */
+    .tr-tree-title { font-size: var(--fs-aux); font-weight: 700; color: var(--color-muted, #64748B); margin-bottom: 10px; }
+    .tr-tree-node { padding: 6px 8px; border-radius: 6px; font-size: var(--fs-aux); color: var(--wk-ink, #1E293B); cursor: pointer; }
+    .tr-tree-node:hover { background: var(--wk-snow, #F8FAFC); }
+    .tr-tree-node.is-active { background: var(--wk-snow, #F8FAFC); box-shadow: inset 3px 0 0 var(--wk-teal, #0D9488); }
+    .tr-tree-node .verdict { font-size: var(--fs-aux); }
+    .v-pass { color: var(--wk-green, #059669); }
+    .v-fail { color: var(--wk-red, #DC2626); }
+    .v-rework { color: var(--wk-amber, #D97706); }
+    .v-need_human { color: var(--wk-amber, #D97706); }
+    .v-none { color: var(--color-muted, #94A3B8); }
+    .tr-tree-node .gate-badge { color: var(--wk-red, #DC2626); font-weight: 700; }
+</style>
+<aside class="tr-tree-col" id="tr-tree"><div class="am-loading">加载中…</div></aside>

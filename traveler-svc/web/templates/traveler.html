@@ -1,0 +1,770 @@
+{% extends "base.html" %}
+
+{% block content %}
+{# v1.5.0 P1 R1.2：三栏拆为 _route_map / _chat_stream / _chat_tree 三个子模板
+   （各含本栏 HTML 与栏目 CSS），主模板保留页面骨架（顶栏/横幅/耗时条/弹窗）
+   与全部交互 JS，渲染结果与拆分前一致。 #}
+<style>
+    .tr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .tr-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); gap: 12px; }
+    .tr-top-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .tr-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .tr-meta { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-top-right { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px; font-size: var(--fs-body); font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; text-decoration: none; }
+    .tr-btn-primary { background: var(--wk-teal, #0D9488); border-color: var(--wk-teal, #0D9488); color: #fff; }
+    .tr-btn-danger { color: var(--wk-red, #DC2626); border-color: var(--wk-red, #DC2626); }
+    .tr-back { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--color-border-light, #E2E8F0); color: var(--wk-ink, #1E293B); text-decoration: none; }
+    .tr-back:hover { background: var(--wk-snow, #F8FAFC); border-color: var(--color-border, #334155); }
+    .tr-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .tr-status { padding: 3px 10px; border-radius: 12px; font-size: var(--fs-aux); font-weight: 600; }
+    .st-confirmed { background: #94A3B8; color: #fff; }
+    .st-running { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-paused { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-verified { background: var(--wk-green, #059669); color: #fff; }
+    .st-cancelled { background: #64748B; color: #fff; }
+
+    .tr-layout { display: flex; flex: 1; min-height: 0; }
+
+    /* 待人工横幅（v1.4.2 R1.3） */
+    .tr-awaiting { margin: 12px 20px 0; padding: 14px 16px; border: 1px solid var(--wk-amber, #D97706); border-left: 4px solid var(--wk-amber, #D97706); border-radius: 10px; background: #FFFBEB; }
+    .tr-awaiting-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+    .tr-awaiting-badge { font-size: var(--fs-body); font-weight: 700; color: var(--wk-amber, #D97706); }
+    .tr-awaiting-step { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
+    .tr-awaiting-role { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-awaiting-reason { font-size: var(--fs-body); color: var(--wk-stone, #475569); margin-bottom: 4px; }
+    .tr-awaiting-evidence { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-bottom: 10px; }
+    .tr-awaiting-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* 待人工状态徽标（v1.4.2 R1.5） */
+    .st-awaiting { background: var(--wk-amber, #D97706); color: #fff; }
+
+    /* 每道工序耗时条（v1.4.2 R4.3） */
+    .tr-usage-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 20px 0; }
+    .tr-usage-step { display: flex; align-items: center; gap: 8px; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .tr-usage-label { min-width: 120px; }
+    .tr-usage-track { flex: 1; height: 6px; border-radius: 3px; background: var(--color-border-light, #E2E8F0); overflow: hidden; }
+    .tr-usage-fill { display: block; height: 100%; background: var(--wk-teal, #0D9488); border-radius: 3px; }
+</style>
+
+<div class="tr-page">
+    {% include '_traveler_tabs.html' %}
+    <header class="tr-top">
+        <div class="tr-top-left">
+            <a class="tr-back" href="/traveler?tab=run{% if status %}&status={{ status }}{% endif %}" title="返回工单列表" aria-label="返回工单列表">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            </a>
+            <h1 class="tr-h1" id="tr-title">…</h1>
+            <span class="tr-status" id="tr-status"></span>
+            <span class="tr-meta" id="tr-meta"></span>
+        </div>
+        <div class="tr-top-right" id="tr-actions"></div>
+    </header>
+
+    <!-- 每道工序耗时条（v1.4.2 R4.3，纯前端，无数据则隐藏） -->
+    <div class="tr-usage-bar" id="tr-usage" style="display:none"></div>
+
+    <!-- 待人工横幅（v1.4.2 R1.3，D3 条件下才显示） -->
+    <div class="tr-awaiting" id="tr-awaiting" style="display:none">
+        <div class="tr-awaiting-head">
+            <span class="tr-awaiting-badge">⏸ 待人工判断</span>
+            <span class="tr-awaiting-step" id="tr-awaiting-step"></span>
+            <span class="tr-awaiting-role" id="tr-awaiting-role"></span>
+        </div>
+        <div class="tr-awaiting-reason" id="tr-awaiting-reason"></div>
+        <div class="tr-awaiting-evidence" id="tr-awaiting-evidence"></div>
+        <div class="tr-awaiting-actions">
+            <button class="tr-btn tr-btn-primary" onclick="__tr.decidePass()">通过</button>
+            <button class="tr-btn" onclick="__tr.openFail()">退回（选工序+理由）</button>
+            <button class="tr-btn" onclick="__tr.openResume()">补充要求继续</button>
+        </div>
+    </div>
+
+    <div class="tr-layout">
+        {% include '_route_map.html' %}
+        {% include '_chat_stream.html' %}
+        {% include '_chat_tree.html' %}
+    </div>
+
+    <!-- 免除弹窗 -->
+    <div class="am-modal-overlay" id="tr-skip-modal" style="display:none" onclick="if(event.target===this)__tr.closeSkip()">
+        <div class="am-modal" style="max-width:480px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">免除工序</h3>
+                <button class="am-modal-close" onclick="__tr.closeSkip()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body">
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">免除「<b id="tr-skip-step-name"></b>」这道工序（责任判断，需填写理由）。</p>
+                <label style="display:block;margin-top:12px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">理由</span>
+                    <textarea id="tr-skip-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
+                </label>
+            </div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="__tr.closeSkip()">取消</button>
+                <button class="am-btn-primary" onclick="__tr.submitSkip()">确认免除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 退回弹窗（v1.4.2 R1.3） -->
+    <div class="am-modal-overlay" id="tr-fail-modal" style="display:none" onclick="if(event.target===this)__tr.closeFail()">
+        <div class="am-modal" style="max-width:480px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">退回</h3>
+                <button class="am-modal-close" onclick="__tr.closeFail()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body">
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">把「<b id="tr-fail-step"></b>」退回重来（责任留痕，需填写理由）。</p>
+                <label style="display:block;margin-top:12px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">类型</span>
+                    <select id="tr-fail-kind" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)">
+                        <option value="fail">退回（fail）</option>
+                        <option value="rework">重做（rework）</option>
+                    </select>
+                </label>
+                <label style="display:block;margin-top:12px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">目标工序</span>
+                    <select id="tr-fail-target" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></select>
+                </label>
+                <label style="display:block;margin-top:12px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">理由（必填）</span>
+                    <textarea id="tr-fail-reason" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
+                </label>
+            </div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="__tr.closeFail()">取消</button>
+                <button class="am-btn-primary" onclick="__tr.submitFail()">确认退回</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 补充要求继续弹窗（v1.4.2 R1.3） -->
+    <div class="am-modal-overlay" id="tr-resume-modal" style="display:none" onclick="if(event.target===this)__tr.closeResume()">
+        <div class="am-modal" style="max-width:480px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">补充要求继续</h3>
+                <button class="am-modal-close" onclick="__tr.closeResume()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body">
+                <p style="font-size: var(--fs-body);color:var(--wk-stone,#475569)">填写补充要求，将注入新会话的 prompt 后重新执行本工序。</p>
+                <label style="display:block;margin-top:12px">
+                    <span style="display:block;font-size: var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:4px">补充要求（必填）</span>
+                    <textarea id="tr-resume-note" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--color-border,#334155);border-radius:8px;font-size: var(--fs-body)"></textarea>
+                </label>
+            </div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="__tr.closeResume()">取消</button>
+                <button class="am-btn-primary" onclick="__tr.submitResume()">确认继续</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var ticketId = {{ ticket_id | tojson }};
+    var ticket = null, route = null, demand = null, chats = [], roles = [];
+    var awaitingHuman = null;
+    var activeChatId = null;
+    var activeMaxSeq = null;
+    var activeEvents = [];
+    var pollTimer = null;
+    var showTech = localStorage.getItem('tr_show_tech') === '1';
+
+    function q(sel) { return document.querySelector(sel); }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fetchJSON(url, opts) {
+        return fetch(url, opts).then(function (r) {
+            return r.json().then(function (body) {
+                if (!r.ok || (body && body.code && body.code !== 200)) {
+                    throw new Error((body && body.message) || ('HTTP ' + r.status));
+                }
+                return body;
+            });
+        });
+    }
+
+    var STATUS_LABEL = { confirmed: '待开始', running: '执行中', paused: '已暂停', verified: '已收口', cancelled: '已取消' };
+    function roleName(id) {
+        var r = roles.filter(function (x) { return x.id === id; })[0];
+        return r ? r.name : id;
+    }
+
+    function loadAll() {
+        fetchJSON('/api/traveler/tickets/' + ticketId).then(function (res) {
+            ticket = res.data.ticket; route = res.data.route; demand = res.data.demand; chats = res.data.chats || [];
+            awaitingHuman = res.data.awaiting_human || null;
+            renderHeader(); renderAwaitingBanner(); renderFlow(); renderTree();
+            var stillValid = activeChatId && chats.some(function (c) { return c.id === activeChatId; });
+            if (!stillValid) pickDefaultChat(); else refreshActiveChat();
+            if (ticket.status === 'running') { startPoll(); } else { stopPoll(); }
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    function loadRoles() {
+        fetchJSON('/api/traveler/roles').then(function (res) { roles = res.data || []; }).catch(function () {});
+    }
+
+    function totalTokens() {
+        return chats.reduce(function (a, c) { return a + (c.tokens_in || 0) + (c.tokens_out || 0); }, 0);
+    }
+
+    function parseTs(ts) {
+        if (!ts) return NaN;
+        var m = String(ts).match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
+        if (!m) return NaN;
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])).getTime();
+    }
+    function totalDuration() {
+        var secs = 0;
+        chats.forEach(function (c) {
+            var s = parseTs(c.started_at), e = parseTs(c.finished_at);
+            if (!isNaN(s) && !isNaN(e) && e > s) secs += (e - s) / 1000;
+        });
+        if (secs <= 0) return '—';
+        var m = Math.floor(secs / 60), s = Math.round(secs % 60);
+        return '耗时 ' + m + 'm ' + s + 's';
+    }
+
+    function stepDurations() {
+        var dur = {};
+        chats.forEach(function (c) {
+            if (!c.step) return;
+            var s = parseTs(c.started_at), e = parseTs(c.finished_at);
+            if (isNaN(s) || isNaN(e) || e <= s) return;
+            dur[c.step] = (dur[c.step] || 0) + (e - s);
+        });
+        return dur;
+    }
+
+    function renderUsageBar() {
+        var el = q('#tr-usage');
+        if (!el) return;
+        var dur = stepDurations();
+        var steps = Object.keys(dur);
+        if (steps.length === 0) { el.style.display = 'none'; el.innerHTML = ''; return; }
+        var max = 0;
+        steps.forEach(function (s) { max = Math.max(max, dur[s]); });
+        var html = '';
+        steps.forEach(function (s) {
+            var pct = max > 0 ? Math.round(dur[s] / max * 100) : 0;
+            html += '<div class="tr-usage-step"><span class="tr-usage-label">' + esc(s) + ' ' +
+                esc(fmtDurMs(dur[s])) + '</span><span class="tr-usage-track"><span class="tr-usage-fill" style="width:' + pct + '%"></span></span></div>';
+        });
+        el.innerHTML = html;
+        el.style.display = 'flex';
+    }
+
+    function renderHeader() {
+        q('#tr-title').textContent = ticket.id + ' · ' + (demand ? demand.title : '');
+        var st = ticket.status;
+        var isAwaiting = st === 'paused' && awaitingHuman;
+        q('#tr-status').textContent = isAwaiting ? '待人工判断' : (STATUS_LABEL[st] || st);
+        q('#tr-status').className = 'tr-status ' + (isAwaiting ? 'st-awaiting' : 'st-' + st);
+        var tok = totalTokens();
+        var meta = (route ? route.route + '@v' + route.version : '') +
+            (ticket.workspace ? ' · ' + ticket.workspace : '') +
+            ' · ' + totalDuration() +
+            ' · tokens ' + (tok >= 1000 ? (tok / 1000).toFixed(1) + 'k' : tok);
+        q('#tr-meta').textContent = meta;
+
+        // R1.4 顶栏按钮收敛：paused + need_human 时不再给含糊的「继续」
+        var actions = '';
+        if (st === 'confirmed') actions += '<button class="tr-btn tr-btn-primary" onclick="__tr.start()">开始执行</button>';
+        if (st === 'running') actions += '<button class="tr-btn tr-btn-danger" onclick="__tr.cancel()">取消</button>';
+        if (st === 'paused') {
+            if (!awaitingHuman) actions += '<button class="tr-btn tr-btn-primary" onclick="__tr.resume()">继续</button>';
+            actions += '<button class="tr-btn tr-btn-danger" onclick="__tr.cancel()">取消</button>';
+        }
+        actions += '<a class="tr-btn" href="/traveler/ticket/' + ticketId + '/print" target="_blank">打印</a>';
+        q('#tr-actions').innerHTML = actions;
+        renderUsageBar();
+    }
+
+    function stepDefOf(stepId) {
+        var found = null;
+        (route && route.steps || []).forEach(function (s) { if (s.id === stepId) found = s; });
+        return found;
+    }
+
+    function renderAwaitingBanner() {
+        var el = q('#tr-awaiting');
+        if (!awaitingHuman) { el.style.display = 'none'; return; }
+        el.style.display = 'block';
+        var stepId = awaitingHuman.step;
+        var stepDef = stepDefOf(stepId);
+        var sigs = stepSignatures(stepId);
+        var sig = sigs[sigs.length - 1] || {};
+        q('#tr-awaiting-step').textContent = stepId;
+        q('#tr-awaiting-role').textContent = roleName(stepDef ? (stepDef.role || stepDef.actor || '') : '');
+        q('#tr-awaiting-reason').textContent = '该工序的子会话请求人工判断。理由：' + (sig.note || sig.reason || '（未注明）');
+        var ev = sig.evidence || [];
+        if (!Array.isArray(ev)) ev = [ev];
+        q('#tr-awaiting-evidence').textContent = ev.length ? ('证据：' + ev.slice(0, 3).join('、')) : '';
+        // 退回目标下拉（缺省按路线 on.fail）
+        var targetSel = q('#tr-fail-target');
+        var defaultTarget = (stepDef && stepDef.on && stepDef.on.fail) || '';
+        var opts = '<option value="">（缺省：按路线退回）</option>';
+        (route && route.steps || []).forEach(function (s) {
+            opts += '<option value="' + esc(s.id) + '"' + (s.id === defaultTarget ? ' selected' : '') + '>' + esc(s.id) + '</option>';
+        });
+        targetSel.innerHTML = opts;
+    }
+
+    function stepSignatures(stepId) {
+        return (ticket.signatures || []).filter(function (s) { return s.step === stepId; });
+    }
+    function stepChats(stepId) {
+        return chats.filter(function (c) { return c.step === stepId; });
+    }
+    function stepState(stepId) {
+        var sigs = stepSignatures(stepId);
+        if (sigs.some(function (s) { return s.kind === 'skip'; })) return 'skipped';
+        if (sigs.some(function (s) { return s.kind === 'sign'; })) return 'done';
+        var last = sigs[sigs.length - 1];
+        if (last && (last.kind === 'fail' || last.kind === 'rework')) return 'failed';
+        if (last && last.kind === 'need_human') return 'need_human';
+        if (ticket.current_step === stepId) return 'current';
+        return 'todo';
+    }
+    function stepSigned(stepId) {
+        return stepSignatures(stepId).some(function (s) { return s.kind === 'sign'; });
+    }
+    function gateOverridden(stepId) {
+        return stepChats(stepId).some(function (c) { return c.code === 'GATE_OVERRIDDEN'; });
+    }
+
+    function renderFlow() {
+        var steps = (route && route.steps) || [];
+        var html = '';
+        steps.forEach(function (s) {
+            var state = stepState(s.id);
+            var rounds = stepChats(s.id).length;
+            var check = state === 'done' ? '<span class="tr-step-check">✓</span>' : '';
+            var flag = '';
+            if (state === 'skipped') {
+                var sk = stepSignatures(s.id).filter(function (x) { return x.kind === 'skip'; })[0];
+                flag = '<div class="tr-step-flag">免除（' + esc(sk && sk.note || '未注明') + '）</div>';
+            } else if (state === 'failed') {
+                flag = '<div class="tr-step-flag" style="color:var(--wk-red,#DC2626)">未通过</div>';
+            } else if (state === 'need_human') {
+                flag = '<div class="tr-step-flag" style="color:var(--wk-amber,#D97706)">需人工判断</div>';
+            }
+            if (gateOverridden(s.id)) flag += '<div class="tr-step-flag gate">门禁未过</div>';
+            html += '<div class="tr-step ' + state + '">' +
+                '<span class="dot"></span>' +
+                '<div class="tr-step-main">' +
+                    '<div class="tr-step-id">' + esc(s.id) + check + '</div>' +
+                    '<div class="tr-step-actor">' + esc(roleName(s.role || s.actor || '')) + '</div>' +
+                    (rounds > 1 ? '<div class="tr-step-rounds">' + rounds + ' 轮</div>' : '') +
+                    flag +
+                '</div></div>';
+        });
+        var flowActions = '';
+        if (ticket.status === 'running' || ticket.status === 'paused') {
+            var cur = ticket.current_step;
+            if (cur && !stepSigned(cur)) {
+                flowActions += '<div class="tr-flow-actions">' +
+                    '<button class="tr-btn" onclick="__tr.skip(\'' + esc(cur) + '\')">免除</button>' +
+                    '</div>';
+            }
+        }
+        q('#tr-flow').innerHTML = html + flowActions;
+    }
+
+    function verdictHtml(c) {
+        var v = c.verdict;
+        var label = '', cls = 'v-none';
+        if (v === 'pass') { label = '✓ pass'; cls = 'v-pass'; }
+        else if (v === 'fail') { label = '✗ fail'; cls = 'v-fail'; }
+        else if (v === 'rework') { label = '↻ rework'; cls = 'v-rework'; }
+        else if (v === 'need_human') { label = '⏸ need_human'; cls = 'v-need_human'; }
+        else { label = c.status || '…'; }
+        var gate = (c.code === 'GATE_OVERRIDDEN') ? '<span class="gate-badge"> 门禁未过</span>' : '';
+        return '<span class="verdict ' + cls + '">' + esc(label) + '</span>' + gate;
+    }
+
+    function renderTree() {
+        var root = chats.filter(function (c) { return !c.step; })[0];
+        var html = '<div class="tr-tree-title">会话树</div>';
+        if (root) {
+            html += '<div class="tr-tree-node' + (root.id === activeChatId ? ' is-active' : '') + '" onclick="__tr.selectChat(\'' + root.id + '\')">' +
+                '▾ 主对话（调度） <a href="/traveler/chat/' + root.id + '" target="_blank" style="color:var(--wk-teal,#0D9488);font-size: var(--fs-aux)">全文</a></div>';
+        }
+        var steps = (route && route.steps) || [];
+        steps.forEach(function (s) {
+            var scs = stepChats(s.id);
+            if (scs.length === 0) return;
+            scs.forEach(function (c, i) {
+                var round = ['①', '②', '③', '④'][i] || ('(' + (i + 1) + ')');
+                html += '<div class="tr-tree-node' + (c.id === activeChatId ? ' is-active' : '') + '" onclick="__tr.selectChat(\'' + c.id + '\')">' +
+                    round + ' ' + esc(s.id) + ' ' + esc(roleName(s.role || s.actor || '')) + ' ' + verdictHtml(c) + '</div>';
+            });
+        });
+        if (chats.length === 0) html += '<div class="tr-empty">暂无会话</div>';
+        q('#tr-tree').innerHTML = html;
+    }
+
+    function pickDefaultChat() {
+        var root = chats.filter(function (c) { return !c.step; })[0];
+        var target = null;
+        if (activeChatId && chats.some(function (c) { return c.id === activeChatId; })) target = activeChatId;
+        else {
+            var scs = chats.filter(function (c) { return c.step === ticket.current_step; });
+            target = (scs[scs.length - 1] || root || chats[chats.length - 1] || {}).id;
+        }
+        if (target) selectChat(target);
+    }
+
+    function centerHeadHtml(c) {
+        var title = c.step ? ('当前会话 · ' + esc(c.step) + ' · ' + esc(roleName(c.role_id || ''))) : '主对话（调度）';
+        var tech = '<button class="tr-btn" onclick="__tr.toggleTech()" style="padding:2px 8px;font-size: var(--fs-aux)">' +
+            (showTech ? '隐藏技术流水' : '显示技术流水') + '</button>';
+        return '<div class="tr-center-head"><div class="tr-center-title">' + title +
+            '<a href="/traveler/chat/' + c.id + '" target="_blank">全文</a></div>' + tech + verdictHtml(c) + '</div>';
+    }
+
+    function selectChat(chatId) {
+        activeChatId = chatId;
+        activeMaxSeq = null;
+        activeEvents = [];
+        renderTree();
+        var c = chats.filter(function (x) { return x.id === chatId; })[0];
+        if (!c) { q('#tr-center').innerHTML = '<div class="tr-empty">无会话</div>'; return; }
+        q('#tr-center').innerHTML = centerHeadHtml(c) + conclusionHtml(c) +
+            '<div class="tr-events"><div class="am-loading">加载中…</div></div>';
+        fetchJSON('/api/traveler/chats/' + chatId + '/events?limit=200').then(function (res) {
+            var evs = res.data || [];
+            activeEvents = evs;
+            activeMaxSeq = evs.length ? evs[evs.length - 1].seq : 0;
+            renderActiveEvents(true);
+        }).catch(function () {
+            q('#tr-center .tr-events').innerHTML = '<div class="tr-empty">事件加载失败</div>';
+        });
+    }
+
+    function isNearBottom() {
+        var center = q('#tr-center');
+        return center.scrollHeight - center.scrollTop - center.clientHeight < 60;
+    }
+
+    function refreshCenterHead() {
+        var c = chats.filter(function (x) { return x.id === activeChatId; })[0];
+        if (!c) return;
+        var headEl = q('#tr-center .tr-center-head');
+        if (headEl) headEl.outerHTML = centerHeadHtml(c);
+        var conclEl = q('#tr-center .tr-conclusion');
+        if (conclEl) conclEl.outerHTML = conclusionHtml(c);
+    }
+
+    function refreshActiveChat() {
+        if (!activeChatId) return;
+        refreshCenterHead();
+        fetchJSON('/api/traveler/chats/' + activeChatId + '/events?after_seq=' + (activeMaxSeq || 0) + '&limit=200').then(function (res) {
+            var newevs = res.data || [];
+            if (newevs.length === 0) return;
+            newevs.forEach(function (ev) {
+                activeMaxSeq = Math.max(activeMaxSeq || 0, ev.seq);
+                activeEvents.push(ev);
+            });
+            renderActiveEvents();
+        }).catch(function () {});
+    }
+
+    function roleLabel(role) {
+        if (role === 'user') return '用户';
+        if (role === 'assistant') return '助手';
+        if (role === 'dispatch') return '调度';
+        return role || '助手';
+    }
+
+    function fmtTime(ts) {
+        var m = String(ts || '').match(/(\d{2}):(\d{2}):(\d{2})/);
+        return m ? m[0] : '';
+    }
+    function timeHtml(ts) {
+        var t = fmtTime(ts);
+        return t ? '<span class="ev-time">' + esc(t) + '</span>' : '';
+    }
+    function fmtDurMs(ms) {
+        if (!isFinite(ms) || ms <= 0) return '';
+        if (ms < 1000) return (ms / 1000).toFixed(1) + 's';
+        var totalSec = Math.round(ms / 1000);
+        var m = Math.floor(totalSec / 60), s = totalSec % 60;
+        return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
+    }
+
+    function parseVerdictRaw(raw) {
+        var text = (raw || '').trim();
+        if (!text) return null;
+        var m = text.match(/```json\s*\n?([\s\S]*?)```/);
+        var candidate = m ? m[1] : text;
+        var obj = null;
+        try { obj = JSON.parse(candidate); }
+        catch (e) {
+            var mm = text.match(/\{[\s\S]*\}/);
+            if (mm) { try { obj = JSON.parse(mm[0]); } catch (e2) { obj = null; } }
+        }
+        if (!obj || typeof obj !== 'object') return null;
+        var evidence = obj.evidence || [];
+        if (typeof evidence === 'string') evidence = [evidence];
+        return { summary: obj.summary || '', evidence: evidence.slice(0, 5) };
+    }
+
+    function resolveJumpTo(stepId, verdict) {
+        var steps = (route && route.steps) || [];
+        var stepDef = null, idx = -1;
+        for (var i = 0; i < steps.length; i++) {
+            if (steps[i].id === stepId) { stepDef = steps[i]; idx = i; break; }
+        }
+        if (!stepDef) return '';
+        var on = stepDef.on || {};
+        var target = on[verdict];
+        var ids = steps.map(function (s) { return s.id; });
+        if (target === 'pause') return 'pause';
+        if (target === 'done') return 'done';
+        if (ids.indexOf(target) >= 0) return target;
+        if (verdict === 'fail' || verdict === 'rework') {
+            for (var j = idx - 1; j >= 0; j--) { if (steps[j].type === '制作') return steps[j].id; }
+        }
+        if (verdict === 'need_human') return 'pause';
+        if (verdict === 'pass') return 'done';
+        return '';
+    }
+
+    function conclusionHtml(c) {
+        var v = c.verdict;
+        if (!v) {
+            var state = c.status === 'running' ? '运行中' : '已中断';
+            return '<div class="tr-conclusion tr-conclusion-none">尚无结论（' + state + '）</div>';
+        }
+        var dest = c.step ? resolveJumpTo(c.step, v) : '';
+        var destText = '';
+        if (dest === 'done') destText = '完成';
+        else if (dest === 'pause') destText = '暂停（待人工）';
+        else if (dest) destText = '跳转到 → ' + dest;
+        var parsed = parseVerdictRaw(c.verdict_raw);
+        var summary = parsed ? parsed.summary : '';
+        var evidence = parsed ? parsed.evidence : [];
+        var html = '<div class="tr-conclusion">' +
+            '<div class="tr-conclusion-head">' + verdictHtml(c) +
+            (destText ? '<span class="tr-conclusion-dest">' + esc(destText) + '</span>' : '') + '</div>';
+        if (summary) html += '<div class="tr-conclusion-summary">' + esc(summary) + '</div>';
+        if (evidence.length) html += '<div class="tr-conclusion-evidence">证据：' + esc(evidence.slice(0, 3).join('、')) + '</div>';
+        html += '</div>';
+        return html;
+    }
+
+    function eventHtml(ev) {
+        var t = ev.type, p = ev.payload || {};
+        if (t === 'text') {
+            var role = p.role || 'assistant';
+            return '<div class="ev-text ev-' + esc(role) + '"><span class="ev-role">' + esc(roleLabel(role)) + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
+        }
+        if (t === 'final') {
+            return '<div class="ev-final"><span class="ev-role">结论' + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
+        }
+        if (t === 'thinking') {
+            return '<details class="ev-collapse"><summary>thinking · 思考过程' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
+        }
+        if (t === 'tool_call') {
+            var name = p.name || p.tool || p.tool_name || 'tool';
+            return '<details class="ev-collapse"><summary>🔧 工具调用 · ' + esc(name) + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
+        }
+        if (t === 'tool_result') {
+            return '<details class="ev-collapse"><summary>📄 工具结果' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
+        }
+        if (t === 'session') {
+            return '<div class="ev-sys">会话建立 · ' + esc(p.sessionId || p.session_id || p.id || '') + timeHtml(ev.ts) + '</div>';
+        }
+        if (t === 'status') {
+            return '<div class="ev-sys">状态更新' + timeHtml(ev.ts) + '</div>';
+        }
+        return '<details class="ev-collapse"><summary>[未知事件 ' + esc(t) + ']' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
+    }
+
+    function statusEventHtml(ev) {
+        return '<div class="ev-sys">状态更新' + timeHtml(ev.ts) + '</div>';
+    }
+
+    function isStepEvent(t) {
+        return t === 'thinking' || t === 'tool_call' || t === 'tool_result';
+    }
+    function stepNodeHtml(group) {
+        var toolNames = [];
+        var parts = { thinking: [], tool_call: [], tool_result: [] };
+        group.forEach(function (ev) {
+            var p = ev.payload || {};
+            if (ev.type === 'tool_call') {
+                toolNames.push(p.name || p.tool || p.tool_name || 'tool');
+            }
+            (parts[ev.type] = parts[ev.type] || []).push(p);
+        });
+        var uniq = toolNames.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var toolLabel = uniq.length ? uniq[0] : '';
+        if (uniq.length > 1) toolLabel += ' +' + (uniq.length - 1);
+        var a = parseTs(group[0].ts), b = parseTs(group[group.length - 1].ts);
+        var dur = (!isNaN(a) && !isNaN(b) && b >= a) ? fmtDurMs(b - a) : '';
+        var head = '<span class="tr-tl-head">' + esc(toolLabel || '步骤') +
+            '<span class="tr-tl-count">' + group.length + ' 条</span>' +
+            (dur ? '<span class="tr-tl-dur">' + esc(dur) + '</span>' : '') +
+            timeHtml(group[group.length - 1].ts) + '</span>';
+        var body = '';
+        if (parts.thinking.length) body += '<details><summary>thinking · 思考过程</summary><pre>' + esc(JSON.stringify(parts.thinking, null, 2)) + '</pre></details>';
+        if (parts.tool_call.length) body += '<details><summary>🔧 工具调用</summary><pre>' + esc(JSON.stringify(parts.tool_call, null, 2)) + '</pre></details>';
+        if (parts.tool_result.length) body += '<details><summary>📄 工具结果</summary><pre>' + esc(JSON.stringify(parts.tool_result, null, 2)) + '</pre></details>';
+        return '<div class="tr-tl-step">' + head + body + '</div>';
+    }
+
+    function renderEventList(evs) {
+        if (showTech) return (evs || []).map(eventHtml).join('');
+        var html = '';
+        var i = 0;
+        while (i < evs.length) {
+            var ev = evs[i];
+            if (ev.type === 'status') {
+                var j = i, payloads = [];
+                while (j < evs.length && evs[j].type === 'status') { payloads.push(evs[j]); j++; }
+                if (payloads.length === 1) {
+                    html += statusEventHtml(payloads[0]);
+                } else {
+                    html += '<details class="ev-collapse ev-status-fold"><summary>状态更新 ×' + payloads.length +
+                        timeHtml(payloads[payloads.length - 1].ts) + '</summary><pre>' +
+                        esc(JSON.stringify(payloads.map(function (p) { return p.payload; }), null, 2)) + '</pre></details>';
+                }
+                i = j;
+            } else if (isStepEvent(ev.type)) {
+                var j2 = i, group = [];
+                while (j2 < evs.length && isStepEvent(evs[j2].type)) { group.push(evs[j2]); j2++; }
+                html += stepNodeHtml(group);
+                i = j2;
+            } else {
+                html += eventHtml(ev);
+                i++;
+            }
+        }
+        return html;
+    }
+
+    function renderActiveEvents(forceBottom) {
+        var evsEl = q('#tr-center .tr-events');
+        if (!evsEl) return;
+        var nearBottom = forceBottom || isNearBottom();
+        evsEl.innerHTML = renderEventList(activeEvents) || '<div class="tr-empty">暂无事件</div>';
+        if (nearBottom) {
+            var center = q('#tr-center');
+            center.scrollTop = center.scrollHeight;
+        }
+    }
+
+    function toggleTech() {
+        showTech = !showTech;
+        localStorage.setItem('tr_show_tech', showTech ? '1' : '0');
+        refreshCenterHead();
+        renderActiveEvents();
+    }
+
+    // ── 操作 ──
+    function start() {
+        fetchJSON('/api/traveler/tickets/' + ticketId + '/start', { method: 'POST' }).then(function () { loadAll(); showToast('已开始执行'); }).catch(function (e) { showToast(e.message); });
+    }
+    function resume() {
+        fetchJSON('/api/traveler/tickets/' + ticketId + '/resume', { method: 'POST' }).then(function () { loadAll(); showToast('已继续'); }).catch(function (e) { showToast(e.message); });
+    }
+    function cancel() {
+        customConfirm('取消后工单将不再执行，历史会话保留可查。确定取消？', '取消工单', { primary: false }).then(function (ok) {
+            if (!ok) return;
+            fetchJSON('/api/traveler/tickets/' + ticketId + '/cancel', { method: 'POST' }).then(function () { loadAll(); }).catch(function (e) { showToast(e.message); });
+        });
+    }
+
+    var skipStep = null;
+    function skip(step) {
+        skipStep = step;
+        q('#tr-skip-step-name').textContent = step;
+        q('#tr-skip-reason').value = '';
+        q('#tr-skip-modal').style.display = 'flex';
+    }
+    function closeSkip() { q('#tr-skip-modal').style.display = 'none'; skipStep = null; }
+    function submitSkip() {
+        var reason = q('#tr-skip-reason').value.trim();
+        if (!reason) { showToast('免除必须填写理由'); return; }
+        fetchJSON('/api/traveler/tickets/' + ticketId + '/step/' + encodeURIComponent(skipStep) + '/skip', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason })
+        }).then(function () { closeSkip(); loadAll(); showToast('已免除'); }).catch(function (e) { showToast(e.message); });
+    }
+
+    // ── 人工判定（v1.4.2 R1.3） ──
+    function decideUrl() {
+        return '/api/traveler/tickets/' + ticketId + '/step/' + encodeURIComponent(awaitingHuman.step) + '/decide';
+    }
+    function decidePass() {
+        if (!awaitingHuman) return;
+        fetchJSON(decideUrl(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pass' })
+        }).then(function () { loadAll(); showToast('已通过'); }).catch(function (e) { showToast(e.message); });
+    }
+    function openFail() {
+        if (!awaitingHuman) return;
+        q('#tr-fail-step').textContent = awaitingHuman.step;
+        q('#tr-fail-kind').value = 'fail';
+        q('#tr-fail-reason').value = '';
+        renderAwaitingBanner(); // 刷新目标工序下拉
+        q('#tr-fail-modal').style.display = 'flex';
+    }
+    function closeFail() { q('#tr-fail-modal').style.display = 'none'; }
+    function submitFail() {
+        if (!awaitingHuman) return;
+        var reason = q('#tr-fail-reason').value.trim();
+        if (!reason) { showToast('退回必须填写理由'); return; }
+        var kind = q('#tr-fail-kind').value;
+        var target = q('#tr-fail-target').value;
+        fetchJSON(decideUrl(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: kind, reason: reason, target: target })
+        }).then(function () { closeFail(); loadAll(); showToast('已退回'); }).catch(function (e) { showToast(e.message); });
+    }
+    function openResume() {
+        if (!awaitingHuman) return;
+        q('#tr-resume-note').value = '';
+        q('#tr-resume-modal').style.display = 'flex';
+    }
+    function closeResume() { q('#tr-resume-modal').style.display = 'none'; }
+    function submitResume() {
+        if (!awaitingHuman) return;
+        var note = q('#tr-resume-note').value.trim();
+        if (!note) { showToast('补充要求必须填写备注'); return; }
+        fetchJSON(decideUrl(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resume', note: note })
+        }).then(function () { closeResume(); loadAll(); showToast('已继续'); }).catch(function (e) { showToast(e.message); });
+    }
+
+    function startPoll() {
+        stopPoll();
+        pollTimer = setInterval(loadAll, 2000);
+    }
+    function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+    window.__tr = {
+        start: start, resume: resume, cancel: cancel, skip: skip, closeSkip: closeSkip, submitSkip: submitSkip,
+        selectChat: selectChat, toggleTech: toggleTech,
+        decidePass: decidePass, openFail: openFail, closeFail: closeFail, submitFail: submitFail,
+        openResume: openResume, closeResume: closeResume, submitResume: submitResume
+    };
+
+    loadRoles();
+    loadAll();
+})();
+</script>
+{% endblock %}

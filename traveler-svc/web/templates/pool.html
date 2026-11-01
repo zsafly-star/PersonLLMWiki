@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .pool-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .pool-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 12px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); }
+    .pool-top-left { display: flex; align-items: baseline; gap: 12px; }
+    .pool-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .pool-counts { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .pool-counts b { color: var(--wk-ink, #1E293B); font-weight: 700; }
+    .pool-top-right { display: flex; gap: 8px; }
+    .pool-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: var(--fs-body); font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); cursor: pointer; }
+    .pool-btn-primary { background: var(--wk-teal, #0D9488); border-color: var(--wk-teal, #0D9488); color: #fff; }
+    .pool-btn-primary:hover { filter: brightness(1.05); }
+
+    .pool-layout { display: flex; flex: 1; min-height: 0; }
+    .pool-list { flex: 1; min-width: 0; overflow-y: auto; }
+    .pool-drawer { width: 340px; min-width: 300px; flex: 0 0 auto; border-left: 1px solid var(--color-border-light, #E2E8F0); overflow-y: auto; padding: 16px 18px; }
+
+    .pool-row { display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); cursor: pointer; }
+    .pool-row:hover { background: var(--wk-snow, #F8FAFC); }
+    .pool-row.is-active { background: var(--wk-snow, #F8FAFC); box-shadow: inset 3px 0 0 var(--wk-teal, #0D9488); }
+    .pool-row-id { font-size: var(--fs-aux); font-weight: 700; color: var(--wk-teal, #0D9488); min-width: 58px; }
+    .pool-row-main { flex: 1; min-width: 0; }
+    .pool-row-title { font-size: var(--fs-body); color: var(--wk-ink, #1E293B); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pool-row-sub { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-top: 2px; }
+    .pool-row-side { font-size: var(--fs-aux); color: var(--color-muted, #64748B); text-align: right; }
+    .pool-badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: var(--fs-aux); font-weight: 600; }
+    .pool-badge-pool { background: var(--wk-amber, #D97706); color: #fff; }
+    .pool-badge-scheduled { background: var(--wk-teal, #0D9488); color: #fff; }
+    .pool-badge-closed { background: #94A3B8; color: #fff; }
+
+    .pool-empty { padding: 60px 20px; text-align: center; color: var(--color-muted, #64748B); font-size: var(--fs-body); }
+    .pool-route-cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+    .pool-route-card { width: 200px; border: 1px solid var(--color-border-light, #E2E8F0); border-radius: var(--wk-radius, 10px); padding: 16px; text-align: left; background: var(--wk-white, #fff); }
+    .pool-route-card-name { font-size: var(--fs-title); font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .pool-route-card-desc { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-top: 6px; }
+    .pool-route-card-steps { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); margin-top: 8px; }
+
+    .pool-drawer-empty { color: var(--color-muted, #64748B); font-size: var(--fs-body); text-align: center; padding-top: 60px; }
+    .pool-d-title { font-size: var(--fs-title); font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .pool-d-meta { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-top: 4px; }
+    .pool-d-section { margin-top: 16px; }
+    .pool-d-section-title { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); margin-bottom: 8px; }
+    .pool-d-body { font-size: var(--fs-body); color: var(--wk-stone, #475569); line-height: 1.7; white-space: pre-wrap; }
+    .pool-d-tickets { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); }
+    .pool-d-tickets a { color: inherit; margin-right: 8px; }
+
+    .pool-field { display: block; margin-bottom: 12px; }
+    .pool-field span { display: block; font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-bottom: 4px; }
+    .pool-field input, .pool-field select, .pool-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--color-border, #334155); border-radius: 8px; font-size: var(--fs-body); background: var(--wk-white, #fff); color: var(--wk-ink, #1E293B); }
+
+    .pool-confirm-steps { font-size: var(--fs-aux); color: var(--wk-stone, #475569); line-height: 1.9; }
+    .pool-confirm-steps b { color: var(--wk-ink, #1E293B); }
+</style>
+
+<div class="pool-page">
+    {% include '_traveler_tabs.html' %}
+    <header class="pool-top">
+        <div class="pool-top-left">
+            <h1 class="pool-h1">需求池</h1>
+            <span class="pool-counts" id="pool-counts">…</span>
+        </div>
+        <div class="pool-top-right">
+            <button class="pool-btn pool-btn-primary" onclick="__pool.openNewDemand()">+ 新建需求</button>
+        </div>
+    </header>
+
+    <div class="pool-layout">
+        <main class="pool-list" id="pool-list">
+            <div class="am-loading">加载中…</div>
+        </main>
+        <aside class="pool-drawer" id="pool-drawer">
+            <div class="pool-drawer-empty">从左侧选择一条需求</div>
+        </aside>
+    </div>
+
+    <!-- 新建需求弹窗 -->
+    <div class="am-modal-overlay" id="pool-new-modal" style="display:none" onclick="if(event.target===this)__pool.closeNewDemand()">
+        <div class="am-modal" style="max-width:520px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">新建需求</h3>
+                <button class="am-modal-close" onclick="__pool.closeNewDemand()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body">
+                <label class="pool-field">
+                    <span>标题</span>
+                    <input id="pool-new-title" type="text" placeholder="一句话说清要什么">
+                </label>
+                <label class="pool-field">
+                    <span>项目（可选）</span>
+                    <input id="pool-new-project" type="text" placeholder="归属项目">
+                </label>
+                <label class="pool-field">
+                    <span>正文 / 验收判据</span>
+                    <textarea id="pool-new-body" rows="5" placeholder="背景、目标、验收判据…"></textarea>
+                </label>
+            </div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="__pool.closeNewDemand()">取消</button>
+                <button class="am-btn-primary" onclick="__pool.submitNewDemand()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认执行弹窗（R3.2） -->
+    <div class="am-modal-overlay" id="pool-confirm-modal" style="display:none" onclick="if(event.target===this)__pool.closeConfirm()">
+        <div class="am-modal" style="max-width:560px">
+            <div class="am-modal-head">
+                <h3 class="am-modal-title">即将执行</h3>
+                <button class="am-modal-close" onclick="__pool.closeConfirm()" aria-label="关闭">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="am-modal-body" id="pool-confirm-body"></div>
+            <div class="am-modal-foot">
+                <button class="am-btn-ghost" onclick="__pool.closeConfirm()">取消</button>
+                <button class="am-btn-primary" onclick="__pool.submitConfirm()">开始执行</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var routes = [];
+    var demands = [];
+    var activeDemandId = null;
+    var confirmPreview = null;
+
+    function q(sel) { return document.querySelector(sel); }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fetchJSON(url, opts) {
+        return fetch(url, opts).then(function (r) {
+            return r.json().then(function (body) {
+                if (!r.ok || (body && body.code && body.code !== 200)) {
+                    throw new Error((body && body.message) || ('HTTP ' + r.status));
+                }
+                return body;
+            });
+        });
+    }
+
+    var STATUS = { pool: ['待排', 'pool-badge-pool'], scheduled: ['已排', 'pool-badge-scheduled'], closed: ['已关闭', 'pool-badge-closed'] };
+
+    function renderCounts() {
+        var c = { pool: 0, scheduled: 0, closed: 0 };
+        demands.forEach(function (d) { c[d.status] = (c[d.status] || 0) + 1; });
+        q('#pool-counts').innerHTML =
+            '待排 <b>' + c.pool + '</b> · 已排 <b>' + c.scheduled + '</b> · 已关闭 <b>' + c.closed + '</b>';
+    }
+
+    function renderList() {
+        var list = q('#pool-list');
+        if (demands.length === 0) {
+            list.innerHTML = '<div class="pool-empty">先记一条需求' +
+                '<div class="pool-route-cards">' + routeCards() + '</div></div>';
+            return;
+        }
+        list.innerHTML = demands.map(function (d) {
+            var st = STATUS[d.status] || ['', 'pool-badge-pool'];
+            return '<div class="pool-row' + (d.id === activeDemandId ? ' is-active' : '') + '" onclick="__pool.select(\'' + d.id + '\')">' +
+                '<div class="pool-row-id">' + esc(d.id) + '</div>' +
+                '<div class="pool-row-main">' +
+                    '<div class="pool-row-title">' + esc(d.title) + '</div>' +
+                    '<div class="pool-row-sub">' + (d.project ? esc(d.project) + ' · ' : '') + (d.tickets && d.tickets.length ? '关联工单 ' + d.tickets.length : '未排程') + '</div>' +
+                '</div>' +
+                '<div class="pool-row-side"><span class="pool-badge ' + st[1] + '">' + st[0] + '</span><div style="margin-top:4px">' + esc((d.created_at || '').slice(0, 10)) + '</div></div>' +
+                '</div>';
+        }).join('');
+    }
+
+    function routeCards() {
+        return routes.map(function (rt) {
+            var steps = (rt.steps || []).map(function (s) { return s.id; }).join('→');
+            return '<div class="pool-route-card">' +
+                '<div class="pool-route-card-name">' + esc(rt.title || rt.key) + '</div>' +
+                '<div class="pool-route-card-desc">' + esc(rt.key) + '@v' + rt.version + '</div>' +
+                '<div class="pool-route-card-steps">' + esc(steps) + '</div>' +
+                '</div>';
+        }).join('');
+    }
+
+    function renderDrawer() {
+        var d = demands.filter(function (x) { return x.id === activeDemandId; })[0];
+        var drawer = q('#pool-drawer');
+        if (!d) { drawer.innerHTML = '<div class="pool-drawer-empty">从左侧选择一条需求</div>'; return; }
+        var st = STATUS[d.status] || ['', 'pool-badge-pool'];
+        var html = '<div class="pool-d-title">' + esc(d.id) + ' · ' + esc(d.title) + '</div>' +
+            '<div class="pool-d-meta">' + (d.project ? esc(d.project) + ' · ' : '') + '<span class="pool-badge ' + st[1] + '">' + st[0] + '</span></div>';
+        if (d.body) {
+            html += '<div class="pool-d-section"><div class="pool-d-section-title">正文 / 验收判据</div><div class="pool-d-body">' + esc(d.body) + '</div></div>';
+        }
+        if (d.tickets && d.tickets.length) {
+            html += '<div class="pool-d-section"><div class="pool-d-section-title">关联工单</div><div class="pool-d-tickets">' +
+                d.tickets.map(function (t) { return '<a href="/traveler/ticket/' + esc(t) + '">' + esc(t) + '</a>'; }).join('') +
+                '</div></div>';
+        }
+        html += '<div class="pool-d-section"><div class="pool-d-section-title">确认执行</div>' +
+            '<label class="pool-field"><span>选择工艺路线</span><select id="pool-d-route">' +
+            routes.map(function (rt) { return '<option value="' + esc(rt.key) + '">' + esc(rt.title || rt.key) + ' (' + esc(rt.key) + '@v' + rt.version + ')</option>'; }).join('') +
+            '</select></label>' +
+            '<label class="pool-field" id="pool-d-ws-field"><span>目标仓库（workspace）</span><input id="pool-d-workspace" type="text" placeholder="D:/repo/xxx"></label>' +
+            '<button class="pool-btn pool-btn-primary" style="width:100%;justify-content:center" onclick="__pool.openConfirm()">确认执行</button>' +
+            '</div>';
+        drawer.innerHTML = html;
+        syncWorkspaceRequired();
+        var sel = q('#pool-d-route');
+        if (sel) sel.onchange = syncWorkspaceRequired;
+    }
+
+    function syncWorkspaceRequired() {
+        var sel = q('#pool-d-route');
+        var field = q('#pool-d-ws-field');
+        if (!sel || !field) return;
+        var rt = routes.filter(function (r) { return r.key === sel.value; })[0];
+        field.style.display = (rt && rt.workspace_required) ? '' : 'none';
+    }
+
+    function select(id) {
+        activeDemandId = id;
+        renderList();
+        renderDrawer();
+    }
+
+    // ── 新建需求 ──
+    function openNewDemand() { q('#pool-new-modal').style.display = 'flex'; }
+    function closeNewDemand() { q('#pool-new-modal').style.display = 'none'; }
+    function submitNewDemand() {
+        var title = q('#pool-new-title').value.trim();
+        if (!title) { showToast('标题不能为空'); return; }
+        fetchJSON('/api/traveler/demands', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: title, project: q('#pool-new-project').value.trim(), body: q('#pool-new-body').value.trim() })
+        }).then(function (res) {
+            closeNewDemand();
+            q('#pool-new-title').value = ''; q('#pool-new-project').value = ''; q('#pool-new-body').value = '';
+            loadDemands();
+            select(res.data.id);
+            showToast('需求已创建');
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    // ── 确认执行（R3.2）──
+    function openConfirm() {
+        if (!activeDemandId) { showToast('请先选择需求'); return; }
+        var routeKey = q('#pool-d-route').value;
+        var workspace = (q('#pool-d-workspace').value || '').trim();
+        fetchJSON('/api/traveler/tickets/preview', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ demand_id: activeDemandId, route: routeKey, workspace: workspace })
+        }).then(function (res) {
+            confirmPreview = res.data;
+            var p = res.data;
+            var stepsHtml = p.steps.map(function (s) {
+                return esc(s.id) + '(' + esc(s.role_name || s.role || '') + ')';
+            }).join(' → ');
+            q('#pool-confirm-body').innerHTML =
+                '<div class="pool-confirm-steps">' +
+                '<b>需求：</b>' + esc(p.demand.title) + '<br>' +
+                '<b>路线：</b>' + esc(p.route.route) + '@v' + p.route.version + '（' + p.steps.length + ' 道工序）<br>' +
+                '<b>步骤：</b>' + stepsHtml + '<br>' +
+                (p.workspace ? '<b>目标仓库：</b>' + esc(p.workspace) + ' ← 会话将归属此目录（创建后不可改）<br>' : '') +
+                '<b>预计：</b>' + p.sub_session_count + ' 次子对话（串行），主对话 1 个' +
+                '</div>';
+            q('#pool-confirm-modal').style.display = 'flex';
+        }).catch(function (e) { showToast(e.message); });
+    }
+    function closeConfirm() { q('#pool-confirm-modal').style.display = 'none'; confirmPreview = null; }
+    function submitConfirm() {
+        if (!confirmPreview) return;
+        var routeKey = q('#pool-d-route').value;
+        var workspace = (q('#pool-d-workspace').value || '').trim();
+        fetchJSON('/api/traveler/tickets', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ demand_id: activeDemandId, route: routeKey, workspace: workspace })
+        }).then(function (res) {
+            closeConfirm();
+            location.href = '/traveler/ticket/' + res.data.id;
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    function loadRoutes() {
+        fetchJSON('/api/traveler/routes').then(function (res) {
+            routes = res.data || [];
+            renderList();
+        }).catch(function () {});
+    }
+    function loadDemands() {
+        fetchJSON('/api/traveler/demands').then(function (res) {
+            demands = res.data || [];
+            renderCounts();
+            renderList();
+            if (activeDemandId) renderDrawer();
+        }).catch(function () {});
+    }
+
+    window.__pool = { select: select, openNewDemand: openNewDemand, closeNewDemand: closeNewDemand, submitNewDemand: submitNewDemand, openConfirm: openConfirm, closeConfirm: closeConfirm, submitConfirm: submitConfirm };
+
+    loadRoutes();
+    loadDemands();
+})();
+</script>
+{% endblock %}

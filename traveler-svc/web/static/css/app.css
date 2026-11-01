@@ -1,0 +1,201 @@
+/**
+ * traveler-svc 自有样式基础（v1.5.0 P1 R1.1 自 PLW 抽出）。
+ *
+ * 独立化后不再依赖 PLW 的 themes.css / base.css / automation.css：
+ * - token 取值拷贝自 PLW 默认浅色主题（base.css :root 与 themes.css :root 段），
+ *   固定浅色、不做主题切换（traveler-svc 是独立作业面，无壳层主题）；
+ * - am-* 组件拷贝自 automation.css 中模板实际用到的子集（按钮/弹窗/加载态）。
+ */
+
+/* ── 基础色板（原 base.css :root） ── */
+:root {
+    --color-primary: #0D9488;
+    --color-primary-light: #14B8A6;
+    --color-primary-dark: #0F766E;
+    --color-primary-50: #F0FDFA;
+    --color-on-primary: #FFFFFF;
+    --color-destructive: #DC2626;
+    --color-success: #059669;
+    --color-warning: #D97706;
+    --color-info: #0284C7;
+    --color-background: #F8FAFB;
+    --color-surface: #FFFFFF;
+    --color-surface-alt: #F8FAFB;
+    --color-foreground: #134E4A;
+    --color-foreground-secondary: #5F7A78;
+    --color-muted: #94A3B8;
+    --color-border: #E2E8F0;
+    --color-border-light: #F1F5F9;
+    --color-danger: #DC2626;
+    --color-ring: rgba(13, 148, 136, 0.35);
+    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.10);
+}
+
+/* ── 作业段 token（原 themes.css :root，固定值不随主题） ── */
+:root {
+    --wk-ink: #1E293B;
+    --wk-stone: #475569;
+    --wk-soft: #64748B;
+    --wk-line: #E2E8F0;
+    --wk-snow: #F8FAFC;
+    --wk-white: #FFFFFF;
+    --wk-blue: #2563EB;
+    --wk-green: #059669;
+    --wk-amber: #D97706;
+    --wk-red: #DC2626;
+    --wk-teal: #0D9488;
+    --wk-radius: 10px;
+    --wk-xxs: 4px; --wk-xs: 8px; --wk-sm: 12px; --wk-md: 16px; --wk-lg: 24px; --wk-xl: 32px; --wk-2xl: 48px;
+    /* 作业段字号三档与行高：标题 15 / 正文 13 / 辅助 12 */
+    --fs-title: 15px;
+    --fs-body: 13px;
+    --fs-aux: 12px;
+    --lh-body: 1.6;
+    /* 字体栈：正文中文优先，等宽代码/数字用 Cascadia Mono */
+    --font-sans: "Microsoft YaHei UI", "PingFang SC", "Source Han Sans SC", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--wk-ink, #1E293B);
+    background: var(--wk-white, #fff);
+}
+
+/* ── 数字列对齐（原 themes.css 尾段）：tab 徽标、耗时、tokens、
+      列表时间与工单号等用等宽数字，避免错位 ── */
+.tr-meta, .ev-time, .cl-meta, .cl-verdict,
+.tr-step-id, .tr-step-actor, .tr-step-rounds, .tr-step-flag,
+.tr-tree-title, .tr-tree-node,
+.tr-awaiting-badge, .tr-awaiting-step, .tr-awaiting-role,
+.tr-awaiting-reason, .tr-awaiting-evidence,
+.tr-conclusion-summary, .tr-conclusion-evidence, .tr-conclusion-dest,
+.tk-count, .tk-chip, .pool-counts, .pool-row-id, .pool-row-sub,
+.pool-row-side, .pool-badge, .pool-d-meta, .pool-d-tickets,
+.rt-sub, .rt-ws, .rt-steps, .rl-count, .rl-list-id, .rl-list-name,
+.tr-usage-bar, .tr-usage-step, .tr-usage-fill {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ═══ am-* 组件（原 automation.css 子集） ═══ */
+
+.am-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 9px;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+}
+.am-btn-primary:hover { transform: scale(1.02); box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25); }
+.am-btn-primary:active { transform: scale(0.98); }
+.am-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.am-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 9px;
+    background: var(--color-border-light);
+    color: var(--color-foreground-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 150ms ease;
+    font-family: inherit;
+}
+.am-btn-ghost:hover { background: var(--color-border); color: var(--color-foreground); }
+
+.am-btn-danger { color: var(--color-danger, #DC2626); }
+.am-btn-danger:hover { background: rgba(220, 38, 38, 0.08); }
+
+.am-modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: amOverlayIn 200ms ease;
+}
+@keyframes amOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+
+.am-modal {
+    background: var(--color-surface);
+    border-radius: 16px;
+    width: 90%;
+    max-width: 600px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+    animation: amModalIn 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes amModalIn {
+    from { opacity: 0; transform: scale(0.92) translateY(20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.am-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--color-border-light);
+}
+.am-modal-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--color-foreground);
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+.am-modal-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    color: var(--color-muted);
+    cursor: pointer;
+    border: none;
+    background: none;
+    transition: all 150ms ease;
+}
+.am-modal-close:hover { color: var(--color-foreground); background: var(--color-border-light); }
+
+.am-modal-body { padding: 20px 24px; flex: 1; overflow-y: auto; }
+
+.am-modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 24px 20px;
+    border-top: 1px solid var(--color-border-light);
+}
+
+.am-loading, .am-empty {
+    text-align: center;
+    color: var(--color-muted);
+    font-size: 14px;
+    padding: 40px 20px;
+}

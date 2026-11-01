@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .rt-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .rt-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 12px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); }
+    .rt-top-left { display: flex; align-items: center; gap: 10px; }
+    .rt-back { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--color-border-light, #E2E8F0); color: var(--wk-ink, #1E293B); text-decoration: none; }
+    .rt-back:hover { background: var(--wk-snow, #F8FAFC); border-color: var(--color-border, #334155); }
+    .rt-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .rt-sub { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-top: 2px; }
+    .rt-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: var(--fs-body); font-weight: 500; border: 1px solid var(--color-border, #334155); background: transparent; color: var(--wk-ink, #1E293B); text-decoration: none; }
+    .rt-link:hover { background: var(--wk-snow, #F8FAFC); }
+
+    .rt-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; }
+    .rt-card { border: 1px solid var(--color-border-light, #E2E8F0); border-radius: var(--wk-radius, 10px); padding: 16px; margin-bottom: 14px; background: var(--wk-white, #fff); }
+    .rt-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .rt-card-name { font-size: var(--fs-title); font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .rt-card-title { font-size: var(--fs-body); color: var(--color-muted, #64748B); }
+    .rt-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: var(--fs-aux); font-weight: 600; }
+    .rt-ok { background: var(--wk-green, #059669); color: #fff; }
+    .rt-bad { background: var(--wk-red, #DC2626); color: #fff; }
+    .rt-ws { font-size: var(--fs-aux); color: var(--wk-teal, #0D9488); }
+    .rt-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 12px; font-size: var(--fs-aux); color: var(--wk-stone, #475569); }
+    .rt-step { background: var(--wk-snow, #F8FAFC); border: 1px solid var(--color-border-light, #E2E8F0); border-radius: 8px; padding: 4px 9px; }
+    .rt-step .rid { font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .rt-step .rrole { color: var(--color-muted, #64748B); }
+    .rt-arrow { color: var(--color-muted, #94A3B8); }
+    .rt-error { margin-top: 10px; font-size: var(--fs-aux); color: var(--wk-red, #DC2626); }
+    .rt-empty { color: var(--color-muted, #64748B); font-size: var(--fs-body); text-align: center; padding: 40px 0; }
+</style>
+
+<div class="rt-page">
+    {% include '_traveler_tabs.html' %}
+    <header class="rt-top">
+        <div class="rt-top-left">
+            <div>
+                <h1 class="rt-h1">路线模板</h1>
+                <div class="rt-sub">只读展示工艺路线（yaml 结构 + 可视化步骤条）。校验错误直接标注。</div>
+            </div>
+        </div>
+    </header>
+    <main class="rt-body">
+        {% if routes %}
+            {% for rt in routes %}
+            <div class="rt-card">
+                <div class="rt-card-head">
+                    <span class="rt-card-name">{{ rt.key }}</span>
+                    <span class="rt-card-title">{{ rt.title }} · v{{ rt.version }}</span>
+                    {% if rt.valid %}
+                        <span class="rt-badge rt-ok">校验通过</span>
+                    {% else %}
+                        <span class="rt-badge rt-bad">校验失败</span>
+                    {% endif %}
+                    {% if rt.workspace_required %}<span class="rt-ws">需目标仓库</span>{% endif %}
+                </div>
+                <div class="rt-steps">
+                    {% for s in rt.steps %}
+                        {% if not loop.first %}<span class="rt-arrow">→</span>{% endif %}
+                        <span class="rt-step">
+                            <span class="rid">{{ s.id }}</span>
+                            <span class="rrole">（{{ role_names.get(s.role, s.role or s.actor or '') }}）</span>
+                        </span>
+                    {% endfor %}
+                </div>
+                {% if not rt.valid %}
+                <div class="rt-error">校验错误：{{ rt.error_code }} — {{ rt.error_detail }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="rt-empty">暂无路线模板</div>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}
