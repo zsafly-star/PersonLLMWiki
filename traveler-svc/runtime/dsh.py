@@ -267,8 +267,8 @@ def _build_argv(json_mode):
     return args
 
 
-def consume(stdout):
-    """把 `--json` 的 stdout 逐行解析为事件流，提取 sessionId（容错 C7）。"""
+def _parse_json_events(stdout):
+    """把 `--json` 的 stdout 逐行解析为事件列表，提取 sessionId（容错 C7）。"""
     import datetime
     events = []
     dsh_session_id = None
@@ -292,6 +292,11 @@ def consume(stdout):
         events.append({'type': etype, 'payload': obj,
                        'ts': datetime.datetime.now().isoformat(), 'raw': line})
     return events, dsh_session_id
+
+
+def consume(stdout):
+    """消费 `--json` 的 stdout：返回 (events, dsh_session_id)。"""
+    return _parse_json_events(stdout)
 
 
 def _run(args, cwd, timeout):

@@ -11,10 +11,10 @@ import os
 
 import yaml
 
-from config import Config
-from common import traveler_store as store
-from common import dispatch
-from common import session_driver
+from settings import Config
+from domain import store
+from runtime import dispatch
+from runtime import session_driver
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -278,7 +278,7 @@ class TestDecideResume:
                     'events': _pass_events(), 'error': '', 'exit_code': 0,
                     'session_not_exist': False}
 
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             tk = store.load_ticket(tid)

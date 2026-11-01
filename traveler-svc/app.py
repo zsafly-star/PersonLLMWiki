@@ -4,7 +4,6 @@
 启动序列：建目录 → 播种（首启补 4 角色 + 3 路线）→ 建表 → 迁移 → 僵死收口。
 """
 import os
-import shutil
 
 from flask import Flask
 
@@ -41,36 +40,11 @@ def create_app():
     return app
 
 
-def _ensure_dirs(app):
-    """数据根目录族（roles/routes/demands/tickets/cards/locks + instance）。"""
-    home = app.config['TRAVELER_PATH']
-    for sub in ('roles', 'routes', 'demands', 'tickets', 'cards', 'locks'):
-        os.makedirs(os.path.join(home, sub), exist_ok=True)
-
-
-def _seed_if_empty(app):
-    """首启播种：roles/ 与 routes/ 为空目录时，从自带 seed/ 复制（A1 的 4 角色）。"""
-    home = app.config['TRAVELER_PATH']
-    seed = app.config['SEED_DIR']
-    for kind in ('roles', 'routes'):
-        dst_dir = os.path.join(home, kind)
-        src_dir = os.path.join(seed, kind)
-        if not os.path.isdir(src_dir):
-            continue
-        existing = [f for f in os.listdir(dst_dir) if f.endswith('.yaml')] \
-            if os.path.isdir(dst_dir) else []
-        if existing:
-            continue
-        for f in os.listdir(src_dir):
-            if f.endswith('.yaml'):
-                shutil.copy(os.path.join(src_dir, f), os.path.join(dst_dir, f))
-                print(f'[Seed] {kind}/{f}')
-
-
 def run_startup(app):
     """启动序列（播种/建表/迁移/收口），对应 PLW 的 common/bootstrap.py。"""
-    _ensure_dirs(app)
-    _seed_if_empty(app)
+    from domain.seed import ensure_dirs, seed_if_empty
+    ensure_dirs(app.config['TRAVELER_PATH'])
+    seed_if_empty(app.config['TRAVELER_PATH'], app.config['SEED_DIR'])
 
     # 建表：全部 model（含 v1.3.0 遗留 traveler_run / automation_task）
     db.create_all()

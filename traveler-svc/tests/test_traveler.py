@@ -15,7 +15,7 @@ import threading
 import yaml
 import pytest
 
-from config import Config
+from settings import Config
 
 BUGFIX_STEPS = [
     {'id': '提出', 'type': '开卡', 'actor': '提出方', 'exit': '齐全'},
@@ -43,14 +43,14 @@ def _create_card(client, route='bugfix', title='测试卡', **kw):
 
 class TestValidateRoute:
     def test_patrol_exempt(self):
-        from common import traveler_store as store
+        from domain import store
         steps = [{'id': '巡检', 'type': '巡检', 'actor': 'system'}]
         ok, code, _detail = store.validate_route('patrol', steps)
         assert ok is True
         assert code is None
 
     def test_same_actor_rejected(self):
-        from common import traveler_store as store
+        from domain import store
         steps = [
             {'id': '制作', 'type': '制作', 'actor': '开发方'},
             {'id': '检验', 'type': '检验', 'actor': '开发方'},
@@ -60,7 +60,7 @@ class TestValidateRoute:
         assert code == 'ROUTE_NO_INDEPENDENT_CHECK'
 
     def test_missing_check_rejected(self):
-        from common import traveler_store as store
+        from domain import store
         steps = [{'id': '制作', 'type': '制作', 'actor': '开发方'}]
         ok, code, _detail = store.validate_route('bad', steps)
         assert ok is False
@@ -101,7 +101,7 @@ class TestRunConflict:
             release.wait(timeout=5)
             return {'success': True, 'output': 'ok', 'error': '', 'exit_code': 0}
 
-        monkeypatch.setattr('common.dsh_bridge.run_headless', fake_run_headless)
+        monkeypatch.setattr('runtime.dsh.run_headless', fake_run_headless)
 
         r1 = client_full.post(f'/api/traveler/card/{card_id}/run', json={'step': '提出'})
         r2 = client_full.post(f'/api/traveler/card/{card_id}/run', json={'step': '提出'})
@@ -112,7 +112,7 @@ class TestRunConflict:
         assert r2.get_json()['code'] == 409
 
         with app_full.app_context():
-            from modules.traveler.models import TravelerRun
+            from domain.models import TravelerRun
             assert TravelerRun.query.count() == 1
 
         release.set()
@@ -130,7 +130,7 @@ class TestSchedule:
         assert resp.get_json()['code'] == 400
         assert '写操作工序' in resp.get_json()['message']
         with app_full.app_context():
-            from modules.automation.models import AutomationTask
+            from domain.models import AutomationTask
             assert AutomationTask.query.count() == 0
 
     def test_readonly_step_allowed(self, app_full, client_full):
@@ -143,7 +143,7 @@ class TestSchedule:
             json={'step': '巡检', 'cron_expression': '0 9 * * *'})
         assert resp.status_code == 200
         with app_full.app_context():
-            from modules.automation.models import AutomationTask
+            from domain.models import AutomationTask
             assert AutomationTask.query.count() == 1
 
 
@@ -180,7 +180,7 @@ class TestOpsEndpoints:
         _write_route('bugfix', BUGFIX_STEPS)
         card = _create_card(client_full)
         with app_full.app_context():
-            from modules.traveler.models import TravelerRun
+            from domain.models import TravelerRun
             from extensions import db
             run = TravelerRun(card_id=card['id'], step='提出', status='running')
             db.session.add(run)
@@ -197,7 +197,7 @@ class TestOpsEndpoints:
 class TestReapInterrupted:
     def test_reap(self, app_full, client_full):
         """A17：重启收口，running → interrupted + 释放租约。"""
-        from common import dispatch
+        from runtime import dispatch
         _write_route('bugfix', BUGFIX_STEPS)
         card = _create_card(client_full)
         card_id = card['id']
@@ -206,7 +206,7 @@ class TestReapInterrupted:
         lock_path = dispatch._claim(card_id, '提出')
         assert lock_path is not None
         with app_full.app_context():
-            from modules.traveler.models import TravelerRun
+            from domain.models import TravelerRun
             from extensions import db
             run = TravelerRun(card_id=card_id, step='提出', status='running')
             db.session.add(run)
@@ -216,7 +216,7 @@ class TestReapInterrupted:
         with app_full.app_context():
             n = dispatch.reap_interrupted()
             assert n == 1
-            from modules.traveler.models import TravelerRun
+            from domain.models import TravelerRun
             assert TravelerRun.query.get(run_id).status == 'interrupted'
 
         # 租约已释放：锁文件不存在，可重新领卡

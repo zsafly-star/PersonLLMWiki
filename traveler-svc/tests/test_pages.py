@@ -11,10 +11,10 @@ import os
 
 import yaml
 
-from config import Config
-from common import traveler_store as store
-from common import session_driver
-from common import dispatch
+from settings import Config
+from domain import store
+from runtime import session_driver
+from runtime import dispatch
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -323,14 +323,14 @@ class TestRolesPage:
         assert store.load_role('developer')['prompt'] == new_prompt
 
     def test_roles_edit_survives_seed_resync(self, app_full, client_full):
-        """A19③：PUT 改 prompt 后再次播种，用户版本不被 seed 覆盖。"""
-        from common import bootstrap
-        _seed()
-        seed_dir = os.path.join(Config.SEED_DIR, 'traveler')
+        """A19③：PUT 改 prompt 后再次播种，用户版本不被 seed 覆盖。
 
-        # 模拟首次播种，建立 .seed_manifest.json 基线（记录当前用户文件 hash）
-        bootstrap._seed_smart_sync(seed_dir, Config.TRAVELER_PATH, 'traveler',
-                                   protect_user_edits=True)
+        traveler-svc 播种为首启播种（目录非空整体跳过，domain/seed.py），
+        等价保证用户编辑不被覆盖；原 PLW 的 manifest 智能同步属壳层启动序列，
+        随 PLW 保留，本服务不实现。
+        """
+        from domain.seed import seed_if_empty
+        _seed()
 
         new_prompt = '开发方新提示词-重启后仍应保留'
         r = client_full.put('/api/traveler/roles/developer', json={
@@ -340,9 +340,8 @@ class TestRolesPage:
         assert r.status_code == 200
         assert store.load_role('developer')['prompt'] == new_prompt
 
-        # 模拟重启：再次播种
-        bootstrap._seed_smart_sync(seed_dir, Config.TRAVELER_PATH, 'traveler',
-                                   protect_user_edits=True)
+        # 模拟重启：再次播种（roles 目录非空 → 不覆盖用户版本）
+        seed_if_empty(Config.TRAVELER_PATH, Config.SEED_DIR)
         assert store.load_role('developer')['prompt'] == new_prompt
 
     def test_edited_prompt_enters_sub_session(self, app_full, client_full):
@@ -588,13 +587,15 @@ class TestReadability:
 
 class TestSidebarDedup:
     def test_ops_sidebar_has_no_ticket_item(self, client_full):
-        """A9：侧栏无「工单」项；待办/自动化/共享中心/设置仍在；tab 仍提供工单入口。"""
+        """A9（traveler-svc 语义）：独立壳不渲染 PLW 侧栏导航；工单入口仍在 tab。
+
+        v1.5.0 R1.1 起随工单页用自有 base.html（无 PLW 侧栏），「侧栏无工单项」
+        由「不渲染任何侧栏导航」自然保证；PLW 壳的侧栏断言留在 PLW test_routes。
+        """
         _seed()
         html = client_full.get('/traveler').data.decode('utf-8')
-        # 反向：侧栏（aria-label 标识）无「工单」入口
+        # 独立壳：无 PLW 侧栏导航类
+        assert 'item-menu' not in html
         assert 'aria-label="工单"' not in html
-        # 反向判据：待办/自动化/共享中心/设置仍在侧栏
-        for label in ('待办', '自动化', '共享中心', '设置'):
-            assert 'aria-label="%s"' % label in html, label
         # 工单入口仍在 tab（去重不丢入口）
         assert 'href="/traveler?tab=run"' in html

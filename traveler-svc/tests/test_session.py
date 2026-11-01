@@ -17,10 +17,10 @@ import threading
 import yaml
 import pytest
 
-from config import Config
-from common import traveler_store as store
-from common import dispatch
-from common import session_driver
+from settings import Config
+from domain import store
+from runtime import dispatch
+from runtime import session_driver
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -136,7 +136,7 @@ class TestEventStore:
 
     def test_parse_json_events(self):
         """A6：逐行解析 --json 事件流，取 sessionId，非 JSON 行容错。"""
-        from common import dsh_bridge
+        from runtime import dsh as dsh_bridge
         stdout = (
             '{"type":"session","sessionId":"sess-9"}\n'
             '{"type":"status","usage":{"inputTokens":3}}\n'
@@ -159,7 +159,7 @@ class TestRunSubSession:
             return {'success': True, 'dsh_session_id': 'sess-1',
                     'events': _pass_events(), 'error': '', 'exit_code': 0,
                     'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat('T001', step='制作', role_id='developer')
@@ -186,7 +186,7 @@ class TestRunSubSession:
             return {'success': False, 'dsh_session_id': None, 'events': [],
                     'error': 'session does not exist', 'exit_code': 1,
                     'session_not_exist': True}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat('T001', step='制作', role_id='developer')
@@ -204,7 +204,7 @@ class TestRunSubSession:
         def fake(prompt, session_id=None, cwd=None, timeout=900):
             return {'success': False, 'dsh_session_id': 'sess-1', 'events': [],
                     'error': 'boom', 'exit_code': 1, 'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat('T001', step='制作', role_id='developer')
@@ -222,7 +222,7 @@ class TestRunSubSession:
         def fake(prompt, session_id=None, cwd=None, timeout=900):
             return {'success': False, 'dsh_session_id': None, 'events': [],
                     'error': 'x', 'exit_code': 1, 'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat('T001', step='制作', role_id='developer')
@@ -244,8 +244,8 @@ class TestDispatchLoop:
             return {'success': True, 'dsh_session_id': 'sess-1',
                     'events': _pass_events(), 'error': '', 'exit_code': 0,
                     'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
-        monkeypatch.setattr('common.transition.run_gate',
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
+        monkeypatch.setattr('domain.transition.run_gate',
                             lambda gates, cwd=None: ('pass', ''))
 
         with app_full.app_context():
@@ -288,8 +288,8 @@ class TestDispatchLoop:
                     'events': [
                         {'type': 'final', 'payload': {'text': text}, 'ts': 't', 'raw': text},
                     ], 'error': '', 'exit_code': 0, 'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
-        monkeypatch.setattr('common.transition.run_gate',
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
+        monkeypatch.setattr('domain.transition.run_gate',
                             lambda gates, cwd=None: ('pass', ''))
 
         with app_full.app_context():
@@ -319,7 +319,7 @@ class TestTicketLifecycle:
 
         def fake(prompt, session_id=None, cwd=None, timeout=900):
             raise AssertionError('已有 running chat，不应再执行')
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         r = client_full.post('/api/traveler/tickets/%s/step/提出/run' % tid)
         assert r.status_code == 200
@@ -479,7 +479,7 @@ class TestWorkspaceLock:
             return {'success': True, 'dsh_session_id': 'sess-1',
                     'events': _pass_events(), 'error': '', 'exit_code': 0,
                     'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat(tid, step='提出', role_id='proposer')
@@ -509,7 +509,7 @@ class TestSkillGovernance:
                         {'type': 'text', 'payload': {'role': 'assistant', 'text': 'ok'}, 'ts': 't1'},
                         {'type': 'final', 'payload': {'text': '```json\n{"verdict":"pass"}\n```'}, 'ts': 't2'},
                     ], 'error': '', 'exit_code': 0, 'session_not_exist': False}
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             chat = session_driver.create_chat('T001', step='制作', role_id='developer')

@@ -14,15 +14,15 @@ import re
 
 import yaml
 
-from config import Config
-from common import traveler_store as store
-from common import dispatch
-from common import session_driver
+from settings import Config
+from domain import store
+from runtime import dispatch
+from runtime import session_driver
 
-_SRC = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'src')
-_TEMPLATES = os.path.join(_SRC, 'modules', 'traveler', 'templates')
-_THEMES_CSS = os.path.join(_SRC, 'static', 'css', 'themes.css')
+_SVC_ROOT = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_TEMPLATES = os.path.join(_SVC_ROOT, 'web', 'templates')
+_APP_CSS = os.path.join(_SVC_ROOT, 'web', 'static', 'css', 'app.css')
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -46,6 +46,7 @@ BUGFIX_V3_STEPS = [
 UI_TEMPLATES = [
     'traveler.html', 'chat_log.html', 'pool.html', 'roles.html',
     'tickets_list.html', 'routes.html', '_traveler_tabs.html',
+    '_route_map.html', '_chat_stream.html', '_chat_tree.html',
 ]
 
 
@@ -104,9 +105,9 @@ def _pass_events():
 
 
 class TestFonts:
-    def test_themes_has_font_tokens_and_no_font_face(self):
+    def test_app_css_has_font_tokens_and_no_font_face(self):
         """A20：三档字号 token、字体栈、tabular-nums 存在；无 @font-face。"""
-        with open(_THEMES_CSS, 'r', encoding='utf-8') as f:
+        with open(_APP_CSS, 'r', encoding='utf-8') as f:
             css = f.read()
         for token in ('--fs-title: 15px', '--fs-body: 13px', '--fs-aux: 12px',
                       '--lh-body: 1.6'):
@@ -128,14 +129,18 @@ class TestFonts:
 
 class TestTimeline:
     def test_timeline_merge_logic_in_both_templates(self):
-        """A21：traveler.html 与 chat_log.html 均含 .tr-tl-step 合并逻辑。"""
+        """A21：会话页与全文页均含 .tr-tl-step 合并逻辑。
+
+        v1.5.0 R1.2 拆分后：合并 JS 在主模板（traveler.html / chat_log.html），
+        时间线 CSS（.tr-tl-step/.tr-tl-count/.tr-tl-dur）在 _chat_stream.html。
+        """
         for name in ('traveler.html', 'chat_log.html'):
             content = _read(name)
-            assert '.tr-tl-step' in content, name
             assert 'isStepEvent' in content, name
             assert 'stepNodeHtml' in content, name
-            assert 'tr-tl-count' in content, name
-            assert 'tr-tl-dur' in content, name
+        css = _read('_chat_stream.html')
+        for cls in ('.tr-tl-step', 'tr-tl-count', 'tr-tl-dur'):
+            assert cls in css
 
     def test_step_events_api_available_for_grouping(self, app_full, client_full):
         """A21：连续 thinking/tool 事件可被前端分组（节点数 < 事件数）。"""
@@ -203,7 +208,7 @@ class TestRootDispatch:
                     'events': _pass_events(), 'error': '', 'exit_code': 0,
                     'session_not_exist': False}
 
-        monkeypatch.setattr('common.dsh_bridge.run_headless_json', fake)
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
 
         with app_full.app_context():
             tk = store.load_ticket(tid)

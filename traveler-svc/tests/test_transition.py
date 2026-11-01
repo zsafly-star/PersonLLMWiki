@@ -8,7 +8,7 @@
 """
 import pytest
 
-from common import transition
+from domain import transition
 
 
 def _final(text):

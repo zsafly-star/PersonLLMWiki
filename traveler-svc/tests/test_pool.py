@@ -10,7 +10,7 @@ import os
 
 import yaml
 
-from config import Config
+from settings import Config
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -92,7 +92,7 @@ class TestDemands:
         d = _create_demand(client_full, title='README 缺安装说明')
         assert d['id'].startswith('RQ')
         assert d['status'] == 'pool'
-        from common import traveler_store as store
+        from domain import store
         assert store.list_tickets() == []
         assert d['tickets'] == []
 
@@ -127,7 +127,7 @@ class TestTicketCreate:
         assert t['route'] == 'bugfix'
         assert t['route_version'] == 3
 
-        from common import traveler_store as store
+        from domain import store
         # 需求置 scheduled，且回写关联工单
         updated = store.load_demand(d['id'])
         assert updated['status'] == 'scheduled'
@@ -155,7 +155,7 @@ class TestTicketCreate:
 
     def test_demand_reopens_after_ticket_cancelled(self, client_full):
         """存量：需求 scheduled + 工单已取消（无活跃工单）→ 重新排程应自动回退并成功。"""
-        from common import traveler_store as store
+        from domain import store
         _seed_roles_and_route()
         d = _create_demand(client_full)
         t = client_full.post('/api/traveler/tickets', json={
@@ -183,7 +183,7 @@ class TestTicketCreate:
         assert data['route']['route'] == 'bugfix'
         assert data['sub_session_count'] == 5
         # 预览不落盘
-        from common import traveler_store as store
+        from domain import store
         assert store.list_tickets() == []
 
 
@@ -203,7 +203,7 @@ class TestRouteValidation:
         assert resp.status_code == 200
         assert resp.get_json()['code'] == 400
         assert 'ROUTE_INCOMPLETE' in resp.get_json()['message']
-        from common import traveler_store as store
+        from domain import store
         assert store.list_tickets() == []
 
 
@@ -211,7 +211,7 @@ class TestMigration:
     def test_migrate_idempotent(self, client_full):
         """A14：旧卡迁移幂等，连跑两次第二次无新增。"""
         _seed_roles_and_route()
-        from common import traveler_store as store
+        from domain import store
         cards_dir = os.path.join(Config.TRAVELER_PATH, 'cards')
         os.makedirs(cards_dir, exist_ok=True)
         meta = {

@@ -1,0 +1,58 @@
+"""traveler-svc 测试 fixtures（v1.5.0 P1 R1.5，蓝本 PLW tests/web/conftest.py）。
+
+app_full：只注册 traveler_bp 的隔离 Flask app，Config 数据根指向 tmp_path
+（不碰真实 ~/.traveler），模板/静态目录指向本服务 web/。
+"""
+import os
+
+import pytest
+
+_SVC_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@pytest.fixture
+def app_full(tmp_path, monkeypatch):
+    """traveler-svc 的隔离 Flask app。"""
+    from flask import Flask
+    from extensions import db as _db
+    from settings import Config
+    from web.routes import traveler_bp
+
+    home = tmp_path / 'traveler'
+    home.mkdir()
+    instance_dir = tmp_path / 'instance'
+    instance_dir.mkdir()
+
+    home_path = str(home)
+    monkeypatch.setattr(Config, 'TRAVELER_PATH', home_path)
+    monkeypatch.setattr(Config, 'TRAVELER_SVC_HOME', home_path)
+    monkeypatch.setattr(Config, 'INSTANCE_PATH', str(instance_dir))
+
+    app = Flask(
+        __name__,
+        template_folder=os.path.join(_SVC_DIR, 'web', 'templates'),
+        static_folder=os.path.join(_SVC_DIR, 'web', 'static'),
+    )
+    app.config.update(
+        TESTING=True,
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
+        TRAVELER_PATH=home_path,
+    )
+
+    _db.init_app(app)
+    app.register_blueprint(traveler_bp)
+
+    with app.app_context():
+        # blueprint 模块 import 时已注册各自 model，create_all 建全量表
+        # （含 traveler_run / automation_task 遗留表，保历史测试兼容）
+        _db.create_all()
+
+    yield app
+
+
+@pytest.fixture
+def client_full(app_full):
+    """app_full 的 test client。"""
+    return app_full.test_client()
