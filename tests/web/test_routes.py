@@ -7,7 +7,8 @@ import re
 import pytest
 
 WIKI_NAV = ['/wiki', '/memory', '/article', '/picture']
-OPS_NAV = ['/traveler', '/todo', '/automation', '/shared']
+# v1.4.2 R3.1 移除侧栏「工单」项，作业组仅 待办/自动化/共享中心 3 项
+OPS_NAV = ['/todo', '/automation', '/shared']
 
 
 def _sidebar_links(html):
@@ -97,11 +98,11 @@ class TestSidebarGroups:
     @pytest.mark.parametrize('path', ['/traveler', '/todo', '/automation', '/shared'])
     def test_ops_pages_show_ops_group_only(self, client_full, path):
         html = client_full.get(path).get_data(as_text=True)
-        assert _sidebar_links(html) == OPS_NAV, f'{path} 侧栏应只有作业组 4 项'
+        assert _sidebar_links(html) == OPS_NAV, f'{path} 侧栏应只有作业组 3 项'
         assert _has_setting(html), f'{path} 设置项应常显'
 
     def test_settings_from_ops_keeps_ops_group(self, client_full):
-        """A3 明细：作业段点设置（?from=ops）→ 仍渲染作业组 4 项。"""
+        """A3 明细：作业段点设置（?from=ops）→ 仍渲染作业组 3 项。"""
         html = client_full.get('/settings?from=ops').get_data(as_text=True)
         assert _sidebar_links(html) == OPS_NAV
         assert not set(WIKI_NAV) & set(_sidebar_links(html))
