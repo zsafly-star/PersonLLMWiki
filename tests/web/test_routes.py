@@ -63,26 +63,28 @@ class TestTravelerForward:
     def test_traveler_302_when_svc_alive(self, client_full, monkeypatch):
         """服务可达 → 302 保路径+query 转发到 TRAVELER_SVC_URL。"""
         import modules.traveler as tv
-        monkeypatch.setattr(tv, '_svc_alive', lambda: True)
+        monkeypatch.setattr(tv, 'ensure_svc', lambda: (True, False, 'already running'))
         resp = client_full.get('/traveler?tab=run&ticket=T001')
         assert resp.status_code == 302
         assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler?tab=run&ticket=T001'
 
     def test_traveler_302_keeps_sub_path(self, client_full, monkeypatch):
         import modules.traveler as tv
-        monkeypatch.setattr(tv, '_svc_alive', lambda: True)
+        monkeypatch.setattr(tv, 'ensure_svc', lambda: (True, False, 'already running'))
         resp = client_full.get('/traveler/ticket/T001/print')
         assert resp.status_code == 302
         assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler/ticket/T001/print'
 
     def test_traveler_fallback_page_when_svc_down(self, client_full, monkeypatch):
-        """服务不可达 → 200 提示页（含起服务命令），不再渲染旧工作台。"""
+        """服务不可达 → 200 提示页（含 reason 与起服务命令），不再渲染旧工作台。"""
         import modules.traveler as tv
-        monkeypatch.setattr(tv, '_svc_alive', lambda: False)
+        monkeypatch.setattr(tv, 'ensure_svc',
+                            lambda: (False, False, 'autostart disabled'))
         resp = client_full.get('/traveler')
         assert resp.status_code == 200
         assert b'<!DOCTYPE html>' in resp.data
         assert 'traveler-svc' in resp.get_data(as_text=True)
+        assert 'autostart disabled' in resp.get_data(as_text=True)
 
     def test_ops_status_302(self, client_full):
         """ops API 直接 302（fetch 自动跟随；不可达时进 catch 隐藏徽章）。"""
