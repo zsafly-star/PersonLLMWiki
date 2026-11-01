@@ -518,6 +518,11 @@ pending ──spawn──▶ running ──final──▶ done
    └──────────────────────────────────────────────────────────┘
 ```
 
+**核对结论（2026-10-27，对齐已提交代码）**：主流程与实现一致（`start_ticket` → 建 root chat → `running` → `_dispatch_loop` → claim → 建子 chat → 子会话 → verdict → 签名 + transition → 跳转），但有**一处未实现**：
+
+> ⚠️ **主对话只有"派发"没有"收回"**。R2.2 要求主对话"派发（写一条 dispatch 记录）、收回（写一条结果记录）"；实测 `root_chat` 只在开始时写入一条 `role=dispatch` 的「工单开始执行」，**每道工序结束后没有回写**。后果：会话树里主对话节点几乎为空，"主对话（调度）全文"看不到调度轨迹。
+> 已列入 [v1.4.2 §11 P4](../../task/v1.4.2.md) **R4.4 + A23**（每步结束追加一条 `{step, verdict, to_step}` 的调度记录）。
+
 ### 7.2 一次工序的完整时序
 
 ```
@@ -561,7 +566,18 @@ UI            PLW(traveler)        dispatch/session_driver        dsh headless
 |---|---|
 | 进程被 kill | 启动时把 `chat.status=running` → `interrupted`、`ticket.status=running` → `paused`、删除对应锁文件 |
 | 用户点「继续」 | 起**新 chat**（不续旧会话），UI 标注"上一轮中断"；旧 chat 全文仍可查 |
-| 首跑未取到 session_id | chat → `lost`，工单回上一状态，**不新建会话假装成功** |
+| 首跑未取到 session_id | chat → `lost`，工单停在**当前工序**并置 `paused`（**不是** `回上一工序`，也**不新建会话假装成功**） |
+
+**两类"失败"必须分开处理**（核对时补：原 PRD 未区分，实现已区分）
+
+| 类型 | 触发 | chat | 工单 | 是否写签名/跳转 |
+|---|---|---|---|---|
+| **进程级失败** | `SESSION_NOT_EXIST` / `SESSION_LOST` → `lost`；`EXEC_ERROR`（子进程异常）→ `interrupted`；claim 失败 | `lost` / `interrupted` | **`paused`**（停在当前工序，等人） | **不写**：不走 `on.fail`，不追加签名 |
+| **verdict 级失败** | 进程正常退出，但无 `final`（`FINAL_MISSING`）或结论不可解析（`VERDICT_UNPARSABLE`）或门禁否决（`GATE_OVERRIDDEN`） | `done` | 按 `on.fail` 跳转（缺省回退上一道制作工序） | **写** `kind=fail` 签名 + transition |
+
+> 这条区分很关键：**"机器出问题"要人接手，"结论是否定"要走流程**。混为一谈会导致两种错误——进程异常被当成"专检不通过"退回去重做，或结论否定被当成"卡住了"等人。
+
+**核对结论（2026-10-27）**：实现与上表一致（`_execute_sub_session` 的 `ok=False` 分支 → `ticket.paused` 且不写签名；`resolve_verdict` 的 `FINAL_MISSING`/`VERDICT_UNPARSABLE` → `fail` 并跳转）。原 §7.4 第 3 行写的"工单回上一状态"**措辞有歧义**，已按实现改为"停在当前工序并置 paused"。
 
 ---
 
@@ -619,6 +635,22 @@ dsh --profile headless --json --session-id <sessionId> "<prompt>"
 5. 取 summary（≤200 字）、evidence（list[str]，超过 5 条截断）
 6. 写 chat.verdict / verdict_raw，并追加到 ticket 工序签
 ```
+
+**核对结论（2026-10-27，对齐 `transition.py` 已提交代码）**
+
+| 规则 | 代码位置 | 一致 |
+|---|---|---|
+| 门禁白名单仅 `pytest` / `command:` | `_runnable_gates()` L82-90 | ✅ |
+| 门禁通过 = `pass`（**即使模型说 fail**） | `resolve_verdict()` L164-165 | ✅ |
+| 门禁失败 = `fail` + `GATE_OVERRIDDEN` | L166-167 | ✅ |
+| 门禁不可执行 → 取模型自评 + `GATE_UNAVAILABLE` | L168-172 | ✅ |
+| 无 final → `FINAL_MISSING` → `fail` | L175-176 | ✅ |
+| 不可解析 → `VERDICT_UNPARSABLE` → `fail` | L177-178 | ✅ |
+| `verdict_raw` 保留尾部 | `_build_verdict()` **保留尾部 2000 字符** | ✅（PRD 写 2 KiB，一致） |
+| 门禁命令超时 | 硬编码 **600s**（`_run_shell`），超时按 fail | ⚠️ PRD §14 的 `STEP_TIMEOUT_S=900` 与它无关，见 §14 核对 |
+| 跳转缺省 | `pass`→`done`；`fail`/`rework`→上一道 `type=制作`；`need_human`→`pause` | ✅ `resolve_jump()` L182-230 |
+
+> ⚠️ 一个**已知的小瑕疵**：事件截断先把字符串截到 8 KiB，再包成 `{"truncated":true,"partial":...}`，实际 payload 会略超 8 KiB（`session_driver.py:126-131`）。不影响判据，但 §8.2 的"≤8 KiB"应理解为"内容 ≤8 KiB"。
 
 ### 8.4 prompt 组装（保证 A1 可验）
 
@@ -852,14 +884,18 @@ dsh --profile headless --json --session-id <sessionId> "<prompt>"
 
 ## 14. 配置项
 
-| 键 | 默认 | 说明 |
-|---|---|---|
-| `TRAVELER_PATH` | `~/.personllmwiki/traveler` | 角色/路线/需求/工单根目录 |
-| `DSH_PROFILE` | `headless` | 固定（C9） |
-| `STEP_TIMEOUT_S` | 900 | 单步超时；超时按 `fail` 处理 |
-| `MAX_STEPS_PER_TICKET` | 20 | 防跑飞（含退回重做计数） |
-| `EVENT_MAX_BYTES` | 8192 | 单事件单字符串截断阈值 |
-| `CHAT_PAGE_SIZE` | 50 | 全文分页 |
+> **核对于 2026-10-27（v1.4.2 已提交代码）**：下表原为设计意图，实测**只有 2 项有常量、3 项未落地**。实现状态列即为现状，勿按"默认值"假设可配。
+
+| 键 | 设计默认 | 说明 | 实现状态 |
+|---|---|---|---|
+| `TRAVELER_PATH` | `~/.personllmwiki/traveler` | 角色/路线/需求/工单根目录 | ✅ `src/config.py::TRAVELER_PATH`（v1.5.0 起改 `~/.traveler/`） |
+| `DSH_PROFILE` | `headless` | 固定（C9） | ⚠️ **未落地为配置**：profile 名直接写在 `dsh_bridge` 的调用参数里（`--profile headless`），代码中无 `DSH_PROFILE` 符号 |
+| `STEP_TIMEOUT_S` | 900 | 单步超时 | ⚠️ **未落地**：单步超时由 `dsh_bridge` 自身的调用超时控制；门禁命令超时另为硬编码 600s（`transition._run_shell`） |
+| `MAX_STEPS_PER_TICKET` | 20 | 防跑飞（含退回重做计数） | ⚠️ **模块常量**：`dispatch.py:30 MAX_STEPS_PER_TICKET = 20`，不是 `config` 项 |
+| `EVENT_MAX_BYTES` | 8192 | 单事件单字符串截断阈值 | ⚠️ **模块常量**：`session_driver.py:20 EVENT_MAX_BYTES = 8192` |
+| `CHAT_PAGE_SIZE` | 50 | 全文分页 | ⚠️ **未落地**：分页在前端（`chat_log.html` 的 `loadOlder`）按默认值翻页，无配置项 |
+
+**结论**：这本版**不做配置化**（3 个键留作 v1.5.0 独立化时统一进 `traveler-svc/config.py`）。当前只有 `TRAVELER_PATH` 真正可配；其余按常量理解。
 
 ---
 
