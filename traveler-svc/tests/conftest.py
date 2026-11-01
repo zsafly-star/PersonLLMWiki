@@ -44,6 +44,10 @@ def app_full(tmp_path, monkeypatch):
     _db.init_app(app)
     app.register_blueprint(traveler_bp)
 
+    # MCP 工具面（v1.5.0 P2）：与 app.py 生产接线一致
+    from mcp_server import mcp_bp
+    app.register_blueprint(mcp_bp)
+
     with app.app_context():
         # blueprint 模块 import 时已注册各自 model，create_all 建全量表
         # （含 traveler_run / automation_task 遗留表，保历史测试兼容）

@@ -26,6 +26,10 @@ def create_app():
     from web.routes import traveler_bp
     app.register_blueprint(traveler_bp)
 
+    # MCP 工具面（v1.5.0 P2 · R2.1）：POST/GET/DELETE /mcp
+    from mcp_server import mcp_bp
+    app.register_blueprint(mcp_bp)
+
     @app.route('/api')
     def api_index():
         return {
@@ -53,6 +57,10 @@ def run_startup(app):
     from domain import migrate
     migrate.run_migrations(
         app.config['SQLALCHEMY_DATABASE_URI'].replace('sqlite:///', ''))
+
+    # MCP 注册文件（R2.1）：幂等写 ~/.traveler/mcp/service.json
+    from mcp_server import write_service_json
+    write_service_json(app)
 
     # 僵死收口（v1.3.0 R3.5/A17 + v1.4.0 A16）：进程重启时把 running 收口
     try:
