@@ -104,3 +104,17 @@ class TestImportIdempotent:
         import_from_plw.import_files(str(src / 'traveler'), str(dst))
         out = capsys.readouterr().out
         assert out.count('新增 0, 已存在跳过 1') == 4
+
+
+class TestDryRunNoSideEffect:
+    def test_dry_run_creates_no_dirs(self, tmp_path, capsys, monkeypatch):
+        """R2.6①：--dry-run 不在目标根建任何目录（观察项 1）。"""
+        src = _make_src(tmp_path, with_cards=False)
+        dst = tmp_path / 'svc'
+        monkeypatch.setattr('sys.argv', [
+            'import_from_plw.py', '--dry-run',
+            '--plw-home', str(src), '--svc-home', str(dst)])
+        import_from_plw.main()
+        out = capsys.readouterr().out
+        assert 'dry-run' in out
+        assert not dst.exists()

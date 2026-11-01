@@ -51,6 +51,21 @@ def app_full(tmp_path, monkeypatch):
 
     yield app
 
+    # R2.6②（§10 观察项 5）：等 dispatch 后台线程收尾（≤5s），避免线程活过
+    # monkeypatch 还原点后按默认 Config 把测试数据写进真实 ~/.traveler。
+    # 套件级保证见 tests/check_no_leak.py（前后快照 sha256 比对）。
+    import threading
+
+    from runtime import dispatch as _dispatch
+
+    _bg_targets = (_dispatch._execute, _dispatch._execute_sub_session,
+                   _dispatch._dispatch_loop)
+    for t in threading.enumerate():
+        if t is threading.current_thread():
+            continue
+        if getattr(t, '_target', None) in _bg_targets:
+            t.join(timeout=5)
+
 
 @pytest.fixture
 def client_full(app_full):

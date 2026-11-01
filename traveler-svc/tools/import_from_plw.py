@@ -56,7 +56,9 @@ def import_files(plw_traveler_dir, svc_home, dry_run=False):
             print(f'[Files] 源目录不存在，跳过: {src_dir}')
             stats.append((sub, 0, 0))
             continue
-        os.makedirs(dst_dir, exist_ok=True)
+        if not dry_run:
+            # R2.6①：dry-run 不在目标根建目录（观察项 1）
+            os.makedirs(dst_dir, exist_ok=True)
 
         mark_path = os.path.join(dst_dir, IMPORTED_MARK)
         imported = set()
@@ -99,9 +101,11 @@ def import_db(plw_db_path, svc_db_path, dry_run=False):
         return 0, 0
 
     src = sqlite3.connect(plw_db_path)
-    dst = sqlite3.connect(svc_db_path)
+    # R2.6①：dry-run 不建目标库文件（connect 本身就会 create）
+    dst = None if dry_run else sqlite3.connect(svc_db_path)
     try:
-        _ensure_tables(dst)
+        if dst is not None:
+            _ensure_tables(dst)
 
         chats = src.execute(
             'SELECT %s FROM traveler_chat' % ', '.join(_CHAT_COLS)).fetchall()
@@ -121,7 +125,8 @@ def import_db(plw_db_path, svc_db_path, dry_run=False):
         return len(chats), len(events)
     finally:
         src.close()
-        dst.close()
+        if dst is not None:
+            dst.close()
 
 
 def main():
