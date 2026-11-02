@@ -1,13 +1,14 @@
-"""MCP 工具分组：状态驱动暴露（v1.5.0 P2 · R2.5/D15）。
+"""MCP 工具分组：状态驱动暴露（v1.5.0 P2 · R2.5/D15；P3 · D23 换状态源）。
 
 分组只减少**暴露**，不减少**能力**：未暴露的工具始终可用元工具
 traveler_invoke 调到；core 三件两种状态都在（§4.2 硬规则）。
 
-状态源（P2 临时）：`p2_state(ticket)` —— 有未解决 attention →
-person_answer；该工单有 running chat → working；否则 idle。
-P3 落 stage() 时**只改这一个函数的取数**，签名与返回值保持不变。
+状态源（P3/D23）：`stage()`（domain/stage.py 单一推导）——
+  person_*（delivery/answer/review/blocked）与 closed → core + inspect
+  （不做结论、只看与登记）；queued / idle / working → core + run + inspect；
+未绑定会话（ticket=None）→ 全部 7 个。
 """
-from domain import store
+from domain.stage import PERSON_STAGES, stage as calc_stage
 from runtime import session_driver
 
 # 组定义（§12.5）；traveler_trace 留给后续版本，不在本批
@@ -17,33 +18,33 @@ INSPECT = ('traveler_rejections',)
 
 ALL_TOOLS = tuple(CORE + RUN + INSPECT)
 
+# D23：这些 stage 下一律 core+inspect（不给 run 组）
+_NO_RUN_STAGES = PERSON_STAGES + ('closed',)
+
 
 def p2_state(ticket):
-    """P2 临时状态源：person_answer > working > idle。
+    """取工单 stage code（函数名沿用 P2，内部已换 stage() 单一推导）。
 
     ticket 为 None（未绑定会话）返回 'unbound'，tools_for 据此返回全量。
     """
     if ticket is None:
         return 'unbound'
-    if any(not a.get('resolved_at') for a in ticket.get('attention', [])):
-        return 'person_answer'
-    for chat in session_driver.list_ticket_chats(ticket.get('id', '')):
-        if chat.get('status') == 'running':
-            return 'working'
-    return 'idle'
+    chats = session_driver.list_ticket_chats(ticket.get('id', ''))
+    code, _label, _since = calc_stage(ticket, chats=chats)
+    return code
 
 
 def tools_for(ticket):
     """该工单当前应暴露的工具名列表（顺序固定 core+run+inspect）。
 
     - 未绑定（ticket=None）→ 全部 7 个（A3/A13-反 判定口径）
-    - person_answer → core + inspect（不出现 verdict/ask_human/next_step）
-    - working / idle → core + run + inspect
+    - person_* / closed → core + inspect（不出现 verdict/ask_human/next_step）
+    - queued / idle / working → core + run + inspect
     """
     state = p2_state(ticket)
     if state == 'unbound':
         return list(ALL_TOOLS)
-    if state == 'person_answer':
+    if state in _NO_RUN_STAGES:
         return list(CORE + INSPECT)
     return list(CORE + RUN + INSPECT)
 

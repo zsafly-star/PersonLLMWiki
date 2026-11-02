@@ -68,20 +68,59 @@ def append_manual_signature(ticket, step, kind, verdict, reason, chat_id):
     ticket.setdefault('signatures', []).append(sig)
 
 
+class InvariantViolated(Exception):
+    """收口前不变量失败（D22）。属性 code/detail 与 attention 记录一致。
+
+    抛出时调用方必须 save_ticket（attention 与 last_report 已写入内存工单，
+    但不写 verified/finished_at）。
+    """
+
+    def __init__(self, code, detail):
+        super().__init__('%s: %s' % (code, detail))
+        self.code = code
+        self.detail = detail
+
+
+def append_invariant_attention(ticket, code, detail, step=''):
+    """不变量违例的 attention（kind='invariant'，D22：交人判断而非执行出错）。
+
+    幂等：同 code 的未决 invariant attention 已存在 → 复用，不重复追加
+    （派发循环与解析兜底可能对同一次收口各拦一次）。
+    """
+    for att in ticket.get('attention', []) or []:
+        if att.get('kind') == 'invariant' and att.get('code') == code \
+                and not att.get('resolved_at'):
+            return att
+    att = {
+        'id': 'att_%s' % uuid.uuid4().hex[:8],
+        'step': step,
+        'kind': 'invariant',
+        'code': code,
+        'question': '收口不变量违例 [%s]：%s' % (code, detail),
+        'options': [],
+        'asked_by': 'system',
+        'asked_at': now_ts(),
+        'resolved_by': None,
+        'resolved_at': None,
+    }
+    ticket.setdefault('attention', []).append(att)
+    return att
+
+
 def apply_transition(ticket, action, target):
-    """按跳转结论改写工单状态与当前工序（PRD §6.1）。"""
+    """按跳转结论改写工单（PRD §6.1；D18：不再写 running/paused）。
+
+    - done → verified + 清空 current_step + finished_at；
+    - step → 只推进 current_step（status 由 stage 表达）；
+    - pause/未知 → 不改状态字段，工单停在当前工序。
+    """
     if action == 'done':
         ticket['status'] = 'verified'
         ticket['current_step'] = ''
         ticket['finished_at'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
-    elif action == 'pause':
-        ticket['status'] = 'paused'
-        ticket['current_step'] = target or ticket.get('current_step', '')
     elif action == 'step':
-        ticket['status'] = 'running'
         ticket['current_step'] = target
-    else:
-        ticket['status'] = 'paused'
+    # pause / 其余：status 与 current_step 均不动（由 stage 推导"在等谁"）
 
 
 def apply_verdict(ticket, step, verdict, evidence, summary, chat_id, route,
@@ -90,15 +129,34 @@ def apply_verdict(ticket, step, verdict, evidence, summary, chat_id, route,
 
     run 收尾（dispatch._execute_sub_session）与 MCP traveler_verdict 共用；
     调用方负责随后的唯一一次 store.save_ticket(ticket)。
+    D22：action=='done' 之前先跑不变量；违例时不写签/跳转/verified，只写
+    attention(kind='invariant') + last_report=failed 并抛 InvariantViolated。
     返回 {'action', 'target', 'tid', 'next_step'}。
     """
+    action, target = transition.resolve_jump(step, verdict, route)
+    if action == 'done':
+        from domain import invariants
+        violations = invariants.all_invariants(ticket, route)
+        if violations:
+            v = violations[0]
+            append_invariant_attention(ticket, v['code'], v['detail'], step)
+            ticket['last_report'] = {'report': 'failed', 'at': now_ts()}
+            raise InvariantViolated(v['code'], v['detail'])
+
     kind = 'sign' if verdict == 'pass' else verdict
     append_signature(ticket, step, role_id, kind, verdict,
                      evidence, summary, chat_id)
-    action, target = transition.resolve_jump(step, verdict, route)
     tid = 't%s' % uuid.uuid4().hex[:8]
     append_transition(ticket, step, target if action == 'step' else None,
                       verdict, evidence, role_id, chat_id, tid=tid)
     apply_transition(ticket, action, target)
+    if action == 'done':
+        # 收口成功：最新 report = ready（closed 优先级更高，仍留作审计）；
+        # 顺带解决历史 invariant attention（违例已修复）
+        ticket['last_report'] = {'report': 'ready', 'at': now_ts()}
+        for att in ticket.get('attention', []):
+            if att.get('kind') == 'invariant' and not att.get('resolved_at'):
+                att['resolved_by'] = 'system'
+                att['resolved_at'] = now_ts()
     return {'action': action, 'target': target, 'tid': tid,
             'next_step': target if action == 'step' else None}

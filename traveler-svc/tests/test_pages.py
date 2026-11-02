@@ -13,6 +13,7 @@ import yaml
 
 from settings import Config
 from domain import store
+from domain.stage import stage
 from runtime import session_driver
 from runtime import dispatch
 
@@ -91,6 +92,20 @@ def _append_signature(tid, step, role, kind, verdict, note='', chat='cs001',
 def _set_ticket_status(tid, status):
     tk = store.load_ticket(tid)
     tk['status'] = status
+    store.save_ticket(tk)
+
+
+def _set_ticket_assignment(tid, state='running', report=None):
+    """P3 stage 口径造数：直接写 assignment / last_report（供 working/blocked 造数）。"""
+    tk = store.load_ticket(tid)
+    tk['assignment'] = {
+        'id': 'as_%s' % tid, 'chat_id': '', 'state': state,
+        'started_at': '2026-10-27T09:00:00',
+        'ended_at': '2026-10-27T10:00:00' if state == 'ended' else '',
+        'end_reason': 'paused' if state == 'ended' else '',
+    }
+    if report is not None:
+        tk['last_report'] = {'report': report, 'at': '2026-10-27T10:00:00'}
     store.save_ticket(tk)
 
 
@@ -252,12 +267,12 @@ class TestIncrementalEvents:
 
 class TestDispatchGuard:
     def test_loop_pauses_on_max_steps(self, app_full, client_full, monkeypatch):
-        """调度循环达到派发上限时暂停工单，避免卡在 running 一直显示失败。"""
+        """调度循环达到派发上限时停链：D18 不写 status=paused，
+        改写 assignment ended + last_report=blocked → stage=person_blocked。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
         tk = store.load_ticket(t['id'])
-        tk['status'] = 'running'
         tk['current_step'] = '提出'
         store.save_ticket(tk)
 
@@ -281,7 +296,13 @@ class TestDispatchGuard:
         dispatch._dispatch_loop(app_full, t['id'])
 
         assert ran['n'] == 3
-        assert store.load_ticket(t['id'])['status'] == 'paused'
+        tk = store.load_ticket(t['id'])
+        assert tk['status'] == 'confirmed'  # D18：status 不再写 paused
+        a = tk.get('assignment') or {}
+        assert a.get('state') == 'ended'
+        assert a.get('end_reason') == 'paused'
+        assert (tk.get('last_report') or {}).get('report') == 'blocked'
+        assert stage(tk)[0] == 'person_blocked'
 
 
 class TestRolesPage:
@@ -407,41 +428,41 @@ class TestTabs:
             resp2 = client_full.get('/traveler?tab=%s' % key)
             assert resp2.status_code == 200
 
-    def test_tickets_list_status_filter(self, client_full):
-        """A2：默认 chips=运行中；已收口能列出；全部能列出。"""
+    def test_tickets_list_stage_filter(self, client_full):
+        """A2（P3 口径）：默认 chips=working；stage=closed 能列出；stage=all 全列。"""
         _seed()
         d1 = _create_demand(client_full, title='已收口需求')
         t1 = _create_ticket(client_full, d1['id'])
         _set_ticket_status(t1['id'], 'verified')
         d2 = _create_demand(client_full, title='运行中需求')
         t2 = _create_ticket(client_full, d2['id'])
-        _set_ticket_status(t2['id'], 'running')
+        _set_ticket_assignment(t2['id'], 'running')
 
-        # 默认（无 status）= 运行中：只有 running 工单
+        # 默认（无 stage）= working：只有执行中工单
         html = client_full.get('/traveler?tab=run').data.decode('utf-8')
         assert t2['id'] in html
         assert t1['id'] not in html
 
-        # 已收口：只有 verified 工单（反向判据：不能只有运行中可见）
-        html = client_full.get('/traveler?tab=run&status=verified').data.decode('utf-8')
+        # 已收口：只有 closed 工单（反向判据：不能只有执行中可见）
+        html = client_full.get('/traveler?tab=run&stage=closed').data.decode('utf-8')
         assert t1['id'] in html
         assert t2['id'] not in html
 
         # 全部：都列出
-        html = client_full.get('/traveler?tab=run&status=all').data.decode('utf-8')
+        html = client_full.get('/traveler?tab=run&stage=all').data.decode('utf-8')
         assert t1['id'] in html and t2['id'] in html
 
     def test_ticket_detail_inline_has_tabs_and_back(self, client_full):
-        """A3：?tab=run&ticket=TNNN 渲染执行页，tab bar 仍在，返回列表保留 status。"""
+        """A3：?tab=run&ticket=TNNN 渲染执行页，tab bar 仍在，返回列表保留 stage。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
-        resp = client_full.get('/traveler?tab=run&ticket=%s&status=verified' % t['id'])
+        resp = client_full.get('/traveler?tab=run&ticket=%s&stage=closed' % t['id'])
         assert resp.status_code == 200
         html = resp.data.decode('utf-8')
         assert t['id'] in html
         assert 'tr-tabs' in html  # tab bar 仍在
-        assert '/traveler?tab=run&status=verified' in html  # 返回列表保留筛选态
+        assert '/traveler?tab=run&stage=closed' in html  # 返回列表保留筛选态
 
     def test_print_has_no_tabs(self, client_full):
         """A4：打印页无 tablist/tr-tabs/?tab= 链接，无按钮。"""
@@ -496,27 +517,63 @@ class TestTabs:
         assert items[0]['title'] == '修复登录超时'
 
     def test_tab_badges(self, client_full):
-        """A7：2 待排 + 1 运行中 → 需求池徽标 2、工单徽标 1；归零后不显示。"""
+        """A7（P3 口径）：2 待排 + 1 执行中 → 需求池徽标 2、工单徽标 1；归零后不显示。"""
         _seed()
         d1 = _create_demand(client_full, title='待排1')
         d2 = _create_demand(client_full, title='待排2')
         d3 = _create_demand(client_full, title='用于工单')
         t = _create_ticket(client_full, d3['id'])
-        _set_ticket_status(t['id'], 'running')
+        _set_ticket_assignment(t['id'], 'running')
 
         html = client_full.get('/traveler?tab=pool').data.decode('utf-8')
         assert 'tr-tab-badge">2' in html  # 需求池待排 2
-        assert 'tr-tab-badge">1' in html  # 工单运行中 1
+        assert 'tr-tab-badge">1' in html  # 工单执行中 1
 
-        # 归零：待排需求全排程 + 工单不再运行中
+        # 归零：待排需求全排程 + 工单不再执行中（去掉 assignment → queued）
         for did in (d1['id'], d2['id']):
             dem = store.load_demand(did)
             dem['status'] = 'scheduled'
             store.save_demand(dem)
-        _set_ticket_status(t['id'], 'confirmed')
+        tk = store.load_ticket(t['id'])
+        tk.pop('assignment', None)
+        store.save_ticket(tk)
 
         html = client_full.get('/traveler?tab=pool').data.decode('utf-8')
         assert '<span class="tr-tab-badge">' not in html  # 0 不显示徽标
+
+
+class TestStageSingleSource:
+    """A7（P3）：列表行 / 详情头 / 打印状态行三处同变（都取 stage() 的 label）。"""
+
+    def test_list_detail_print_share_stage_label(self, client_full):
+        _seed()
+        d = _create_demand(client_full, title='三处同变')
+        t = _create_ticket(client_full, d['id'])
+        _set_ticket_assignment(t['id'], 'running')
+
+        # working：列表行 + 详情 API + 打印状态行
+        html = client_full.get('/traveler?tab=run&stage=working').data.decode('utf-8')
+        assert t['id'] in html
+        assert '执行中' in html
+        det = client_full.get('/api/traveler/tickets/%s' % t['id']).get_json()['data']
+        assert det['stage'] == 'working'
+        assert det['stage_label'] == '执行中'
+        phtml = client_full.get('/traveler/ticket/%s/print' % t['id']).data.decode('utf-8')
+        assert '状态：执行中' in phtml
+
+        # 收口后三处同变为 closed（改一处 stage()，三处同变）
+        tk = store.load_ticket(t['id'])
+        tk['status'] = 'verified'
+        tk['finished_at'] = '2026-10-27T12:00:00'
+        store.save_ticket(tk)
+        html = client_full.get('/traveler?tab=run&stage=closed').data.decode('utf-8')
+        assert t['id'] in html
+        assert '已收口' in html
+        det = client_full.get('/api/traveler/tickets/%s' % t['id']).get_json()['data']
+        assert det['stage'] == 'closed'
+        assert det['stage_label'] == '已收口'
+        phtml = client_full.get('/traveler/ticket/%s/print' % t['id']).data.decode('utf-8')
+        assert '状态：已收口' in phtml
 
 
 class TestReadability:

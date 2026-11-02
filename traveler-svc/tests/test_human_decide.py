@@ -8,6 +8,7 @@
 - A5 徽标与 tab 计数：待人工徽标 + 工单 tab 徽标 = running + need_human
 """
 import os
+import time
 
 import yaml
 
@@ -78,15 +79,12 @@ def _create_ticket(client, demand_id, workspace='D:/repo/x'):
 
 
 def _mark_awaiting(tid, step='提出'):
-    """把工单改造成 paused + 当前步 need_human（待人工判定）。"""
+    """把工单改造成存在未决 attention（P3 · D19 唯一待人工来源）。"""
     tk = store.load_ticket(tid)
-    tk['status'] = 'paused'
     tk['current_step'] = step
-    tk.setdefault('signatures', []).append({
-        'step': step, 'role': 'proposer', 'kind': 'need_human',
-        'at': '2026-10-27T13:05:11', 'by': 'proposer', 'dur': None,
-        'chat': 'cs001', 'verdict': 'need_human', 'evidence': ['e#L1'],
-        'note': '需要人工判断', 'reason': '',
+    tk.setdefault('attention', []).append({
+        'id': 'at_test01', 'step': step, 'question': '需要人工判断',
+        'options': [], 'asked_by': 'cs001', 'asked_at': '2026-10-27T13:05:11',
     })
     store.save_ticket(tk)
     return tid
@@ -102,21 +100,25 @@ def _pass_events():
 
 class TestAwaitingSignal:
     def test_need_human_signal_and_reverse(self, app_full, client_full):
-        """A1：need_human 工单 awaiting_human 为对象；中断型 paused 为 null。"""
+        """A1：未决 attention → awaiting_human 携带 question/options；无 attention → null。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
         _mark_awaiting(t['id'])
         det = client_full.get('/api/traveler/tickets/%s' % t['id']).get_json()['data']
-        assert det['awaiting_human'] == {
-            'step': '提出', 'chat_id': 'cs001', 'verdict': 'need_human',
-            'since': '2026-10-27T13:05:11'}
+        aw = det['awaiting_human']
+        assert aw['step'] == '提出'
+        assert aw['chat_id'] == 'cs001'
+        assert aw['verdict'] == 'need_human'
+        assert aw['since'] == '2026-10-27T13:05:11'
+        assert aw['attention_id'] == 'at_test01'
+        assert aw['question'] == '需要人工判断'
 
-        # 反向：仅 paused（中断），无 need_human → null
+        # 反向：旧式 paused（读入归一 confirmed）无未决 attention → null
         d2 = _create_demand(client_full, title='中断需求')
         t2 = _create_ticket(client_full, d2['id'])
         tk = store.load_ticket(t2['id'])
-        tk['status'] = 'paused'
+        tk['status'] = 'paused'   # D18：读入归一为 confirmed，不构成待人工
         tk['current_step'] = '提出'
         store.save_ticket(tk)
         det2 = client_full.get('/api/traveler/tickets/%s' % t2['id']).get_json()['data']
@@ -131,7 +133,7 @@ class TestDecidePass:
         t = _create_ticket(client_full, d['id'])
         tid = _mark_awaiting(t['id'])
 
-        before = store.load_ticket(tid)['signatures'][0]
+        before = store.load_ticket(tid)['signatures']  # attention 不产生签名
 
         r = client_full.post('/api/traveler/tickets/%s/step/提出/decide' % tid,
                              json={'action': 'pass'})
@@ -139,22 +141,24 @@ class TestDecidePass:
         assert r.get_json()['code'] == 200
 
         tk = store.load_ticket(tid)
-        assert tk['status'] == 'running'
+        assert tk['status'] == 'confirmed'   # D18：decide 不写 running/paused
         assert tk['current_step'] == '制作'  # 提出 on.pass = 制作
 
         sigs = tk['signatures']
-        assert len(sigs) == 2
+        assert len(sigs) == 1              # 仅新增的人工签
         last = sigs[-1]
         assert last['kind'] == 'sign'
         assert last['by'] == 'manual'
         assert last['role'] == 'human'
         assert last['verdict'] == 'pass'
-        # 原签名/证据一字不改
-        assert sigs[0] == before
+        # 原签名一字不改（本来就没有）
+        assert sigs[:-1] == before
         # 写了一条 by=manual 的 transition
         assert tk['transitions'][-1]['by'] == 'manual'
         assert tk['transitions'][-1]['verdict'] == 'pass'
         assert tk['transitions'][-1]['to_step'] == '制作'
+        # attention 已被解决（D19：判定即人的回答）
+        assert all(a.get('resolved_at') for a in tk['attention'])
 
 
 class TestDecideFail:
@@ -174,7 +178,7 @@ class TestDecideFail:
         tk = store.load_ticket(tid)
         assert len(tk['signatures']) == n_sig
         assert len(tk['transitions']) == n_tr
-        assert tk['status'] == 'paused'
+        assert tk['status'] == 'confirmed'   # D18：不再写 paused
 
     def test_fail_with_target(self, app_full, client_full):
         """A3：退回填理由选目标 → 追加 kind=fail/by=manual/reason，按目标跳转。"""
@@ -227,7 +231,7 @@ class TestDecideRework:
 
 class TestDecideResume:
     def test_resume_no_signature_and_note_passed(self, app_full, client_full, monkeypatch):
-        """A4：补充要求继续不产生签名，note 传给 resume_ticket。"""
+        """A4：补充要求继续不产生签名；note 经 reply job 传给 resume_ticket（R3.4）。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
@@ -238,16 +242,17 @@ class TestDecideResume:
 
         def fake_resume(tid2, note=None):
             captured['note'] = note
-            tk = store.load_ticket(tid2)
-            tk['status'] = 'running'
-            store.save_ticket(tk)
-            return {'ok': True, 'ticket': tk}
+            return {'ok': True, 'ticket': store.load_ticket(tid2)}
 
         monkeypatch.setattr(dispatch, 'resume_ticket', fake_resume)
 
         r = client_full.post('/api/traveler/tickets/%s/step/提出/decide' % tid,
                              json={'action': 'resume', 'note': '补充XYZ'})
         assert r.get_json()['code'] == 200
+        # reply job 由 conftest 的 JobRunner（interval=0.05s）消费
+        deadline = time.time() + 5
+        while 'note' not in captured and time.time() < deadline:
+            time.sleep(0.02)
         assert captured['note'] == '补充XYZ'
         # 无任何新签名
         assert len(store.load_ticket(tid)['signatures']) == n_sig
@@ -294,32 +299,40 @@ class TestDecideResume:
 
 class TestBadgeAndTabCount:
     def test_tab_badge_and_list_label(self, app_full, client_full):
-        """A5：待人工徽标 + 工单 tab 徽标 = running + need_human。"""
+        """A5（P3 口径）：工单 tab 徽标 = working + person_answer；列表行用 stage 标签。"""
         _seed()
         d1 = _create_demand(client_full, title='运行中需求')
         t1 = _create_ticket(client_full, d1['id'])
         tk = store.load_ticket(t1['id'])
-        tk['status'] = 'running'
+        tk['assignment'] = {'id': 'as_badge1', 'chat_id': '', 'state': 'running',
+                            'started_at': '2026-10-27T09:00:00', 'ended_at': '', 'end_reason': ''}
         store.save_ticket(tk)
 
         d2 = _create_demand(client_full, title='待人工需求')
         t2 = _create_ticket(client_full, d2['id'])
         _mark_awaiting(t2['id'])
 
-        # 工单 tab 徽标 = running 1 + need_human 1 = 2
+        # 工单 tab 徽标 = working 1 + person_answer 1 = 2
         html = client_full.get('/traveler?tab=run').data.decode('utf-8')
         assert 'tr-tab-badge">2' in html
 
-        # paused 列表里 need_human 工单显示「待人工判断」
-        html = client_full.get('/traveler?tab=run&status=paused').data.decode('utf-8')
+        # person_answer 列表里 need_human 工单显示「待人工判断」
+        html = client_full.get('/traveler?tab=run&stage=person_answer').data.decode('utf-8')
+        assert t2['id'] in html
         assert '待人工判断' in html
 
-        # 反向：普通 paused（无 need_human）仍显示「暂停」
-        d3 = _create_demand(client_full, title='普通暂停需求')
+        # 反向：普通阻塞（无 attention）显示「阻塞 · 失败」，不进徽标
+        d3 = _create_demand(client_full, title='普通阻塞需求')
         t3 = _create_ticket(client_full, d3['id'])
         tk = store.load_ticket(t3['id'])
-        tk['status'] = 'paused'
-        tk['current_step'] = '提出'
+        tk['last_report'] = {'report': 'blocked', 'at': '2026-10-27T10:00:00'}
+        tk['assignment'] = {'id': 'as_badge3', 'chat_id': '', 'state': 'ended',
+                            'started_at': '2026-10-27T09:30:00',
+                            'ended_at': '2026-10-27T10:00:00', 'end_reason': 'paused'}
         store.save_ticket(tk)
-        html = client_full.get('/traveler?tab=run&status=paused').data.decode('utf-8')
-        assert '>暂停</span>' in html
+        html = client_full.get('/traveler?tab=run&stage=person_blocked').data.decode('utf-8')
+        assert t3['id'] in html
+        assert '阻塞 · 失败' in html
+        # 徽标数不变（blocked 不计）
+        html = client_full.get('/traveler?tab=run&stage=person_blocked').data.decode('utf-8')
+        assert 'tr-tab-badge">2' in html

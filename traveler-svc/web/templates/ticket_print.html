@@ -44,7 +44,7 @@
             <h1>{{ ticket.id }} · {{ demand.title if demand else '' }}</h1>
             <div class="meta">
                 <span>路线：{{ route.route }}@v{{ route.version }}</span>
-                <span>状态：{{ ticket.status }}</span>
+                <span>状态：{{ stage_label }}</span>
                 {% if ticket.workspace %}<span>目标仓库：{{ ticket.workspace }}</span>{% endif %}
             </div>
         </div>

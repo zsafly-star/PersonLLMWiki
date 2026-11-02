@@ -25,30 +25,31 @@
     .tk-row-time { font-size: var(--fs-aux); color: var(--color-muted, #64748B); text-align: right; min-width: 90px; }
 
     .tk-status { display: inline-block; padding: 2px 10px; border-radius: 11px; font-size: var(--fs-aux); font-weight: 600; min-width: 48px; text-align: center; }
-    .st-confirmed { background: #94A3B8; color: #fff; }
-    .st-running { background: var(--wk-amber, #D97706); color: #fff; }
-    .st-paused { background: var(--wk-red, #DC2626); color: #fff; }
-    .st-verified { background: var(--wk-green, #059669); color: #fff; }
-    .st-cancelled { background: #64748B; color: #fff; }
-    .st-awaiting { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-working { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-queued { background: #94A3B8; color: #fff; }
+    .st-idle { background: #64748B; color: #fff; }
+    .st-closed { background: var(--wk-green, #059669); color: #fff; }
+    .st-person_delivery { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-person_answer { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-person_review { background: #7C3AED; color: #fff; }
+    .st-person_blocked { background: var(--wk-red, #DC2626); color: #fff; }
 
     .tk-empty { padding: 60px 20px; text-align: center; color: var(--color-muted, #64748B); font-size: var(--fs-body); }
     .tk-empty a { color: var(--wk-teal, #0D9488); text-decoration: none; }
 </style>
 
+{# P3（R3.6/D24）：chips 与行状态一律 stage 口径；标签不硬编（来自 stage()）#}
 {% set chips = [
-  ('running', '运行中'),
-  ('confirmed', '待开工'),
-  ('paused', '暂停'),
-  ('verified', '已收口'),
-  ('cancelled', '已取消'),
+  ('working', '执行中'),
+  ('person_answer', '待人工判断'),
+  ('person_review', '待验收'),
+  ('person_blocked', '阻塞 · 失败'),
+  ('person_delivery', '投递失败'),
+  ('queued', '排队中'),
+  ('idle', '等待触发'),
+  ('closed', '已收口'),
   ('all', '全部'),
 ] %}
-{% set status_label = {
-  'running': '运行中', 'confirmed': '待开工', 'paused': '暂停',
-  'verified': '已收口', 'cancelled': '已取消',
-} %}
-{% set total = status_counts.values() | sum %}
 
 <div class="tk-page">
     {% include '_traveler_tabs.html' %}
@@ -59,24 +60,16 @@
         </div>
         <div class="tk-chips">
             {% for key, label in chips %}
-                {% if key == 'all' %}
-                    <a class="tk-chip {% if status == 'all' %}is-active{% endif %}" href="/traveler?tab=run&status=all">{{ label }} <b>{{ total }}</b></a>
-                {% else %}
-                    <a class="tk-chip {% if status == key %}is-active{% endif %}" href="/traveler?tab=run&status={{ key }}">{{ label }} <b>{{ status_counts.get(key, 0) }}</b></a>
-                {% endif %}
+                <a class="tk-chip {% if stage == key %}is-active{% endif %}" href="/traveler?tab=run&stage={{ key }}">{{ label }} <b>{{ stage_counts.get(key, 0) }}</b></a>
             {% endfor %}
         </div>
     </header>
     <main class="tk-body">
         {% if tickets %}
             {% for t in tickets %}
-            <a class="tk-row" href="/traveler?tab=run&ticket={{ t.id }}">
+            <a class="tk-row" href="/traveler?tab=run&ticket={{ t.id }}&stage={{ stage }}">
                 <span class="tk-row-id">{{ t.id }}</span>
-                {% if t.need_human %}
-                <span class="tk-status st-awaiting">待人工判断</span>
-                {% else %}
-                <span class="tk-status st-{{ t.status }}">{{ status_label.get(t.status, t.status) }}</span>
-                {% endif %}
+                <span class="tk-status st-{{ t.stage }}">{{ t.stage_label }}</span>
                 <div class="tk-row-main">
                     <div class="tk-row-title">{{ t.title or t.id }}</div>
                     <div class="tk-row-sub">{{ t.route }}@v{{ t.route_version }}</div>

@@ -19,6 +19,7 @@ import pytest
 
 from settings import Config
 from domain import store
+from domain.stage import stage
 from runtime import dispatch
 from runtime import session_driver
 
@@ -290,10 +291,15 @@ class TestDispatchLoop:
                 assert c['status'] == 'done'
 
     def test_need_human_pauses(self, app_full, client_full, monkeypatch):
-        """need_human 工序 → 工单 paused，循环停止。"""
+        """D20：文本 need_human 归一为 fail 落地（verdict_raw 保留），停链 person_blocked。"""
         _seed_roles_and_route()
+        # 专用路线：fail → pause（归一为 fail 后停链，避免自循环跑满 20 轮）
+        _write_route('nh_route', [
+            {'id': '提出', 'type': '开卡', 'role': 'proposer',
+             'exit': '齐全', 'on': {'pass': 'done', 'fail': 'pause'}},
+        ])
         d = _create_demand(client_full)
-        t = _create_ticket(client_full, d['id'])
+        t = _create_ticket(client_full, d['id'], route='nh_route')
         tid = t['id']
 
         def fake(prompt, session_id=None, cwd=None, timeout=900):
@@ -314,8 +320,15 @@ class TestDispatchLoop:
 
         with app_full.app_context():
             tk = store.load_ticket(tid)
-            assert tk['status'] == 'paused'
-            assert tk['current_step'] == '提出'  # 停在 need_human 工序
+            assert tk['status'] == 'confirmed'      # D18：不再写 paused
+            assert tk['last_report']['report'] == 'failed'
+            assert stage(tk)[0] == 'person_blocked'
+            assert tk['assignment']['state'] == 'ended'
+            # 归一落 fail，原值保留在 verdict_raw（A6 反向口径：final 原文含 need_human）
+            c = session_driver.list_ticket_chats(tid)[0]
+            assert c['verdict'] == 'fail'
+            assert c['code'] == 'NEED_HUMAN_NORMALIZED'
+            assert 'need_human' in c['verdict_raw']
 
 
 class TestTicketLifecycle:
@@ -340,25 +353,31 @@ class TestTicketLifecycle:
         assert r.get_json()['data']['chat_id'] == cid
 
     def test_start_ticket_requires_confirmed(self, app_full, client_full):
-        """A12：start 只接受 confirmed，非 confirmed 被拒。"""
+        """A12：start 只接受活跃（confirmed）；终态（verified）被拒（D18）。"""
         _seed_roles_and_route()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
         tid = t['id']
         with app_full.app_context():
             tk = store.load_ticket(tid)
-            tk['status'] = 'running'
+            tk['status'] = 'verified'   # 旧测试用 running 造非活跃；D18 归一后须用终态
+            tk['finished_at'] = '2026-11-01T00:00:00'
             store.save_ticket(tk)
         r = client_full.post('/api/traveler/tickets/%s/start' % tid)
         assert r.get_json()['code'] == 400
         assert 'TICKET_DONE' in r.get_json()['message']
 
-    def test_resume_requires_paused(self, app_full, client_full):
-        """A12：resume 只接受 paused。"""
+    def test_resume_requires_active(self, app_full, client_full):
+        """A12（P3 口径）：非终态即可 resume；终态（verified）被拒。"""
         _seed_roles_and_route()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
         tid = t['id']
+        with app_full.app_context():
+            tk = store.load_ticket(tid)
+            tk['status'] = 'verified'
+            tk['finished_at'] = '2026-11-01T00:00:00'
+            store.save_ticket(tk)
         r = client_full.post('/api/traveler/tickets/%s/resume' % tid)
         assert r.get_json()['code'] == 400
         assert 'TICKET_NOT_PAUSED' in r.get_json()['message']
@@ -412,7 +431,7 @@ class TestTicketLifecycle:
 
 class TestReapChats:
     def test_reap_chats(self, app_full, client_full):
-        """A16：reap_chats 把 running chat 置 interrupted + 工单 paused + 释放租约。"""
+        """A16+A8：reap_chats 收口 chat + assignment(interrupted) + report blocked。"""
         _seed_roles_and_route()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
@@ -424,6 +443,11 @@ class TestReapChats:
         with app_full.app_context():
             tk = store.load_ticket(tid)
             tk['status'] = 'running'
+            tk['assignment'] = {          # 模拟派发中（R3.2 写点）
+                'id': 'as_reap', 'chat_id': '', 'state': 'running',
+                'started_at': '2026-11-01T00:00:00',
+                'ended_at': '', 'end_reason': '',
+            }
             store.save_ticket(tk)
             chat = session_driver.create_chat(tid, step='制作', role_id='developer')
             session_driver.update_chat(chat['id'], status='running')
@@ -435,7 +459,11 @@ class TestReapChats:
             assert c['status'] == 'interrupted'
             assert c['code'] == 'INTERRUPTED'
             tk = store.load_ticket(tid)
-            assert tk['status'] == 'paused'
+            assert tk['status'] == 'confirmed'          # D18：不再写 paused
+            assert tk['assignment']['state'] == 'ended'
+            assert tk['assignment']['end_reason'] == 'interrupted'
+            assert tk['last_report']['report'] == 'blocked'
+            assert stage(tk)[0] == 'person_blocked'    # A8：stage ∈ person_*
 
         # 租约已释放
         assert not os.path.isfile(lock_path)

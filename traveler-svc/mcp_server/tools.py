@@ -12,6 +12,7 @@ import os
 import uuid
 
 from domain import store, transition, verdicts
+from domain.stage import stage as calc_stage
 from runtime import session_driver
 
 VERDICT_VALUES = ('pass', 'fail', 'rework')
@@ -151,6 +152,12 @@ def tool_context(args):
             'id': _role_id(step_def),
             'name': _s(role.get('name')),
             'prompt': prompt,
+            # R3.7②：角色约束进结构化上下文。取舍：不回填 build_prompt
+            # （P2 已把 prompt 瘦身到 ≤2 KiB，约束回填会重复且非结构化），
+            # 由 agent 调本工具自取；roles.yaml 四字段原样透传。
+            'can_write': list(role.get('can_write') or []),
+            'forbidden': list(role.get('forbidden') or []),
+            'skills_allowed': list(role.get('skills_allowed') or []),
         },
         'gate': transition._runnable_gates(step_def.get('gate')),
         'last_rejections': _rejection_rows(ticket, limit=5),
@@ -246,9 +253,21 @@ def tool_verdict(args):
         chat_id = running['id']
 
     # 5. 通过 → 单一写入函数（D11），一次 save_ticket（全有全无）
-    applied = verdicts.apply_verdict(
-        ticket, step, verdict, evidence, summary, chat_id, route,
-        _role_id(step_def))
+    try:
+        applied = verdicts.apply_verdict(
+            ticket, step, verdict, evidence, summary, chat_id, route,
+            _role_id(step_def))
+    except verdicts.InvariantViolated as iv:
+        # D22（A14）：不写 verified；attention/last_report 已写入内存工单
+        # → 落盘 + assignment 收口 + chat 标记（与 dispatch 兜底同口径；
+        # attention 幂等，解析兜底再拦同 code 不会重复追加）
+        from runtime import dispatch as _dispatch
+        _dispatch._end_assignment(ticket, 'paused', chat_id=chat_id)
+        store.save_ticket(ticket)
+        session_driver.mark_chat(chat_id, 'done', verdict='fail',
+                                 code='INVARIANT_VIOLATED:%s' % iv.code,
+                                 finished_at=session_driver.now_iso())
+        raise ToolError('INVARIANT_VIOLATED', '%s: %s' % (iv.code, iv.detail))
     store.save_ticket(ticket)
     session_driver.mark_chat(chat_id, 'done', verdict=verdict,
                              finished_at=session_driver.now_iso())
@@ -304,6 +323,7 @@ def tool_attach(args):
     ticket_id = _s(args.get('ticket_id'))
     step = _s(args.get('step'))
     paths = [_s(p) for p in (args.get('paths') or []) if _s(p)]
+    chat_id = _s(args.get('chat_id'))  # R3.7④：会话内调用记归属，缺省 'mcp'
 
     ticket = _load_ticket_or_404(ticket_id)
     _load_step_or_404(ticket, step)
@@ -320,7 +340,8 @@ def tool_attach(args):
         if (step, p) in existing:
             continue
         ticket.setdefault('attachments', []).append(
-            {'step': step, 'path': p, 'by': 'mcp', 'at': verdicts.now_ts()})
+            {'step': step, 'path': p, 'by': chat_id or 'mcp',
+             'at': verdicts.now_ts()})
         existing.add((step, p))
         added += 1
     if added:
@@ -354,21 +375,24 @@ def tool_rejections(args):
     return _rejection_rows(ticket, limit=REJECTIONS_MAX, step=step)
 
 
-# ─── traveler_status（⑦，只读，无 stage 键 D15） ───────────────
+# ─── traveler_status（⑦，只读；P3/D24 增补 stage*，status 并存一版） ──
 
 def tool_status(args):
     ticket = _load_ticket_or_404(_s(args.get('ticket_id')))
+    chats = session_driver.list_ticket_chats(ticket['id'])
     running_chat = None
-    for chat in session_driver.list_ticket_chats(ticket['id']):
+    for chat in chats:
         if chat.get('status') == 'running':
             running_chat = chat
             break
     unresolved = [a for a in ticket.get('attention', []) if not a.get('resolved_at')]
     stamps = [x.get('at') for x in ticket.get('signatures', [])
               + ticket.get('transitions', []) if x.get('at')]
+    code, label, since = calc_stage(ticket, chats=chats)
     return {
         'ticket_id': ticket['id'],
         'ticket_status': ticket.get('status', ''),
+        'stage': code, 'stage_label': label, 'stage_since': since,
         'current_step': ticket.get('current_step', ''),
         'awaiting_human': bool(unresolved) or store.awaiting_human(ticket) is not None,
         'running_chat_id': running_chat['id'] if running_chat else None,
@@ -430,9 +454,10 @@ _TOOL_DEFS = [
               'chat_id': {'type': 'string'}},
              ['ticket_id', 'step', 'question']),
      tool_ask_human),
-    ('traveler_attach', 'core', '登记产物路径到工单（全有全无）',
+    ('traveler_attach', 'core', '登记产物路径到工单（全有全无）；带 chat_id 时归属该会话',
      _schema({'ticket_id': {'type': 'string'}, 'step': {'type': 'string'},
-              'paths': {'type': 'array', 'items': {'type': 'string'}}},
+              'paths': {'type': 'array', 'items': {'type': 'string'}},
+              'chat_id': {'type': 'string'}},
              ['ticket_id', 'step', 'paths']),
      tool_attach),
     ('traveler_next_step', 'run', '看下一道待做工序（角色与门槛）',
@@ -453,6 +478,12 @@ TOOL_FUNCS = {name: fn for name, _g, _d, _s2, fn in _TOOL_DEFS}
 TOOL_META = {name: {'description': desc, 'inputSchema': schema}
              for name, _g, desc, schema, _fn in _TOOL_DEFS}
 
+# R3.7①：4 个只读工具补 annotations.readOnlyHint（MCP 规范 hint，
+# tools/list 原样透传；只提示客户端，不影响 tools/call 行为）
+for _ro_name in ('traveler_context', 'traveler_next_step',
+                 'traveler_rejections', 'traveler_status'):
+    TOOL_META[_ro_name]['annotations'] = {'readOnlyHint': True}
+
 META_TOOL_DEFS = [
     ('traveler_tools', '列出工具分组（只列不调；默认不在 tools/list）',
      _schema({'group': {'type': 'string', 'enum': ['core', 'run', 'inspect']}}, []),
@@ -469,5 +500,5 @@ META_TOOL_META = {name: {'description': desc, 'inputSchema': schema}
 
 
 def tool_descriptors(names):
-    """tools/list 的 [{name, description, inputSchema}]。"""
+    """tools/list 的 [{name, description, inputSchema, annotations?}]。"""
     return [dict({'name': n}, **TOOL_META[n]) for n in names]

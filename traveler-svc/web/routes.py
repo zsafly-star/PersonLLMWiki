@@ -14,6 +14,7 @@ from flask import Blueprint, render_template, request, redirect
 
 from extensions import db
 from domain import store
+from domain.stage import stage as calc_stage, STAGE_LABELS
 from runtime import dispatch
 from runtime import session_driver
 from web.response import success_response, error_response
@@ -25,13 +26,19 @@ traveler_bp = Blueprint('traveler', __name__, template_folder='templates')
 # v1.4.1 四选项卡（D1/D2/D3）：tab 白名单 + 工单状态白名单
 TAB_KEYS = ('pool', 'run', 'routes', 'roles')
 VALID_TICKET_STATUS = ('all', 'running', 'confirmed', 'paused', 'verified', 'cancelled')
+# P3（R3.6/D24）：列表页过滤切 stage；status 过滤保留给 API 一版（下一版删）
+VALID_STAGES = ('all',) + tuple(STAGE_LABELS)
 
 
 def _traveler_context(tab):
-    """四 tab 共用的渲染上下文（tab 选中态 + 徽标数，D6）。"""
+    """四 tab 共用的渲染上下文（tab 选中态 + 徽标数，D6）。
+
+    P3：徽标口径换 stage（变量名保留）——「运行中」=working、
+    「待人工」=person_answer。
+    """
     tickets = store.list_tickets()
-    running_count = sum(1 for t in tickets if t.get('status') == 'running')
-    need_human_count = sum(1 for t in tickets if store.awaiting_human(t) is not None)
+    running_count = sum(1 for t in tickets if calc_stage(t)[0] == 'working')
+    need_human_count = sum(1 for t in tickets if calc_stage(t)[0] == 'person_answer')
     return {
         'active_view': 'traveler',
         'tab': tab,
@@ -41,10 +48,16 @@ def _traveler_context(tab):
     }
 
 
-def _ticket_rows(status, limit=200):
-    """工单列表行（含需求标题 + 待人工标记），供列表页与 API 共用（R2.1/R2.2）。"""
+def _ticket_rows(status=None, stage=None, limit=200):
+    """工单列表行（含需求标题 + stage 推导），供列表页与 API 共用（R2.1/R2.2）。
+
+    过滤参数二选一：stage（页面主口径）优先；status 保留给旧 API（D24 并存）。
+    """
     rows = []
-    for t in store.list_tickets(status=status, limit=limit):
+    for t in store.list_tickets(status=None if stage else status, limit=limit):
+        code, label, since = calc_stage(t)
+        if stage and stage != 'all' and code != stage:
+            continue
         d = store.load_demand(t.get('demand'))
         rows.append({
             'id': t['id'], 'demand': t['demand'],
@@ -53,18 +66,22 @@ def _ticket_rows(status, limit=200):
             'status': t['status'], 'current_step': t['current_step'],
             'workspace': t['workspace'], 'created_at': t['created_at'],
             'finished_at': t['finished_at'],
-            'need_human': store.awaiting_human(t) is not None,
+            # D24：stage* 与 status 并存一版
+            'stage': code, 'stage_label': label, 'stage_since': since,
+            'need_human': code == 'person_answer',
         })
     return rows
 
 
-def _ticket_status_counts():
-    """各状态工单计数（供列表页 chips 徽标）。"""
-    counts = {s: 0 for s in VALID_TICKET_STATUS if s != 'all'}
+def _ticket_stage_counts():
+    """各 stage 工单计数（供列表页 chips 徽标；all = 全量）。"""
+    counts = {s: 0 for s in STAGE_LABELS}
+    total = 0
     for t in store.list_tickets():
-        s = t.get('status')
-        if s in counts:
-            counts[s] += 1
+        code = calc_stage(t)[0]
+        counts[code] = counts.get(code, 0) + 1
+        total += 1
+    counts['all'] = total
     return counts
 
 
@@ -79,14 +96,14 @@ def _render_tab(tab):
             if store.load_ticket(ticket_id) is None:
                 return '工单不存在', 404
             return render_template('traveler.html', ticket_id=ticket_id,
-                                   status=request.args.get('status', ''), **ctx)
-        status = request.args.get('status', 'running')
-        if status not in VALID_TICKET_STATUS:
-            status = 'running'
+                                   stage=request.args.get('stage', ''), **ctx)
+        stage = request.args.get('stage', 'working')
+        if stage not in VALID_STAGES:
+            stage = 'working'
         return render_template('tickets_list.html',
-                               status=status,
-                               status_counts=_ticket_status_counts(),
-                               tickets=_ticket_rows(status),
+                               stage=stage,
+                               stage_counts=_ticket_stage_counts(),
+                               tickets=_ticket_rows(stage=stage),
                                **ctx)
     if tab == 'routes':
         role_names = {r['id']: r['name'] for r in store.list_roles()}
@@ -113,7 +130,7 @@ def ticket_page(ticket_id):
         return '工单不存在', 404
     ctx = _traveler_context('run')
     ctx['ticket_id'] = ticket_id
-    ctx['status'] = ''
+    ctx['stage'] = ''
     return render_template('traveler.html', **ctx)
 
 
@@ -325,16 +342,20 @@ def preview_ticket():
 
 @traveler_bp.route('/api/traveler/tickets')
 def list_tickets():
-    """工单列表接口（R2.1）。status ∈ VALID_TICKET_STATUS，非法 → 400 BAD_STATUS。"""
+    """工单列表接口（R2.1；P3 新增可选 stage 过滤，status 保留一版 D24）。"""
     status = request.args.get('status', 'all')
     if status not in VALID_TICKET_STATUS:
         return error_response('[BAD_STATUS] 非法的状态值: %s' % status, 400)
+    stage = request.args.get('stage')
+    if stage and stage not in VALID_STAGES:
+        return error_response('[BAD_STAGE] 非法的 stage 值: %s' % stage, 400)
     try:
         limit = request.args.get('limit', default=50, type=int)
     except (TypeError, ValueError):
         limit = 50
     limit = max(1, min(limit, 200))
-    return success_response({'items': _ticket_rows(status, limit)})
+    items = _ticket_rows(status=None if stage else status, stage=stage, limit=limit)
+    return success_response({'items': items})
 
 
 @traveler_bp.route('/api/traveler/tickets', methods=['POST'])
@@ -374,9 +395,12 @@ def ticket_detail(ticket_id):
     route = store.load_route(ticket['route'])
     demand = store.load_demand(ticket['demand'])
     chats = session_driver.list_ticket_chats(ticket_id)
+    code, label, since = calc_stage(ticket, chats=chats)
     return success_response({
         'ticket': ticket, 'route': route, 'demand': demand, 'chats': chats,
         'awaiting_human': store.awaiting_human(ticket),
+        # D24：stage* 新增，status 保留在 ticket 里
+        'stage': code, 'stage_label': label, 'stage_since': since,
     })
 
 
@@ -532,8 +556,11 @@ def print_ticket(ticket_id):
     demand = store.load_demand(ticket['demand'])
     chats = session_driver.list_ticket_chats(ticket_id)
     role_names = {r['id']: r['name'] for r in store.list_roles()}
+    # R3.6（A7）：打印状态行取 stage_label（C2：打印不带按钮）
+    _code, stage_label, _since = calc_stage(ticket, chats=chats)
     return render_template('ticket_print.html', ticket=ticket, route=route,
                            demand=demand, chats=chats, role_names=role_names,
+                           stage_label=stage_label,
                            now=datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
 
 

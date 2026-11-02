@@ -154,6 +154,10 @@ def _build_verdict(verdict, code, model, final_text):
 def resolve_verdict(events, gate_spec, cwd=None):
     """由事件流 + 门禁声明判定最终 verdict（PRD §8.3 完整流程）。
 
+    v1.5.0 P3 · D20：文本结论 need_human 归一为 fail（verdict_raw 保留原文本，
+    "等人工"的唯一合法来源收敛到 traveler_ask_human 的结构化 attention）；
+    VERDICT_UNPARSABLE 只在"无工具、无 JSON"时出现。
+
     Returns dict {verdict, code, summary, evidence, verdict_raw}。
     """
     final_text = extract_final_text(events)
@@ -167,7 +171,7 @@ def resolve_verdict(events, gate_spec, cwd=None):
             return _build_verdict('fail', 'GATE_OVERRIDDEN', model, final_text)
         # 门禁无法执行 → 取模型自评
         if model is not None:
-            return _build_verdict(model['verdict'], 'GATE_UNAVAILABLE', model, final_text)
+            return _normalized(model, final_text, code='GATE_UNAVAILABLE')
         code = 'FINAL_MISSING' if final_text is None else 'VERDICT_UNPARSABLE'
         return _build_verdict('fail', code, None, final_text)
 
@@ -176,7 +180,14 @@ def resolve_verdict(events, gate_spec, cwd=None):
         return _build_verdict('fail', 'FINAL_MISSING', None, None)
     if model is None:
         return _build_verdict('fail', 'VERDICT_UNPARSABLE', None, final_text)
-    return _build_verdict(model['verdict'], None, model, final_text)
+    return _normalized(model, final_text)
+
+
+def _normalized(model, final_text, code=None):
+    """D20：模型自评 need_human → fail（NEED_HUMAN_NORMALIZED），其余原样。"""
+    if model['verdict'] == 'need_human':
+        return _build_verdict('fail', 'NEED_HUMAN_NORMALIZED', model, final_text)
+    return _build_verdict(model['verdict'], code, model, final_text)
 
 
 def resolve_jump(current_step, verdict, route):

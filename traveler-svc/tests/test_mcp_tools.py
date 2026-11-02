@@ -19,7 +19,7 @@ import yaml
 
 from settings import Config
 from domain import store
-from runtime import session_driver
+from runtime import dispatch, session_driver
 from mcp_server import groups
 from mcp_server.tools import ToolError
 
@@ -242,6 +242,41 @@ class TestContextA4:
                     {'ticket_id': t['id'], 'step': '不存在的工序'},
                     'STEP_NOT_FOUND')
         assert _digest(t['id']) == before
+
+    def test_role_constraints_in_context_not_prompt(self, client_full):
+        """R3.7②：forbidden/can_write/skills_allowed 进 traveler_context.role
+        （结构化）；build_prompt 不回填（取舍断言——prompt 保持 ≤2 KiB）。"""
+        _seed()
+        # developer 补上真实约束字段
+        role_path = os.path.join(Config.TRAVELER_PATH, 'roles', 'developer.yaml')
+        with open(role_path, 'w', encoding='utf-8') as f:
+            yaml.safe_dump({
+                'id': 'developer', 'name': '开发方', 'prompt': '角色规范-developer',
+                'can_read': ['src/**'],
+                'can_write': ['src/**', 'tests/**'],
+                'forbidden': ['不得改动 desktop.spec'],
+                'skills_allowed': ['superpowers'],
+            }, f, allow_unicode=True, sort_keys=False)
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        _move_ticket(t['id'], '制作')
+
+        result = _expect_ok(client_full, 'traveler_context',
+                            {'ticket_id': t['id'], 'step': '制作'})
+        role = result['role']
+        assert role['id'] == 'developer'
+        assert role['can_write'] == ['src/**', 'tests/**']
+        assert role['forbidden'] == ['不得改动 desktop.spec']
+        assert role['skills_allowed'] == ['superpowers']
+
+        # 取舍的另一半：build_prompt 不内联约束
+        tk = store.load_ticket(t['id'])
+        route = store.load_route(tk['route'])
+        step_def = store.find_step(route, '制作')
+        prompt = session_driver.build_prompt(tk, route, step_def,
+                                             store.load_role('developer'))
+        assert 'desktop.spec' not in prompt
+        assert 'can_write' not in prompt
 
 
 # ─── A5：traveler_verdict 独立检验 + 零写入 ───────────────────
@@ -475,6 +510,26 @@ class TestAttach:
         assert r2['attached'] == 0                  # 去重：不重复登记
         assert len(store.load_ticket(t['id'])['attachments']) == 2
 
+    def test_attach_by_chat_id_or_mcp(self, app_full, client_full, tmp_path):
+        """R3.7④：带 chat_id → attachments[].by=chat_id；不带 → 'mcp'（老客户端）。"""
+        t = self._ticket(client_full)
+        chat = _running_chat(app_full, t['id'], '制作', 'developer')
+        f1 = tmp_path / 'a.txt'
+        f2 = tmp_path / 'b.txt'
+        f1.write_text('1', encoding='utf-8')
+        f2.write_text('2', encoding='utf-8')
+
+        r1 = _expect_ok(client_full, 'traveler_attach', {
+            'ticket_id': t['id'], 'step': '制作', 'paths': [str(f1)],
+            'chat_id': chat['id']})
+        assert r1['attached'] == 1
+        r2 = _expect_ok(client_full, 'traveler_attach', {
+            'ticket_id': t['id'], 'step': '制作', 'paths': [str(f2)]})
+        assert r2['attached'] == 1
+        att = store.load_ticket(t['id'])['attachments']
+        assert att[0]['by'] == chat['id']
+        assert att[1]['by'] == 'mcp'
+
 
 # ─── traveler_status / next_step / rejections ────────────────
 
@@ -487,18 +542,23 @@ class TestStatusNextRejections:
         chat = _running_chat(app, t['id'], '制作', 'developer')
         return t, chat
 
-    def test_status_shape_and_no_stage(self, app_full, client_full):
-        """D15：无 stage 键；running_chat_id / awaiting_human / attention_count。"""
+    def test_status_shape_and_stage_keys(self, app_full, client_full):
+        """D24（P3）：增补 stage*（与 ticket_status 并存一版）；
+        running_chat_id / awaiting_human / attention_count。"""
         t, chat = self._ticket(app_full, client_full)
 
         s = _expect_ok(client_full, 'traveler_status', {'ticket_id': t['id']})
-        assert 'stage' not in s                       # P2 不实现 stage()
         assert s['ticket_id'] == t['id']
         assert s['current_step'] == '制作'
         assert s['running_chat_id'] == chat['id']
         assert s['awaiting_human'] is False
         assert s['attention_count'] == 0
         assert s['updated_at']
+        # P3/D24：stage 三键来自 stage()（本造数无 assignment → queued；
+        # running_chat_id 与 stage 并存不矛盾，兜底只在 assignment 脏值分支生效）
+        assert s['stage'] == 'queued'
+        assert s['stage_label'] == '排队中'
+        assert 'stage_since' in s
 
         _expect_ok(client_full, 'traveler_ask_human', {
             'ticket_id': t['id'], 'step': '制作', 'question': 'q?'})
@@ -506,6 +566,7 @@ class TestStatusNextRejections:
         s2 = _expect_ok(client_full, 'traveler_status', {'ticket_id': t['id']})
         assert s2['awaiting_human'] is True
         assert s2['attention_count'] == 1
+        assert s2['stage'] == 'person_answer'
 
     def test_next_step_after_current(self, client_full):
         """⑤：current_step 之后的下一道无签工序（新票 → 制作，带门槛）。"""
@@ -583,6 +644,30 @@ class TestStoreFields:
         assert tk3['attention'][0]['resolved_at'] == '2026-11-01T12:00:00'
 
 
+# ─── R3.7①：只读工具 annotations.readOnlyHint ────────────────
+
+class TestReadOnlyAnnotations:
+    def test_read_only_tools_hinted(self, client_full):
+        """R3.7①：tools/list 中 4 个只读工具带 annotations.readOnlyHint=true；
+        3 个写工具（verdict/ask_human/attach）不带。"""
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        sid = _init(client_full)          # 未绑定 → 全量 7 个
+        resp = _rpc(client_full, 'tools/list', {}, sid=sid)
+        tools = resp.get_json()['result']['tools']
+        assert len(tools) == 7
+
+        hinted = {x['name'] for x in tools
+                  if (x.get('annotations') or {}).get('readOnlyHint') is True}
+        assert hinted == {'traveler_context', 'traveler_next_step',
+                          'traveler_rejections', 'traveler_status'}
+        for x in tools:                   # 写工具零 hint
+            if x['name'] in ('traveler_verdict', 'traveler_ask_human',
+                             'traveler_attach'):
+                assert not x.get('annotations'), x['name']
+
+
 # ─── A13：分组暴露 + 元工具 + SSE list_changed ────────────────
 
 class TestGroupingA13:
@@ -619,6 +704,38 @@ class TestGroupingA13:
         assert 'traveler_ask_human' not in names_b
         for core_tool in groups.CORE:                             # core 两态都在
             assert core_tool in names_b
+
+    def test_d23_stage_driven_grouping(self, app_full, client_full):
+        """D23：分组状态源换 stage()——queued → 全量 7；
+        person_review / person_blocked / closed → core+inspect（无 run 组）。"""
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        tid = t['id']
+
+        sid = _init(client_full)
+        _expect_ok(client_full, 'traveler_context',
+                   {'ticket_id': tid, 'step': '提出'}, sid=sid)   # 绑定会话
+
+        def exposed():
+            resp = _rpc(client_full, 'tools/list', {}, sid=sid)
+            return sorted(x['name'] for x in resp.get_json()['result']['tools'])
+
+        assert exposed() == sorted(groups.ALL_TOOLS)   # 新票 queued → 全量
+
+        def _set(fields):
+            tk = store.load_ticket(tid)
+            tk.update(fields)
+            store.save_ticket(tk)
+
+        _set({'last_report': {'report': 'ready', 'at': '2026-11-02T10:00:00'}})
+        assert exposed() == sorted(groups.CORE + groups.INSPECT)   # person_review
+
+        _set({'last_report': {'report': 'blocked', 'at': '2026-11-02T11:00:00'}})
+        assert exposed() == sorted(groups.CORE + groups.INSPECT)   # person_blocked
+
+        _set({'status': 'verified', 'finished_at': '2026-11-02T12:00:00'})
+        assert exposed() == sorted(groups.CORE + groups.INSPECT)   # closed
 
     def test_meta_invoke_reaches_hidden_tool(self, app_full, client_full):
         """A13：person_answer 态下 next_step 未暴露，但 traveler_invoke 调得到；
@@ -670,3 +787,81 @@ class TestGroupingA13:
         second = next(chunks).decode('utf-8')      # 队列里的 list_changed
         assert 'event: message' in second
         assert 'notifications/tools/list_changed' in second
+
+
+# ─── R3.7③：防双写（recorded_via_tool） ──────────────────────
+
+class TestNoDoubleWrite:
+    def test_tool_signed_session_skips_second_write(
+            self, app_full, client_full, monkeypatch):
+        """R3.7③：该 chat 已有工具签（traveler_verdict 落盘）→
+        _execute_sub_session 走 recorded_via_tool 分支：不写第二份签/transition，
+        chat 以工具结论收口，续跑动作按工具已写的 transition 推导。"""
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        tid = t['id']
+        _move_ticket(tid, '提出')
+        chat = _running_chat(app_full, tid, '提出', 'proposer')
+
+        # agent 在子会话中先用工具落 pass 签（提出 → pass → 制作）
+        r = _expect_ok(client_full, 'traveler_verdict', {
+            'ticket_id': tid, 'step': '提出', 'verdict': 'pass',
+            'summary': '工具落签', 'evidence': ['x#L1'], 'chat_id': chat['id']})
+        assert r['recorded'] is True and r['next_step'] == '制作'
+        tk = store.load_ticket(tid)
+        assert len([s for s in tk['signatures'] if s.get('chat') == chat['id']]) == 1
+        assert len([x for x in tk['transitions'] if x.get('chat') == chat['id']]) == 1
+
+        # 子会话随后收尾：模型在自由文本里又给了一遍 pass → 不得二次写
+        def fake(prompt, session_id=None, cwd=None, timeout=900):
+            text = ('完成\n```json\n{"verdict":"pass","summary":"ok",'
+                    '"evidence":["x#L1"]}\n```')
+            return {'success': True, 'dsh_session_id': 'sess-1',
+                    'events': [{'type': 'final', 'payload': {'text': text},
+                                'ts': '2026-11-02T10:00:01', 'raw': text}],
+                    'error': '', 'exit_code': 0, 'session_not_exist': False}
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
+
+        with app_full.app_context():
+            result = dispatch._execute_sub_session(
+                app_full, tid, '提出', chat['id'], 'fake.lock')
+            c = session_driver.get_chat(chat['id'])
+
+        assert result == {'action': 'step', 'target': '制作'}
+        assert c['status'] == 'done' and c['verdict'] == 'pass'
+        tk2 = store.load_ticket(tid)
+        # 防双写：签与 transition 仍是工具写的那一份，current_step 不回卷
+        assert len([s for s in tk2['signatures']
+                    if s.get('chat') == chat['id']]) == 1
+        assert len([x for x in tk2['transitions']
+                    if x.get('chat') == chat['id']]) == 1
+        assert tk2['current_step'] == '制作'
+
+    def test_text_only_still_writes_once(self, app_full, client_full, monkeypatch):
+        """R3.7③ 反：没调工具（无工具签）→ 解析兜底照常写一份签。"""
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        tid = t['id']
+        _move_ticket(tid, '提出')
+        chat = _running_chat(app_full, tid, '提出', 'proposer')
+
+        def fake(prompt, session_id=None, cwd=None, timeout=900):
+            text = ('完成\n```json\n{"verdict":"pass","summary":"ok",'
+                    '"evidence":["x#L1"]}\n```')
+            return {'success': True, 'dsh_session_id': 'sess-2',
+                    'events': [{'type': 'final', 'payload': {'text': text},
+                                'ts': '2026-11-02T10:00:02', 'raw': text}],
+                    'error': '', 'exit_code': 0, 'session_not_exist': False}
+        monkeypatch.setattr('runtime.dsh.run_headless_json', fake)
+
+        with app_full.app_context():
+            result = dispatch._execute_sub_session(
+                app_full, tid, '提出', chat['id'], 'fake.lock')
+
+        assert result == {'action': 'step', 'target': '制作'}
+        tk = store.load_ticket(tid)
+        assert len([s for s in tk['signatures']
+                    if s.get('chat') == chat['id']]) == 1   # 兜底写了一份
+        assert tk['current_step'] == '制作'

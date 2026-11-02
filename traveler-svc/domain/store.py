@@ -478,13 +478,18 @@ def load_ticket(ticket_id):
     except IOError:
         return None
     meta, _body = _parse_front_matter(content)
+    # D18（§13.0）：status 收敛为 confirmed/verified/cancelled；旧文件的
+    # running|paused 读入时归一为 confirmed（不改文件，不写迁移脚本）
+    status = meta.get('status', 'confirmed')
+    if status in ('running', 'paused'):
+        status = 'confirmed'
     return {
         'id': meta.get('id', ticket_id),
         'demand': meta.get('demand', ''),
         'route': meta.get('route', ''),
         'route_version': meta.get('route_version', 0),
         'workspace': meta.get('workspace', ''),
-        'status': meta.get('status', 'confirmed'),
+        'status': status,
         'current_step': meta.get('current_step', ''),
         'root_chat': meta.get('root_chat', ''),
         'created_at': meta.get('created_at', ''),
@@ -494,6 +499,11 @@ def load_ticket(ticket_id):
         # §12.3：MCP 工具写入的两个可选列表字段；老工单没有 → []，不报错
         'attention': meta.get('attention') if isinstance(meta.get('attention'), list) else [],
         'attachments': meta.get('attachments') if isinstance(meta.get('attachments'), list) else [],
+        # R3.1/R3.2（P3）：运行态三字段；assignment/delivery_failed 缺省空 dict，
+        # last_report 原样透传（str 或 {'report','at'}）
+        'assignment': meta.get('assignment') if isinstance(meta.get('assignment'), dict) else {},
+        'last_report': meta.get('last_report'),
+        'delivery_failed': meta.get('delivery_failed') if isinstance(meta.get('delivery_failed'), dict) else {},
     }
 
 
@@ -517,7 +527,13 @@ def save_ticket(ticket):
         # §12.3：可选列表字段，缺省写 []（load 读回对称）
         'attention': ticket.get('attention', []) or [],
         'attachments': ticket.get('attachments', []) or [],
+        # R3.1/R3.2（P3）：运行态三字段（assignment/delivery_failed 空则不落键，
+        # 减少老文件 diff 噪声；load 读回为 {}，语义等价）
+        'assignment': ticket.get('assignment') or None,
+        'last_report': ticket.get('last_report') or None,
+        'delivery_failed': ticket.get('delivery_failed') or None,
     }
+    meta = {k: v for k, v in meta.items() if v is not None}
     fm = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, default_flow_style=False)
     content = '---\n' + fm + '---\n'
     _atomic_write(path, content, _tickets_dir())
@@ -547,12 +563,12 @@ def list_tickets(status=None, limit=None):
     return tickets
 
 
-# 活跃工单状态：仍占用该需求、尚未终态（verified/cancelled）的工单
-ACTIVE_TICKET_STATUS = ('confirmed', 'running', 'paused')
+# 活跃工单状态（D18 收敛后）：尚未终态（verified/cancelled）即 confirmed
+ACTIVE_TICKET_STATUS = ('confirmed',)
 
 
 def has_active_ticket(demand_id):
-    """该需求是否存在活跃工单（confirmed/running/paused）。"""
+    """该需求是否存在活跃工单（D18 后=confirmed；旧 running/paused 读入即归一）。"""
     for t in list_tickets():
         if t.get('demand') == demand_id and t.get('status') in ACTIVE_TICKET_STATUS:
             return True
@@ -560,28 +576,31 @@ def has_active_ticket(demand_id):
 
 
 def awaiting_human(ticket):
-    """工单是否处于「待人工判定」（v1.4.2 D3）。
+    """未决 attention 的薄封装（v1.5.0 P3 · R3.3/D19，函数名保留）。
 
-    条件：status == 'paused' 且当前工序的最新签名的 kind/verdict 为 need_human。
-    返回 dict {step, chat_id, verdict, since} 或 None。判定集中在后端，前端不自推。
+    条件：存在 resolved_at 为空、且 kind != 'invariant' 的 attention（不变量
+    违例的 attention 走 person_blocked，不算「待人工判断」）。
+    返回 {step, chat_id, verdict, since, attention_id, question, options} 或 None。
     """
-    if not ticket or ticket.get('status') != 'paused':
+    if not ticket:
         return None
-    step = ticket.get('current_step')
-    if not step:
+    earliest = None
+    for att in ticket.get('attention', []) or []:
+        if att.get('resolved_at') or att.get('kind') == 'invariant':
+            continue
+        if earliest is None or (att.get('asked_at') or '') < (earliest.get('asked_at') or ''):
+            earliest = att
+    if earliest is None:
         return None
-    sigs = [s for s in ticket.get('signatures', []) if s.get('step') == step]
-    if not sigs:
-        return None
-    last = sigs[-1]
-    if last.get('kind') == 'need_human' or last.get('verdict') == 'need_human':
-        return {
-            'step': step,
-            'chat_id': last.get('chat') or '',
-            'verdict': 'need_human',
-            'since': last.get('at') or '',
-        }
-    return None
+    return {
+        'step': earliest.get('step', ''),
+        'chat_id': (earliest.get('asked_by') or '') if (earliest.get('asked_by') or '').startswith('cs') else '',
+        'verdict': 'need_human',
+        'since': earliest.get('asked_at') or '',
+        'attention_id': earliest.get('id', ''),
+        'question': earliest.get('question', ''),
+        'options': earliest.get('options') or [],
+    }
 
 
 # ─── 旧卡（cards/TNNN.md，仅作迁移源，v1.3.0 → v1.4.0） ──
