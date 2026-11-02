@@ -17,6 +17,14 @@ import json
 import os
 import sys
 
+# R1.7（复核退回项）：可跨环境跑的 CLI 必须自己钉编码——GBK 区域的机器上
+# stdout 走 locale（cp936），中文 JSON 写管道会 UnicodeDecodeError（与
+# tools/import_from_plw.py 的 R1.9 修正同法）
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 _SVC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _SVC_DIR not in sys.path:
     sys.path.insert(0, _SVC_DIR)

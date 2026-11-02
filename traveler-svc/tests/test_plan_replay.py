@@ -44,12 +44,18 @@ def _propose_ok(client, tid, action, target, reason):
 
 
 def _replay_script(tid, root):
-    """跑 tools/replay_ticket.py（独立进程，模拟"换个环境"离线回放）。"""
+    """跑 tools/replay_ticket.py（独立进程，模拟"换个环境"离线回放）。
+
+    R1.7（复核退回项）：子进程环境钉 PYTHONIOENCODING=utf-8 + errors=replace
+    兜底——把"区域编码问题"变成"可读的失败"而不是 UnicodeDecodeError。
+    """
     out = subprocess.run(
         [sys.executable, os.path.join(_SVC_DIR, 'tools', 'replay_ticket.py'),
          tid, '--root', root],
-        capture_output=True, text=True, encoding='utf-8', timeout=60,
-        cwd=_SVC_DIR)
+        capture_output=True, text=True, encoding='utf-8', errors='replace',
+        timeout=60, cwd=_SVC_DIR,
+        env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+    assert out.stdout is not None, out.stderr
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout.strip().splitlines()[-1])
 

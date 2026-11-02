@@ -464,7 +464,8 @@ def propose_ticket(ticket_id):
         msg = '[%s] %s' % (e.code, e.message)
         if e.detail:
             msg = '%s：%s' % (msg, e.detail)
-        return error_response(msg, 400)
+        # 复核观察项①：领域码进 data.code（机器可读），message 文本口径不变
+        return error_response(msg, 400, {'code': e.code, 'detail': e.detail or ''})
     return success_response(result, '偏离已接受' if result.get('deviation_id')
                             else '下一道计划工序')
 

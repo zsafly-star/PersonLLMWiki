@@ -149,6 +149,7 @@ class TestProposeA1A4:
         sha = _file_sha(path)
         body = _body(_propose(client_seeded, t['id'], 'insert', '补测', '想补个测'))
         assert body['code'] == 400 and 'NOT_ADAPTIVE' in body['message']
+        assert body['data']['code'] == 'NOT_ADAPTIVE'       # 机器可读领域码（观察项①）
         assert _file_sha(path) == sha                       # 零写入
         assert store.load_ticket(t['id'])['current_step'] == '提出'
 
