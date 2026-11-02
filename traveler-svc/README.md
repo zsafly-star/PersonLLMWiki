@@ -68,16 +68,16 @@ python tools/import_from_plw.py --plw-home <dir>   # 指定 PLW 数据根
 启动时幂等写注册文件 `~/.traveler/mcp/service.json`（host/port/path/url/version/tools），
 外部按该文件发现服务；写失败不阻断启动，排查看 `logs/svc.log`。
 
-**七个工具**（名字固定，注册后 `mcp__traveler__*`）：
+**八个工具**（名字固定，注册后 `mcp__traveler__*`；v1.5.1 P1/D11 七 → 八，+`traveler_propose`）：
 
 | 组 | 工具 | 作用 |
 |---|---|---|
 | core | `traveler_status` / `traveler_context` / `traveler_attach` | 看状态 / 取上下文（≤4 KiB，超长记 `truncated_fields`）/ 登记产物 |
-| run | `traveler_verdict` / `traveler_ask_human` / `traveler_next_step` | 交结论（独立检验角色校验，错误零写入）/ 向人提问 / 看下一道 |
+| run | `traveler_verdict` / `traveler_ask_human` / `traveler_next_step` / `traveler_propose` | 交结论（独立检验角色校验，错误零写入）/ 向人提问 / 看下一道 / 提议偏离计划（follow/jump/insert，仅 adaptive 工单） |
 | inspect | `traveler_rejections` | 查退回/重做记录 |
 
 `tools/list` 按工单 stage 分组暴露（P3/D23，状态源 `domain/stage.py::stage()`）：
-会话未绑定 → 全 7 个；`person_*` / `closed` → core+inspect（不做结论，只看与登记）；
+会话未绑定 → 全 8 个；`person_*` / `closed` → core+inspect（不做结论，只看与登记）；
 `queued` / `idle` / `working` → core+run+inspect。首个带 `ticket_id` 的工具调用即绑定
 会话，分组变化经 SSE `tools/list_changed` 通知。4 个只读工具（`context` / `next_step` /
 `rejections` / `status`）在 `tools/list` 带 `annotations.readOnlyHint: true`；`traveler_context`
@@ -88,7 +88,7 @@ python tools/import_from_plw.py --plw-home <dir>   # 指定 PLW 数据根
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `TRAVELER_MCP_TOKEN` | 未设 | 设了才要求 `Authorization: Bearer <token>`（否则 401）；只绑 127.0.0.1，禁止 0.0.0.0 |
-| `TRAVELER_MCP_META` | 未设 | `=1` 时元工具 `traveler_tools`/`traveler_invoke` 进 `tools/list`；不开也始终能 `tools/call`（能调到全部 7 个的兜底口径） |
+| `TRAVELER_MCP_META` | 未设 | `=1` 时元工具 `traveler_tools`/`traveler_invoke` 进 `tools/list`；不开也始终能 `tools/call`（能调到全部 8 个的兜底口径） |
 
 ## stage 状态口径（v1.5.0 P3）
 
@@ -150,7 +150,7 @@ python -m pytest -q
 
 ```bash
 cd traveler-svc
-python tools/build_zip.py        # 产出 dist/traveler-svc-<VERSION>.zip（当前 0.3.0）
+python tools/build_zip.py        # 产出 dist/traveler-svc-<VERSION>.zip（当前 0.4.0）
 python tests/check_release.py    # A19 zip 机检：顶层 traveler-svc/、无缓存/日志/本地库、VERSION 无 BOM
 ```
 
@@ -160,7 +160,7 @@ python tests/check_release.py    # A19 zip 机检：顶层 traveler-svc/、无�
 - 数据根 `~/.traveler`（`TRAVELER_SVC_HOME` 可改）不属于发布物：非空不重新播种；
   升级换代码目录即可，`traveler.db` 与 4 个文件目录原地保留
 - MCP 注册无需变更：`~/.traveler/mcp/service.json` 由服务启动时幂等重写（version 自动刷新），
-  七个工具名不变，外部发现逻辑照旧
+  旧七个工具名不变（P1 新增 `traveler_propose`，共 8 个），外部发现逻辑照旧
 
 ## 还没做
 

@@ -5,6 +5,7 @@ TestPropose* / TestDeviationLimit / TestZeroWrite（A1-A4 + 21 次上限 + 零�
 随 propose 交付追加。
 """
 import hashlib
+import json
 import os
 
 from domain import store
@@ -282,3 +283,63 @@ class TestProposeA1A4:
         assert data['plan_path'] == ['提出', '制作', '自检', '专检', '收口']
         assert data['actual_path'] == ['提出', '补测']
         assert len(data['deviations']) == 1
+
+
+# ─── D11：MCP 面 traveler_propose（tools/call 层） ─────────────
+
+def _mcp_init(client):
+    resp = client.post('/mcp', data=json.dumps({
+        'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
+        'params': {'protocolVersion': '2025-06-18', 'capabilities': {},
+                   'clientInfo': {'name': 't', 'version': '0'}}}),
+        headers={'Content-Type': 'application/json'})
+    assert resp.status_code == 200
+    return resp.headers.get('Mcp-Session-Id')
+
+
+def _mcp_call(client, sid, name, arguments):
+    resp = client.post('/mcp', data=json.dumps({
+        'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+        'params': {'name': name, 'arguments': arguments}}),
+        headers={'Content-Type': 'application/json', 'Mcp-Session-Id': sid})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    result = resp.get_json()['result']
+    return result['structuredContent'], result['isError']
+
+
+class TestProposeMCP:
+    def test_tools_list_has_propose(self, client_full, seeded_v5):
+        """D11：tools/list 8 个名字，traveler_propose 在列。"""
+        sid = _mcp_init(client_full)
+        resp = client_full.post('/mcp', data=json.dumps({
+            'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}),
+            headers={'Content-Type': 'application/json', 'Mcp-Session-Id': sid})
+        tools = resp.get_json()['result']['tools']
+        assert len(tools) == 8
+        assert 'traveler_propose' in [t['name'] for t in tools]
+
+    def test_propose_via_mcp(self, client_full, seeded_v5):
+        """D11：MCP propose 与 HTTP 镜像同一实现——adaptive insert 接受；
+        fixed → isError、体码 NOT_ADAPTIVE、零写入。"""
+        d = _mk_demand(client_full)
+        t = _mk_ticket(client_full, d['id'], route_mode='adaptive')
+        sid = _mcp_init(client_full)
+
+        data, is_error = _mcp_call(client_full, sid, 'traveler_propose',
+                                   {'ticket_id': t['id'], 'action': 'insert',
+                                    'target': '补测', 'reason': '单测不足'})
+        assert not is_error, data
+        assert data['accepted'] is True
+        assert data['deviation_id'].startswith('dv_')
+        assert len(store.load_ticket(t['id'])['deviations']) == 1
+
+        tf = _mk_ticket(client_full, _mk_demand(client_full, 'f')['id'],
+                        route_mode='fixed')
+        path = store.ticket_path(tf['id'])
+        sha = _file_sha(path)
+        data, is_error = _mcp_call(client_full, sid, 'traveler_propose',
+                                   {'ticket_id': tf['id'], 'action': 'insert',
+                                    'target': '补测', 'reason': '想补'})
+        assert is_error
+        assert data['code'] == 'NOT_ADAPTIVE'
+        assert _file_sha(path) == sha                       # 零写入

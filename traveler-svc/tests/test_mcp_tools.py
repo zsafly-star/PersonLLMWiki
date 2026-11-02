@@ -1,4 +1,5 @@
-"""MCP 七工具业务面测试（v1.5.0 P2 · R2.2/R2.5，判据 A4/A5/A13 + §12.3）。
+"""MCP 八工具业务面测试（v1.5.0 P2 · R2.2/R2.5，判据 A4/A5/A13 + §12.3；
+v1.5.1 P1 · D11 七 → 八，+traveler_propose，计数断言明账改动）。
 
 覆盖：
 - A4  traveler_context ≤4 KiB（真实长度断言）+ D14 裁剪（body>300 记 truncated）
@@ -649,14 +650,14 @@ class TestStoreFields:
 class TestReadOnlyAnnotations:
     def test_read_only_tools_hinted(self, client_full):
         """R3.7①：tools/list 中 4 个只读工具带 annotations.readOnlyHint=true；
-        3 个写工具（verdict/ask_human/attach）不带。"""
+        4 个写工具（verdict/ask_human/attach/propose）不带。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
-        sid = _init(client_full)          # 未绑定 → 全量 7 个
+        sid = _init(client_full)          # 未绑定 → 全量 8 个（D11：7→8）
         resp = _rpc(client_full, 'tools/list', {}, sid=sid)
         tools = resp.get_json()['result']['tools']
-        assert len(tools) == 7
+        assert len(tools) == 8
 
         hinted = {x['name'] for x in tools
                   if (x.get('annotations') or {}).get('readOnlyHint') is True}
@@ -664,7 +665,7 @@ class TestReadOnlyAnnotations:
                           'traveler_rejections', 'traveler_status'}
         for x in tools:                   # 写工具零 hint
             if x['name'] in ('traveler_verdict', 'traveler_ask_human',
-                             'traveler_attach'):
+                             'traveler_attach', 'traveler_propose'):
                 assert not x.get('annotations'), x['name']
 
 
@@ -672,7 +673,7 @@ class TestReadOnlyAnnotations:
 
 class TestGroupingA13:
     def test_working_vs_person_answer(self, app_full, client_full):
-        """A13：working → core+run+inspect（7）；person_answer → core+inspect（5）；
+        """A13：working → core+run+inspect（8，D11 +propose）；person_answer → core+inspect（4）；
         core 三件两态都在；verdict 不出现在 person_answer 态。"""
         _seed()
         da = _create_demand(client_full, title='A')
@@ -685,7 +686,7 @@ class TestGroupingA13:
                    {'ticket_id': ta['id'], 'step': '制作'}, sid=sid_a)  # 绑定
         resp = _rpc(client_full, 'tools/list', {}, sid=sid_a)
         names_a = [x['name'] for x in resp.get_json()['result']['tools']]
-        assert sorted(names_a) == sorted(groups.ALL_TOOLS)       # 7 个
+        assert sorted(names_a) == sorted(groups.ALL_TOOLS)       # 8 个
         for core_tool in groups.CORE:
             assert core_tool in names_a
 
@@ -706,7 +707,7 @@ class TestGroupingA13:
             assert core_tool in names_b
 
     def test_d23_stage_driven_grouping(self, app_full, client_full):
-        """D23：分组状态源换 stage()——queued → 全量 7；
+        """D23：分组状态源换 stage()——queued → 全量 8（D11）；
         person_review / person_blocked / closed → core+inspect（无 run 组）。"""
         _seed()
         d = _create_demand(client_full)
@@ -739,7 +740,7 @@ class TestGroupingA13:
 
     def test_meta_invoke_reaches_hidden_tool(self, app_full, client_full):
         """A13：person_answer 态下 next_step 未暴露，但 traveler_invoke 调得到；
-        traveler_tools 列全 7 个（能调到全部 7 个的口径）。"""
+        traveler_tools 列全 8 个（能调到全部 8 个的口径，D11 +propose）。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
@@ -759,7 +760,7 @@ class TestGroupingA13:
         assert r['step'] == '自检'                                 # 制作之后下一道
 
         listing = _expect_ok(client_full, 'traveler_tools', {})
-        assert len(listing['tools']) == 7
+        assert len(listing['tools']) == 8
         assert listing['groups']['run'] == list(groups.RUN)
 
         _expect_err(client_full, 'traveler_invoke',

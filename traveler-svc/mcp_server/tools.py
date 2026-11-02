@@ -1,9 +1,10 @@
-"""MCP 七工具实现（v1.5.0 P2 · R2.2，D10-D16 定死）。
+"""MCP 八工具实现（v1.5.0 P2 七工具 + v1.5.1 P1 traveler_propose）。
 
 共同纪律（§12.2）：
 - 错误一律**零写入**：先全量校验，任一校验不过立即抛 ToolError——
   不写文件、不 append 签名、不改 current_step；
-- 工单写入只经 domain/verdicts.py 单一写入函数（D11）；
+- 工单写入只经 domain/verdicts.py 单一写入函数（D11；偏离写入经
+  domain/plan.py::propose，内部同样复用 verdicts.append_transition）；
 - 字符串入参先 strip()，空即视为缺失；
 - `traveler_context` 返回 ≤4 KiB（D14 裁剪顺序 + truncated_fields）。
 """
@@ -404,7 +405,28 @@ def tool_status(args):
     }
 
 
-# ─── 元工具兜底（②，A13「能调到全部 7 个」） ──────────────────
+# ─── traveler_propose（⑧，写，v1.5.1 P1 计划漂移） ─────────────
+
+def tool_propose(args):
+    """提议偏离计划（follow/jump/insert）。裁决实现统一在 domain/plan.py
+    （HTTP /propose 与本工具同一实现，§11.2）；拒绝零写入。"""
+    ticket_id = _s(args.get('ticket_id'))
+    action = _s(args.get('action'))
+    target = _s(args.get('target'))
+    reason = _s(args.get('reason'))
+
+    ticket = _load_ticket_or_404(ticket_id)
+    route = store.load_route(ticket.get('route'))
+    if route is None:
+        raise ToolError('ROUTE_NOT_FOUND', '路线 %s 不存在' % ticket.get('route'))
+    from domain import plan as _plan
+    try:
+        return _plan.propose(ticket, route, action, target, reason)
+    except _plan.ProposeRejected as e:
+        raise ToolError(e.code, e.message, e.detail)
+
+
+# ─── 元工具兜底（②，A13「能调到全部 8 个」） ──────────────────
 
 def tool_meta_tools(args):
     """只列不调：group 缺省列全部分组。"""
@@ -466,6 +488,13 @@ _TOOL_DEFS = [
     ('traveler_next_step', 'run', '看下一道待做工序（角色与门槛）',
      _schema({'ticket_id': {'type': 'string'}}, ['ticket_id']),
      tool_next_step),
+    ('traveler_propose', 'run', '提议偏离计划：follow=按计划下一道 / jump=跳到计划内工序 / insert=插入可选工艺（仅 adaptive 工单；jump/insert 必填理由，每次偏离留痕）',
+     _schema({'ticket_id': {'type': 'string'},
+              'action': {'type': 'string', 'enum': ['follow', 'jump', 'insert']},
+              'target': {'type': 'string'},
+              'reason': {'type': 'string'}},
+             ['ticket_id', 'action']),
+     tool_propose),
     ('traveler_rejections', 'inspect', '查退回/重做记录（最近 10 条）',
      _schema({'ticket_id': {'type': 'string'}, 'step': {'type': 'string'}},
              ['ticket_id']),

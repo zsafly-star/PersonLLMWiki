@@ -1,8 +1,9 @@
 """MCP 传输层测试（v1.5.0 P2 · R2.1，判据 A3 + 协议正反）。
 
-覆盖：initialize（Mcp-Session-Id/serverInfo/capabilities）、tools/list 七个名字
-（A3）、notification 202、-32700/-32600/-32601 错误码、会话 404/DELETE 幂等、
-Bearer 鉴权 401（D12）、service.json 注册文件（幂等）。
+覆盖：initialize（Mcp-Session-Id/serverInfo/capabilities）、tools/list 八个名字
+（A3；v1.5.1 P1/D11 七 → 八，明账改动）、notification 202、-32700/-32600/-32601
+错误码、会话 404/DELETE 幂等、Bearer 鉴权 401（D12）、service.json 注册文件
+（幂等）。
 """
 import json
 import os
@@ -11,10 +12,10 @@ import pytest
 
 from settings import Config
 
-SEVEN_TOOLS = [
+EIGHT_TOOLS = [
     'traveler_context', 'traveler_verdict', 'traveler_ask_human',
-    'traveler_attach', 'traveler_next_step', 'traveler_rejections',
-    'traveler_status',
+    'traveler_attach', 'traveler_next_step', 'traveler_propose',
+    'traveler_rejections', 'traveler_status',
 ]
 
 
@@ -56,7 +57,7 @@ class TestInitialize:
         assert body['result']['protocolVersion'] == '2025-06-18'
         assert body['result']['capabilities']['tools']['listChanged'] is True
         assert body['result']['serverInfo']['name'] == 'traveler'
-        assert body['result']['serverInfo']['version'] == '0.3.0'
+        assert body['result']['serverInfo']['version'] == '0.4.0'  # P1：0.3.0→0.4.0
 
     def test_ping(self, client_full):
         sid = _init(client_full)
@@ -65,13 +66,16 @@ class TestInitialize:
 
 
 class TestToolsList:
-    def test_seven_tool_names_exactly(self, client_full):
-        """A3：未绑定会话 → 7 个工具名与 §12.2 表逐字一致；schema 合法。"""
+    def test_eight_tool_names_exactly(self, client_full):
+        """A3：未绑定会话 → 8 个工具名逐字一致；schema 合法。
+
+        v1.5.1 P1/D11 明账：SEVEN_TOOLS → EIGHT_TOOLS（+traveler_propose）。
+        """
         sid = _init(client_full)
         resp = _rpc(client_full, 'tools/list', sid=sid)
         tools = resp.get_json()['result']['tools']
         names = [t['name'] for t in tools]
-        assert sorted(names) == sorted(SEVEN_TOOLS)
+        assert sorted(names) == sorted(EIGHT_TOOLS)
         for t in tools:
             schema = t['inputSchema']
             assert schema['type'] == 'object'
@@ -81,11 +85,11 @@ class TestToolsList:
         assert 'traveler_tools' not in names
         assert 'traveler_invoke' not in names
 
-    def test_unbound_returns_all_seven(self, client_full):
-        """A13-反：未调过任何带 ticket_id 的工具 → 全 7 个（不许空）。"""
+    def test_unbound_returns_all_eight(self, client_full):
+        """A13-反：未调过任何带 ticket_id 的工具 → 全 8 个（不许空）。"""
         sid = _init(client_full)
         resp = _rpc(client_full, 'tools/list', sid=sid)
-        assert len(resp.get_json()['result']['tools']) == 7
+        assert len(resp.get_json()['result']['tools']) == 8
 
 
 class TestProtocolErrors:
@@ -166,8 +170,8 @@ class TestServiceJson:
         assert data['path'] == '/mcp'
         assert data['url'] == 'http://%s:%s/mcp' % (
             Config.TRAVELER_SVC_HOST, Config.TRAVELER_SVC_PORT)
-        assert data['version'] == '0.3.0'
-        assert data['tools'] == 7
+        assert data['version'] == '0.4.0'   # v1.5.1 P1：0.3.0 → 0.4.0（能力批）
+        assert data['tools'] == 8           # D11 明账：7 → 8（+traveler_propose）
 
         with open(path, 'r', encoding='utf-8') as f:
             content1 = f.read()
