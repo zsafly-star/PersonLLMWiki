@@ -113,3 +113,172 @@ class TestRouteV5:
         # 零写入：需求仍是 pool（没被置 scheduled）、无工单文件
         assert store.load_demand(d['id'])['status'] == 'pool'
         assert not os.path.exists(store.ticket_path('T001'))
+
+
+# ─── R1.2/R1.3：propose 裁决（A1-A4，HTTP 镜像；MCP 面在 test_mcp_tools） ──
+
+from domain import verdicts  # noqa: E402
+
+
+def _propose(client, tid, action, target='', reason=''):
+    return client.post('/api/traveler/tickets/%s/propose' % tid,
+                       json={'action': action, 'target': target,
+                             'reason': reason})
+
+
+def _body(resp):
+    return resp.get_json()
+
+
+def _sign(tid, step, role, verdict='pass'):
+    """直签一道工序（不过 verdict 工具的 chat 归属——造数用）。"""
+    tk = store.load_ticket(tid)
+    verdicts.append_signature(tk, step, role,
+                              'sign' if verdict == 'pass' else verdict,
+                              verdict, [], '', '')
+    store.save_ticket(tk)
+
+
+class TestProposeA1A4:
+    def test_a1_fixed_not_adaptive(self, client_seeded, seeded_v5):
+        """A1：fixed 工单调 propose → NOT_ADAPTIVE，零写入，current_step 不变。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='fixed')
+        path = store.ticket_path(t['id'])
+        sha = _file_sha(path)
+        body = _body(_propose(client_seeded, t['id'], 'insert', '补测', '想补个测'))
+        assert body['code'] == 400 and 'NOT_ADAPTIVE' in body['message']
+        assert _file_sha(path) == sha                       # 零写入
+        assert store.load_ticket(t['id'])['current_step'] == '提出'
+
+    def test_a2_jump_outside_plan_vs_insert_allowed(self, client_seeded, seeded_v5):
+        """A2：jump 到 plan 外 → TARGET_NOT_IN_PLAN 零写入；
+        insert 到 allowed 内 → 接受，1 deviations + 1 transition(deviate)。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        path = store.ticket_path(tid)
+        sha = _file_sha(path)
+
+        body = _body(_propose(client_seeded, tid, 'jump', '复查', '想复查'))
+        assert body['code'] == 400 and 'TARGET_NOT_IN_PLAN' in body['message']
+        assert _file_sha(path) == sha                       # 零写入
+
+        body = _body(_propose(client_seeded, tid, 'insert', '补测', '单测覆盖不足'))
+        assert body['code'] == 200 and body['data']['accepted'] is True
+        assert body['data']['deviation_id'].startswith('dv_')
+        tk = store.load_ticket(tid)
+        assert len(tk['deviations']) == 1
+        assert tk['deviations'][0]['to'] == '补测'
+        assert tk['deviations'][0]['from'] == '提出'
+        assert tk['deviations'][0]['reason'] == '单测覆盖不足'
+        assert tk['transitions'][-1]['verdict'] == 'deviate'
+        assert tk['transitions'][-1]['to_step'] == '补测'
+        assert tk['current_step'] == '补测'
+
+    def test_a3_invariant_precheck(self, client_seeded, seeded_v5):
+        """A3：未签专检时 jump 收口 → INVARIANT_PRECHECK 零写入；
+        补独立检验签后同样请求 → 接受。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        _sign(tid, '提出', 'proposer')
+        _sign(tid, '制作', 'developer')
+        path = store.ticket_path(tid)
+        sha = _file_sha(path)
+
+        body = _body(_propose(client_seeded, tid, 'jump', '收口', '想直接收口'))
+        assert body['code'] == 400 and 'INVARIANT_PRECHECK' in body['message']
+        assert '检验' in body['message']                    # detail 让 agent 看得懂
+        assert _file_sha(path) == sha                       # 零写入
+
+        _sign(tid, '专检', 'inspector')                      # 补一道独立检验签
+        body = _body(_propose(client_seeded, tid, 'jump', '收口', '检验已补齐'))
+        assert body['code'] == 200 and body['data']['accepted'] is True
+        assert store.load_ticket(tid)['current_step'] == '收口'
+
+    def test_a4_reason_required(self, client_seeded, seeded_v5):
+        """A4：insert 且 reason 空 → REASON_REQUIRED 零写入。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        path = store.ticket_path(t['id'])
+        sha = _file_sha(path)
+        body = _body(_propose(client_seeded, t['id'], 'insert', '补测', '  '))
+        assert body['code'] == 400 and 'REASON_REQUIRED' in body['message']
+        assert _file_sha(path) == sha
+
+    def test_bad_action(self, client_seeded, seeded_v5):
+        """校验 #3：非法动作 → BAD_ACTION（ask_human 走既有工具，D7）。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        body = _body(_propose(client_seeded, t['id'], 'ask_human', '', '?'))
+        assert body['code'] == 400 and 'BAD_ACTION' in body['message']
+
+    def test_insert_not_allowed(self, client_seeded, seeded_v5):
+        """校验 #4 反例：insert 目标不在 allowed（自检在 plan 里）→ TARGET_NOT_ALLOWED。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        body = _body(_propose(client_seeded, t['id'], 'insert', '自检', '跳步'))
+        assert body['code'] == 400 and 'TARGET_NOT_ALLOWED' in body['message']
+
+    def test_follow_readonly_d9(self, client_seeded, seeded_v5):
+        """D8/D9：follow 只读不落痕——返回 plan 首道未签工序，哈希不变。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        _sign(tid, '提出', 'proposer')
+        _sign(tid, '制作', 'developer')
+        path = store.ticket_path(tid)
+        sha = _file_sha(path)
+        body = _body(_propose(client_seeded, tid, 'follow'))
+        assert body['code'] == 200
+        assert body['data'] == {'accepted': True, 'action': 'follow',
+                                'target': '', 'next_step': '自检'}
+        assert 'deviation_id' not in body['data']
+        assert _file_sha(path) == sha                       # follow 不写（D8）
+        assert store.load_ticket(tid)['deviations'] == []
+
+    def test_deviation_limit_21st(self, client_seeded, seeded_v5):
+        """D13/反向：第 21 次偏离 → DEVIATION_LIMIT 零写入。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        tk = store.load_ticket(tid)
+        tk['deviations'] = [{'id': 'dv_%02d' % i, 'action': 'insert',
+                             'from': '提出', 'to': '补测', 'reason': 'r%d' % i,
+                             'by': 'agent', 'at': '2026-11-02T10:00:%02d' % i}
+                            for i in range(20)]
+        store.save_ticket(tk)
+        path = store.ticket_path(tid)
+        sha = _file_sha(path)
+        body = _body(_propose(client_seeded, tid, 'insert', '补测', '再来一次'))
+        assert body['code'] == 400 and 'DEVIATION_LIMIT' in body['message']
+        assert 'ask_human' in body['message']               # 提示走提问工具
+        assert _file_sha(path) == sha
+        assert len(store.load_ticket(tid)['deviations']) == 20
+
+    def test_route_mode_locked(self, client_seeded, seeded_v5):
+        """D6/C3：建单时 route_mode 非法值拒绝；建后只能读（adaptive 落键）。"""
+        d = _mk_demand(client_seeded)
+        resp = client_seeded.post('/api/traveler/tickets', json={
+            'demand_id': d['id'], 'route': 'bugfix_v5',
+            'workspace': '/tmp/ws', 'route_mode': 'auto'})
+        assert resp.get_json()['code'] == 400 and 'BAD_ROUTE_MODE' in resp.get_json()['message']
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        assert store.load_ticket(t['id'])['route_mode'] == 'adaptive'
+        # fixed 缺省工单文件里不落 route_mode 键（老文件零 diff 噪声）
+        with open(store.ticket_path(_mk_ticket(client_seeded, _mk_demand(client_seeded, 'b')['id'], route_mode='fixed')['id']),
+                  'r', encoding='utf-8') as f:
+            assert 'route_mode' not in f.read()
+
+    def test_detail_api_paths(self, client_seeded, seeded_v5):
+        """D12：detail API 出 plan_path/actual_path/deviations（模板只渲染）。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        _propose(client_seeded, tid, 'insert', '补测', '覆盖不足')
+        body = _body(client_seeded.get('/api/traveler/tickets/%s' % tid))
+        data = body['data']
+        assert data['plan_path'] == ['提出', '制作', '自检', '专检', '收口']
+        assert data['actual_path'] == ['提出', '补测']
+        assert len(data['deviations']) == 1

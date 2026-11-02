@@ -13,7 +13,7 @@ from datetime import datetime
 from flask import Blueprint, render_template, request, redirect
 
 from extensions import db
-from domain import store
+from domain import plan, store
 from domain.stage import stage as calc_stage, STAGE_LABELS
 from runtime import dispatch
 from runtime import session_driver
@@ -390,6 +390,12 @@ def create_ticket():
     if not ok:
         return error_response('[%s] %s' % (code, message), 400)
 
+    # v1.5.1 P1（D6/C3）：route_mode 建单时定死、不可中途切换（缺省 fixed）
+    route_mode = (data.get('route_mode') or 'fixed').strip()
+    if route_mode not in plan.ROUTE_MODES:
+        return error_response('[BAD_ROUTE_MODE] route_mode 只能是 %s（建单后不可改）'
+                              % '/'.join(plan.ROUTE_MODES), 400)
+
     ticket = {
         'id': store.next_ticket_id(),
         'demand': demand['id'],
@@ -403,6 +409,8 @@ def create_ticket():
         'finished_at': '',
         'signatures': [],
         'transitions': [],
+        'route_mode': route_mode,
+        'deviations': [],
     }
     store.save_ticket(ticket)
 
@@ -426,7 +434,39 @@ def ticket_detail(ticket_id):
         'awaiting_human': store.awaiting_human(ticket),
         # D24：stage* 新增，status 保留在 ticket 里
         'stage': code, 'stage_label': label, 'stage_since': since,
+        # v1.5.1 P1（D12）：路径在后端算好，模板/回放脚本只渲染不重算
+        'plan_path': plan.plan_path(route or {}),
+        'actual_path': plan.actual_path(ticket, route or {}),
+        'deviations': ticket.get('deviations', []) or [],
     })
+
+
+@traveler_bp.route('/api/traveler/tickets/<ticket_id>/propose', methods=['POST'])
+def propose_ticket(ticket_id):
+    """计划漂移提议的 HTTP 镜像（v1.5.1 P1 · R1.2；与 MCP 同一实现）。
+
+    body {action: follow|jump|insert, target?, reason?}；拒绝零写入，
+    体码口径与 v1.5.0 一致（错误走 envelope code）。
+    """
+    data = request.get_json(silent=True) or {}
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return error_response('[TICKET_NOT_FOUND] 工单 %s 不存在' % ticket_id, 404)
+    route = store.load_route(ticket.get('route'))
+    if route is None:
+        return error_response('[ROUTE_NOT_FOUND] 路线 %s 不存在' % ticket.get('route'), 400)
+    try:
+        result = plan.propose(ticket, route,
+                              (data.get('action') or '').strip(),
+                              (data.get('target') or '').strip(),
+                              (data.get('reason') or '').strip())
+    except plan.ProposeRejected as e:
+        msg = '[%s] %s' % (e.code, e.message)
+        if e.detail:
+            msg = '%s：%s' % (msg, e.detail)
+        return error_response(msg, 400)
+    return success_response(result, '偏离已接受' if result.get('deviation_id')
+                            else '下一道计划工序')
 
 
 # ─── 会话调度（R2.x，v1.4.0 P2） ──────────────────────
