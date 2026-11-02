@@ -158,6 +158,7 @@
 (function () {
     var ticketId = {{ ticket_id | tojson }};
     var ticket = null, route = null, demand = null, chats = [], roles = [];
+    var planPath = [], actualPath = [], deviations = [];  // P1/R1.4：后端算好的双线（D12，JS 只渲染）
     var stageCode = '', stageLabel = '';  // P3（R3.6/D24）：stage 口径，标签来自 stage()
     var awaitingHuman = null;
     var awaitOptions = [];
@@ -197,6 +198,9 @@
     function loadAll() {
         fetchJSON('/api/traveler/tickets/' + ticketId).then(function (res) {
             ticket = res.data.ticket; route = res.data.route; demand = res.data.demand; chats = res.data.chats || [];
+            planPath = res.data.plan_path || [];               // P1/R1.4（D12）
+            actualPath = res.data.actual_path || [];
+            deviations = res.data.deviations || [];
             stageCode = res.data.stage || '';
             stageLabel = res.data.stage_label || ticket.status || '';
             awaitingHuman = res.data.awaiting_human || null;
@@ -268,6 +272,7 @@
         var tok = totalTokens();
         var meta = (route ? route.route + '@v' + route.version : '') +
             (ticket.workspace ? ' · ' + ticket.workspace : '') +
+            ' · 模式：' + (ticket.route_mode === 'adaptive' ? '自适应' : '固定') +
             ' · ' + totalDuration() +
             ' · tokens ' + (tok >= 1000 ? (tok / 1000).toFixed(1) + 'k' : tok);
         q('#tr-meta').textContent = meta;
@@ -367,11 +372,26 @@
 
     function renderFlow() {
         var steps = (route && route.steps) || [];
+        // P1/R1.4：双线渲染——计划未走=plan-line（灰虚线），实际走到=actual-line（实线）；
+        // 未走的计划外工序不渲染（allowed 工艺只有被走到才出现）。路径全取后端（D12）。
+        var planSet = {}, actualSet = {};
+        planPath.forEach(function (id) { planSet[id] = true; });
+        actualPath.forEach(function (id) { actualSet[id] = true; });
         var html = '';
         steps.forEach(function (s) {
+            var inPlan = !!planSet[s.id], inActual = !!actualSet[s.id];
+            if (!inPlan && !inActual) return;          // 未走的计划外工序不渲染
             var state = stepState(s.id);
             var rounds = stepChats(s.id).length;
             var check = state === 'done' ? '<span class="tr-step-check">✓</span>' : '';
+            var dev = '';
+            if (inActual && !inPlan) {                  // 偏离工序：每次偏离一枚 ⇢，hover 出 action+reason
+                deviations.forEach(function (d) {
+                    if (d.to !== s.id) return;
+                    dev += '<span class="tr-deviate" title="' +
+                        esc(d.action + '：' + (d.reason || '')) + '">⇢</span>';
+                });
+            }
             var flag = '';
             if (state === 'skipped') {
                 var sk = stepSignatures(s.id).filter(function (x) { return x.kind === 'skip'; })[0];
@@ -382,10 +402,10 @@
                 flag = '<div class="tr-step-flag" style="color:var(--wk-amber,#D97706)">需人工判断</div>';
             }
             if (gateOverridden(s.id)) flag += '<div class="tr-step-flag gate">门禁未过</div>';
-            html += '<div class="tr-step ' + state + '">' +
+            html += '<div class="tr-step ' + state + ' ' + (inActual ? 'actual-line' : 'plan-line') + '">' +
                 '<span class="dot"></span>' +
                 '<div class="tr-step-main">' +
-                    '<div class="tr-step-id">' + esc(s.id) + check + '</div>' +
+                    '<div class="tr-step-id">' + esc(s.id) + dev + check + '</div>' +
                     '<div class="tr-step-actor">' + esc(roleName(s.role || s.actor || '')) + '</div>' +
                     (rounds > 1 ? '<div class="tr-step-rounds">' + rounds + ' 轮</div>' : '') +
                     flag +
@@ -423,7 +443,15 @@
                 '▾ 主对话（调度） <a href="/traveler/chat/' + root.id + '" target="_blank" style="color:var(--wk-teal,#0D9488);font-size: var(--fs-aux)">全文</a></div>';
         }
         var steps = (route && route.steps) || [];
+        var DEV_LABEL = { insert: '插入', jump: '跳转', follow: '跟随' };
         steps.forEach(function (s) {
+            // P1/R1.4：偏离事件单独一类节点（⇢ 插入 补测（理由：…）），挂在目标工序前
+            deviations.forEach(function (d) {
+                if (d.to !== s.id) return;
+                html += '<div class="tr-tree-node tr-tree-deviate">⇢ ' +
+                    esc(DEV_LABEL[d.action] || d.action) + ' ' + esc(d.to) +
+                    '（理由：' + esc(d.reason || '未注明') + '）</div>';
+            });
             var scs = stepChats(s.id);
             if (scs.length === 0) return;
             scs.forEach(function (c, i) {

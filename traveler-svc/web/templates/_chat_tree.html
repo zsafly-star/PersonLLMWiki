@@ -16,5 +16,8 @@
     .v-need_human { color: var(--wk-amber, #D97706); }
     .v-none { color: var(--color-muted, #94A3B8); }
     .tr-tree-node .gate-badge { color: var(--wk-red, #DC2626); font-weight: 700; }
+    /* v1.5.1 P1（R1.4）：偏离事件节点——信息性展示，不可点选 */
+    .tr-tree-node.tr-tree-deviate { color: var(--wk-teal, #0D9488); cursor: default; }
+    .tr-tree-node.tr-tree-deviate:hover { background: transparent; }
 </style>
 <aside class="tr-tree-col" id="tr-tree"><div class="am-loading">加载中…</div></aside>

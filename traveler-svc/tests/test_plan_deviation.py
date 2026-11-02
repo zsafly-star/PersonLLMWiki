@@ -343,3 +343,61 @@ class TestProposeMCP:
         assert is_error
         assert data['code'] == 'NOT_ADAPTIVE'
         assert _file_sha(path) == sha                       # 零写入
+
+
+# ─── R1.4/R1.5（A5）：UI 双线数据 + 打印偏离记录 ───────────────
+
+_TPL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        '..', 'web', 'templates')
+
+
+def _tpl(name):
+    with open(os.path.join(_TPL_DIR, name), encoding='utf-8') as f:
+        return f.read()
+
+
+class TestA5UI:
+    def test_a5_print_three_deviation_rows(self, client_seeded, seeded_v5):
+        """A5：3 次偏离 → 打印「计划偏离记录」3 行（from/to/action/reason/at）；
+        API 双线数据齐（计划 5 步 + 实际 4 步 + 3 条偏离）。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'], route_mode='adaptive')
+        tid = t['id']
+        _propose(client_seeded, tid, 'insert', '补测', '单测覆盖不足')
+        _propose(client_seeded, tid, 'insert', '写文档', '变更未记录')
+        _propose(client_seeded, tid, 'jump', '制作', '回到制作重跑')
+
+        data = _body(client_seeded.get('/api/traveler/tickets/%s' % tid))['data']
+        assert data['plan_path'] == ['提出', '制作', '自检', '专检', '收口']
+        assert data['actual_path'] == ['提出', '补测', '写文档', '制作']
+        assert len(data['deviations']) == 3
+
+        html = client_seeded.get('/traveler/ticket/%s/print' % tid)\
+            .get_data(as_text=True)
+        assert '计划偏离记录' in html
+        assert html.count('deviate-row') == 3
+        assert '单测覆盖不足' in html and '变更未记录' in html
+
+    def test_a5_no_deviation_section_hidden(self, client_seeded, seeded_v5):
+        """A5-反：无偏离工单 → 打印不渲染「计划偏离记录」节（安静优先）。"""
+        d = _mk_demand(client_seeded)
+        t = _mk_ticket(client_seeded, d['id'])
+        html = client_seeded.get('/traveler/ticket/%s/print' % t['id'])\
+            .get_data(as_text=True)
+        assert '计划偏离记录' not in html
+        assert 'deviate-row' not in html
+
+    def test_a5_template_hooks(self):
+        """R1.4/D12：模板钩子——双线类/⇢ 徽章/模式行齐全；
+        路径取 res.data.plan_path|actual_path（JS 不重算路径）。"""
+        src = _tpl('traveler.html')
+        assert 'plan_path' in src and 'actual_path' in src   # D12 后端取数
+        assert 'plan-line' in src and 'actual-line' in src   # 双线
+        assert 'tr-deviate' in src and '⇢' in src            # 偏离徽章 + 树节点
+        assert '模式：' in src and '自适应' in src            # 工单头模式行
+        assert 'tr-tree-deviate' in src                      # 会话树偏离节点
+        assert 'resolveJumpTo' in src                        # 既有逻辑未被破坏
+        css = _tpl('_route_map.html')
+        assert 'plan-line' in css and 'tr-deviate' in css
+        assert 'tr-tree-deviate' in _tpl('_chat_tree.html')
+        assert 'deviate-row' in _tpl('ticket_print.html')

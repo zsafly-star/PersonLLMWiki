@@ -81,6 +81,27 @@
             </tbody>
         </table>
 
+        {# v1.5.1 P1（R1.5）：计划偏离记录——无偏离整节不渲染（安静优先，09 清单原则 6） #}
+        {% if ticket.deviations %}
+        <h2>计划偏离记录</h2>
+        <table>
+            <thead>
+                <tr><th style="width:14%">从</th><th style="width:14%">到</th><th style="width:12%">动作</th><th style="width:34%">理由</th><th style="width:26%">时间</th></tr>
+            </thead>
+            <tbody>
+                {% for d in ticket.deviations %}
+                <tr class="deviate-row">
+                    <td>{{ d.from }}</td>
+                    <td>{{ d.to }}</td>
+                    <td>{{ {'insert': '插入', 'jump': '跳转', 'follow': '跟随'}.get(d.action, d.action) }}</td>
+                    <td>{{ d.reason }}</td>
+                    <td>{{ d.at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
         <h2>结论与会话</h2>
         <table>
             <thead>
