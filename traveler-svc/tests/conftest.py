@@ -48,12 +48,49 @@ def seed_bugfix(home):
                        f, allow_unicode=True, sort_keys=False)
 
 
+# v1.5.1 P1：bugfix_v5（plan 5 步 + allowed 3 可选工艺），与 seed/routes/bugfix_v5.yaml 同构
+BUGFIX_V5_OPTIONAL = [
+    {'id': '补测', 'type': '制作', 'role': 'developer', 'optional': True,
+     'exit': '补齐缺失测试并自跑绿', 'on': {'pass': '自检', 'fail': '制作'}},
+    {'id': '写文档', 'type': '制作', 'role': 'developer', 'optional': True,
+     'exit': '更新变更文档', 'on': {'pass': '专检', 'fail': '制作'}},
+    {'id': '复查', 'type': '检验', 'role': 'inspector', 'optional': True,
+     'exit': '独立复查一次改动', 'on': {'pass': '收口', 'fail': '制作',
+                                        'need_human': 'pause'}},
+]
+
+
+def seed_bugfix_v5(home):
+    """在 seed_bugfix 之上加 bugfix_v5 路线（v5：plan/allowed）。"""
+    from settings import Config
+    if not os.path.isdir(os.path.join(home, 'routes')):
+        seed_bugfix(home)
+    with open(os.path.join(home, 'routes', 'bugfix_v5.yaml'), 'w',
+              encoding='utf-8') as f:
+        yaml.safe_dump({
+            'route': 'bugfix_v5', 'version': 5, 'title': 'bugfix_v5',
+            'workspace_required': True,
+            'plan': ['提出', '制作', '自检', '专检', '收口'],
+            'allowed': ['补测', '写文档', '复查'],
+            'steps': BUGFIX_STEPS + BUGFIX_V5_OPTIONAL,
+        }, f, allow_unicode=True, sort_keys=False)
+    return Config.TRAVELER_PATH
+
+
 @pytest.fixture
 def seeded(app_full):
     """app_full 基础上播种 4 角色 + bugfix 路线（P4：需要建票的用例用）。"""
     from settings import Config
     seed_bugfix(Config.TRAVELER_PATH)
     return app_full
+
+
+@pytest.fixture
+def seeded_v5(seeded):
+    """seeded 基础上再加 bugfix_v5 路线（v1.5.1 P1 计划漂移用例共用）。"""
+    from settings import Config
+    seed_bugfix_v5(Config.TRAVELER_PATH)
+    return seeded
 
 
 @pytest.fixture

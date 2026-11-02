@@ -1,0 +1,75 @@
+# v1.5.1 P1（D10/R1.1）：第一条 v5 样例路线——plan 5 步 + allowed 3 个可选工艺。
+# 计划工序定义照 bugfix.yaml（on 表照抄）；可选工艺须 optional: true 且带 on
+# （§11.1 校验第 4 条：v5 的 steps 必须仍带 on，旧判据不变）。
+route: bugfix_v5
+version: 5
+title: 代码改动（计划可漂移，自适应模式样例）
+workspace_required: true
+plan: [提出, 制作, 自检, 专检, 收口]
+allowed: [补测, 写文档, 复查]
+steps:
+  - id: 提出
+    type: 开卡
+    role: proposer
+    exit: "§1 齐全 + 验收判据 A1..An 可执行"
+    on:
+      pass: 制作
+      fail: 提出
+      need_human: pause
+  - id: 制作
+    type: 制作
+    role: developer
+    exit: "delivered + evidence"
+    gate: [合同, pytest, 拒绝用例]
+    on:
+      pass: 自检
+      fail: 提出
+  - id: 自检
+    type: 自检
+    role: developer
+    exit: "自跑绿"
+    on:
+      pass: 专检
+      fail: 制作
+  - id: 专检
+    type: 检验
+    role: inspector
+    gate: [独立通道, 黄金值]
+    on:
+      pass: 收口
+      fail: 制作
+      rework: 制作
+      need_human: pause
+  - id: 收口
+    type: 收口
+    role: system
+    exit: "写 INDEX + 置 verified"
+    on:
+      pass: done
+      fail: 专检
+  # ── allowed：可被 insert 的可选工艺（只能由 agent 提议插入，不在 plan 里） ──
+  - id: 补测
+    type: 制作
+    role: developer
+    optional: true
+    exit: "补齐缺失测试并自跑绿"
+    on:
+      pass: 自检
+      fail: 制作
+  - id: 写文档
+    type: 制作
+    role: developer
+    optional: true
+    exit: "更新变更文档"
+    on:
+      pass: 专检
+      fail: 制作
+  - id: 复查
+    type: 检验
+    role: inspector
+    optional: true
+    exit: "独立复查一次改动"
+    on:
+      pass: 收口
+      fail: 制作
+      need_human: pause

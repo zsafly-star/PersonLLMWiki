@@ -321,6 +321,13 @@ def _resolve_ticket_input(data):
     if not ok:
         return False, code, detail or '路线校验失败', None, None
 
+    # v1.5.1 P1（R1.1）：v5 路线加验 plan/allowed（v3/v4 归一化结果天然满足）
+    if isinstance(route.get('version'), int) and route['version'] >= 5:
+        ok, code, detail = store.validate_route_plan(
+            route['route'], route.get('plan'), route.get('allowed'), route['steps'])
+        if not ok:
+            return False, code, detail or '路线校验失败', None, None
+
     if route.get('workspace_required') and not workspace:
         return False, 'WORKSPACE_REQUIRED', '该路线要求填写目标仓库', None, None
 

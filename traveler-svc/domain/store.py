@@ -136,7 +136,11 @@ def _parse_front_matter_file(path):
 def load_route(route_ref):
     """加载路线。route_ref 形如 'bugfix' 或 'bugfix@v3'。
 
-    返回 {route, version, title, workspace_required, steps}；不存在返回 None。
+    返回 {route, version, title, workspace_required, steps, plan, allowed}；
+    不存在返回 None。
+
+    v1.5.1 P1（D10）：v5 路线直取 plan/allowed；v3/v4 归一化为
+    plan = [s.id for s in steps]、allowed = []（老文件不改造）。
     """
     if not route_ref:
         return None
@@ -152,12 +156,21 @@ def load_route(route_ref):
     steps = data.get('steps') or []
     if not isinstance(steps, list):
         steps = []
+    version = data.get('version', 1)
+    if isinstance(version, int) and version >= 5:
+        plan = [str(x) for x in (data.get('plan') or [])]
+        allowed = [str(x) for x in (data.get('allowed') or [])]
+    else:
+        plan = [s.get('id') for s in steps]
+        allowed = []
     return {
         'route': data.get('route', name),
-        'version': data.get('version', 1),
+        'version': version,
         'title': data.get('title', ''),
         'workspace_required': bool(data.get('workspace_required', False)),
         'steps': steps,
+        'plan': plan,
+        'allowed': allowed,
     }
 
 
@@ -250,6 +263,42 @@ def validate_route(route_name, steps, roles=None):
                     return (False, 'ROUTE_BAD_TARGET',
                             f'工序「{s.get("id")}」的 {verdict} 目标「{target}」不在本路线')
 
+    return True, None, None
+
+
+def validate_route_plan(route_name, plan, allowed, steps):
+    """v5 计划校验（v1.5.1 P1 · R1.1/§11.1，建单时与 validate_route 一起跑）。
+
+    1. plan 非空且每个 id 在 steps 里（PLAN_BAD_TARGET）；
+    2. plan 里的工序不许 optional: true（PLAN_HAS_OPTIONAL）；
+    3. allowed 每个 id 在 steps 里且该 step optional: true（ALLOWED_NOT_OPTIONAL）。
+
+    v3/v4 归一化结果（plan=steps[].id、allowed=[]）天然满足，调用方只对
+    version>=5 触发——patrol 的 optional 开卡在 v3 下不受本函数管辖。
+    返回 (ok, code, detail)。
+    """
+    steps = steps or []
+    step_map = {}
+    for s in steps:
+        if isinstance(s, dict):
+            step_map[s.get('id')] = s
+    if not plan:
+        return (False, 'PLAN_BAD_TARGET', '路线「%s」的 plan 为空（v5 必须声明计划工序）'
+                % route_name)
+    for sid in plan:
+        if sid not in step_map:
+            return (False, 'PLAN_BAD_TARGET',
+                    'plan 工序「%s」不在 steps 里' % sid)
+        if step_map[sid].get('optional'):
+            return (False, 'PLAN_HAS_OPTIONAL',
+                    'plan 工序「%s」不许 optional（计划内工序必走）' % sid)
+    for sid in (allowed or []):
+        if sid not in step_map:
+            return (False, 'ALLOWED_NOT_OPTIONAL',
+                    'allowed 工序「%s」不在 steps 里' % sid)
+        if not step_map[sid].get('optional'):
+            return (False, 'ALLOWED_NOT_OPTIONAL',
+                    'allowed 工序「%s」必须声明 optional: true' % sid)
     return True, None, None
 
 
@@ -496,6 +545,10 @@ def load_ticket(ticket_id):
         'finished_at': meta.get('finished_at', ''),
         'signatures': meta.get('signatures') if isinstance(meta.get('signatures'), list) else [],
         'transitions': meta.get('transitions') if isinstance(meta.get('transitions'), list) else [],
+        # v1.5.1 P1（D6/C3）：route_mode 建单锁定，缺省 fixed（老工单读入即 fixed）
+        'route_mode': meta.get('route_mode') if meta.get('route_mode') in ('fixed', 'adaptive') else 'fixed',
+        # v1.5.1 P1（D8）：计划偏离记录；老工单没有 → []
+        'deviations': meta.get('deviations') if isinstance(meta.get('deviations'), list) else [],
         # §12.3：MCP 工具写入的两个可选列表字段；老工单没有 → []，不报错
         'attention': meta.get('attention') if isinstance(meta.get('attention'), list) else [],
         'attachments': meta.get('attachments') if isinstance(meta.get('attachments'), list) else [],
@@ -524,6 +577,10 @@ def save_ticket(ticket):
         'finished_at': ticket.get('finished_at', ''),
         'signatures': ticket.get('signatures', []) or [],
         'transitions': ticket.get('transitions', []) or [],
+        # v1.5.1 P1：route_mode 仅 adaptive 落键（fixed 是缺省，不落键减少老文件
+        # diff 噪声，与 assignment 同法；load 读回对称）；deviations 缺省写 []
+        'route_mode': ticket.get('route_mode') if ticket.get('route_mode') == 'adaptive' else None,
+        'deviations': ticket.get('deviations', []) or [],
         # §12.3：可选列表字段，缺省写 []（load 读回对称）
         'attention': ticket.get('attention', []) or [],
         'attachments': ticket.get('attachments', []) or [],
