@@ -25,7 +25,7 @@ python -m app          # 默认 http://127.0.0.1:8091
 数据根布局（真源划分，PRD §3.1）：
 
 - 文件真源：`roles/*.yaml`、`routes/*.yaml`、`demands/*.md`、`tickets/*.md`（首次启动为空时从 `seed/` 播种）
-- DB 真源：`traveler.db` 中 `traveler_chat` / `traveler_event` 两表
+- DB 真源：`traveler.db` 中 `traveler_chat` / `traveler_event` / `traveler_job` 三表
 
 ## 从 PLW 导入历史数据
 
@@ -76,14 +76,65 @@ python tools/import_from_plw.py --plw-home <dir>   # 指定 PLW 数据根
 | run | `traveler_verdict` / `traveler_ask_human` / `traveler_next_step` | 交结论（独立检验角色校验，错误零写入）/ 向人提问 / 看下一道 |
 | inspect | `traveler_rejections` | 查退回/重做记录 |
 
-`tools/list` 按工单状态分组暴露（R2.5）：会话未绑定 → 全 7 个；`person_answer`（有未决
-attention）→ core+inspect；`working`/`idle` → core+run+inspect。首个带 `ticket_id` 的
-工具调用即绑定会话，分组变化经 SSE `tools/list_changed` 通知。
+`tools/list` 按工单 stage 分组暴露（P3/D23，状态源 `domain/stage.py::stage()`）：
+会话未绑定 → 全 7 个；`person_*` / `closed` → core+inspect（不做结论，只看与登记）；
+`queued` / `idle` / `working` → core+run+inspect。首个带 `ticket_id` 的工具调用即绑定
+会话，分组变化经 SSE `tools/list_changed` 通知。4 个只读工具（`context` / `next_step` /
+`rejections` / `status`）在 `tools/list` 带 `annotations.readOnlyHint: true`；`traveler_context`
+的 `role` 块含 `can_write` / `forbidden` / `skills_allowed`（角色约束走结构化上下文，
+不回填子会话 prompt）；`traveler_attach` 接受可选 `chat_id`，登记的
+`attachments[].by` 记 `chat_id`（缺省 `mcp`）。
 
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `TRAVELER_MCP_TOKEN` | 未设 | 设了才要求 `Authorization: Bearer <token>`（否则 401）；只绑 127.0.0.1，禁止 0.0.0.0 |
 | `TRAVELER_MCP_META` | 未设 | `=1` 时元工具 `traveler_tools`/`traveler_invoke` 进 `tools/list`；不开也始终能 `tools/call`（能调到全部 7 个的兜底口径） |
+
+## stage 状态口径（v1.5.0 P3）
+
+工单的对外状态只有一套推导：`domain/stage.py::stage(ticket)`（纯函数、只读），
+UI / API / 打印 / MCP 分组全取它。`ticket.status` 收敛为
+`confirmed / verified / cancelled`（旧文件读到 `running|paused` 读入时归一为
+`confirmed`，不改文件）；执行中的表达交给 stage。
+
+判定表（自上而下首个命中）：
+
+| stage | 条件 | 标签 |
+|---|---|---|
+| `closed` | `status ∈ {verified, cancelled}` | 已收口 / 已取消 |
+| `person_delivery` | 最近一次 `deliver` job 失败未清除（`ticket['delivery_failed']`） | 投递失败 |
+| `person_answer` | 存在未解决 attention（`invariant` 类除外） | 待人工判断 |
+| `person_review` | 最新 report == `ready` | 待验收 |
+| `person_blocked` | 最新 report ∈ {`blocked`,`failed`} 且其后无更新的 `by=manual` 签；未决 `invariant` attention 同落此 | 阻塞 · 失败 |
+| `queued` | 无 `assignment` 或 `assignment.state == 'pending'` | 排队中 |
+| `idle` | 最新 report == `waiting` 或 `assignment.state == 'ended'` | 等待触发 |
+| `working` | 其余（`assignment.state == 'running'`） | 执行中 |
+
+收口前强制四不变量（`domain/invariants.py`，违例 → 不写 `verified`，落
+`attention(kind='invariant')` 停在 `person_blocked`，MCP 与 HTTP 同码
+`INVARIANT_VIOLATED{code,detail}`）：`independent_check`（检验角色 ≠ 最近制作签角色）、
+`verdict_per_step`（无空签）、`human_gate`（need_human 都有已解决 attention）、
+`traceable`（current_step 变化都有 transition）。
+
+## job 排查（v1.5.0 P3）
+
+派发 / 投递 / 续跑先进 `traveler_job` 表再执行（存储先行，强杀可重试）。
+单线程消费者按 `kind` 分组、组内 `id` 升序保序；失败按 2→4→8…60s 退避重试，
+连续 3 次失败标 `failed`；`deliver` 类连续 3 次失败会把 `delivery_failed` 写进
+工单（stage 落 `person_delivery`，UI 出问题条），下次投递成功即清除。
+
+```bash
+# 查看积压/失败作业（state ∈ pending/done/failed；待重试的 attempts>0，payload 为 JSON）
+sqlite3 ~/.traveler/traveler.db \
+  "select id,kind,ticket_id,step,state,attempts,next_at from traveler_job order by id desc limit 20"
+
+# 重放一条 failed 作业（改回 pending 即被消费者接管；同 (kind,ticket,step) 只允许一条 pending）
+sqlite3 ~/.traveler/traveler.db \
+  "update traveler_job set state='pending',attempts=0,next_at=datetime('now','localtime') where id=<id>"
+
+# 观察 delivery_failed 工单（对应 stage=person_delivery）
+sqlite3 ~/.traveler/traveler.db "select ticket_id,detail from traveler_job where kind='deliver' and state='failed'"
+```
 
 ## 测试
 
@@ -92,11 +143,10 @@ cd traveler-svc
 python -m pytest -q
 ```
 
-## 还没做（P3 范围，另发指令）
+## 还没做
 
-- stage / attention / job / 不变量四机制（P3；P2 用临时状态源 `_p2_state()` 驱动
-  工具分组，P3 落 `stage()` 时只改这一处取数）
 - cron 执行器：`schedule` 落库 + 校验语义保留（AutomationTask 表），但 APScheduler
   执行器属 PLW 自动化模块，本服务不实现，挂定时的工单不会被本服务自动拉起
 - `ops_attention` 只保留卡死工单待处理项；PLW 域的 wiki 审批 / 公共库同步 / 编译失败
   三类条目仍留在 PLW 侧
+- API 响应里 `status` 与 `stage*` 并存一版（D24），下一版删 `status` 过渡字段
