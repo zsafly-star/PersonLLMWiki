@@ -116,6 +116,7 @@ class TestConsumeMessage:
     def test_flush_batch_and_events_back_to_same_chat(self, seeded, monkeypatch):
         """消费：水位后消息拼一次 prompt（两条一轮 flush），结果回同一 chat。"""
         from runtime import dsh
+        runner = self._stopped_runner(seeded)  # 先停后台消费者再入队（消竞态）
         tid, cs = _mk_ticket_with_running_chat(seeded)
         client = seeded.test_client()
         _post_msg(client, tid, '先跑单测')
@@ -161,9 +162,9 @@ class TestConsumeMessage:
                     'dsh_session_id': session_id, 'session_not_exist': False}
 
         monkeypatch.setattr(dsh, 'run_headless_json', fake_run)
+        runner = self._stopped_runner(seeded)  # 先停后台消费者再入队（消竞态）
         tid, cs = _mk_ticket_with_running_chat(seeded)
         _post_msg(seeded.test_client(), tid, 'hello')
-        runner = self._stopped_runner(seeded)
         with seeded.app_context():
             runner.tick()
             rjs = [j for j in _all_jobs() if j['kind'] == 'reply']
@@ -179,9 +180,9 @@ class TestConsumeMessage:
                     'dsh_session_id': session_id, 'session_not_exist': True}
 
         monkeypatch.setattr(dsh, 'run_headless_json', fake_run)
+        runner = self._stopped_runner(seeded)  # 先停后台消费者再入队（消竞态）
         tid, cs = _mk_ticket_with_running_chat(seeded)
         _post_msg(seeded.test_client(), tid, 'hello')
-        runner = self._stopped_runner(seeded)
         with seeded.app_context():
             assert runner.tick() == 1
             chat = session_driver.get_chat(cs)
