@@ -453,7 +453,8 @@ class TestTabs:
         assert t1['id'] in html and t2['id'] in html
 
     def test_ticket_detail_inline_has_tabs_and_back(self, client_full):
-        """A3：?tab=run&ticket=TNNN 渲染执行页，tab bar 仍在，返回列表保留 stage。"""
+        """A3：?tab=run&ticket=TNNN 渲染执行页，tab bar 仍在，返回列表保留
+        stage（P4/R4.2：URL 用领域词标签，响应不出 stage 码）。"""
         _seed()
         d = _create_demand(client_full)
         t = _create_ticket(client_full, d['id'])
@@ -462,7 +463,7 @@ class TestTabs:
         html = resp.data.decode('utf-8')
         assert t['id'] in html
         assert 'tr-tabs' in html  # tab bar 仍在
-        assert '/traveler?tab=run&stage=closed' in html  # 返回列表保留筛选态
+        assert '/traveler?tab=run&stage=已收口' in html  # 返回列表保留筛选态（标签）
 
     def test_print_has_no_tabs(self, client_full):
         """A4：打印页无 tablist/tr-tabs/?tab= 链接，无按钮。"""

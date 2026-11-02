@@ -25,20 +25,22 @@
     .tk-row-time { font-size: var(--fs-aux); color: var(--color-muted, #64748B); text-align: right; min-width: 90px; }
 
     .tk-status { display: inline-block; padding: 2px 10px; border-radius: 11px; font-size: var(--fs-aux); font-weight: 600; min-width: 48px; text-align: center; }
-    .st-working { background: var(--wk-amber, #D97706); color: #fff; }
-    .st-queued { background: #94A3B8; color: #fff; }
+    /* P4（R4.2 原则4）：徽标类名用语义桶（stage 码不出现在响应里） */
+    .st-run { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-wait { background: #94A3B8; color: #fff; }
     .st-idle { background: #64748B; color: #fff; }
-    .st-closed { background: var(--wk-green, #059669); color: #fff; }
-    .st-person_delivery { background: var(--wk-red, #DC2626); color: #fff; }
-    .st-person_answer { background: var(--wk-amber, #D97706); color: #fff; }
-    .st-person_review { background: #7C3AED; color: #fff; }
-    .st-person_blocked { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-done { background: var(--wk-green, #059669); color: #fff; }
+    .st-alert { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-attention { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-review { background: #7C3AED; color: #fff; }
 
     .tk-empty { padding: 60px 20px; text-align: center; color: var(--color-muted, #64748B); font-size: var(--fs-body); }
     .tk-empty a { color: var(--wk-teal, #0D9488); text-decoration: none; }
 </style>
 
-{# P3（R3.6/D24）：chips 与行状态一律 stage 口径；标签不硬编（来自 stage()）#}
+{# P3（R3.6/D24）：chips 与行状态一律 stage 口径；标签不硬编（来自 stage()）。
+   P4（R4.2 原则4）：chips 链接与行徽标只输出领域词/语义桶——stage 码只在这
+   个不输出的元组与服务端过滤里流转 #}
 {% set chips = [
   ('working', '执行中'),
   ('person_answer', '待人工判断'),
@@ -50,6 +52,13 @@
   ('closed', '已收口'),
   ('all', '全部'),
 ] %}
+{% set stage_cls = {
+  'working': 'run', 'queued': 'wait', 'idle': 'idle', 'closed': 'done',
+  'person_review': 'review', 'person_answer': 'attention',
+  'person_delivery': 'alert', 'person_blocked': 'alert',
+} %}
+{% set label_of = dict(chips) %}
+{% set back_stage = label_of.get(stage, stage) %}
 
 <div class="tk-page">
     {% include '_traveler_tabs.html' %}
@@ -60,16 +69,16 @@
         </div>
         <div class="tk-chips">
             {% for key, label in chips %}
-                <a class="tk-chip {% if stage == key %}is-active{% endif %}" href="/traveler?tab=run&stage={{ key }}">{{ label }} <b>{{ stage_counts.get(key, 0) }}</b></a>
+                <a class="tk-chip {% if stage == key %}is-active{% endif %}" href="/traveler?tab=run&stage={{ label }}">{{ label }} <b>{{ stage_counts.get(key, 0) }}</b></a>
             {% endfor %}
         </div>
     </header>
     <main class="tk-body">
         {% if tickets %}
             {% for t in tickets %}
-            <a class="tk-row" href="/traveler?tab=run&ticket={{ t.id }}&stage={{ stage }}">
+            <a class="tk-row" href="/traveler?tab=run&ticket={{ t.id }}&stage={{ back_stage }}">
                 <span class="tk-row-id">{{ t.id }}</span>
-                <span class="tk-status st-{{ t.stage }}">{{ t.stage_label }}</span>
+                <span class="tk-status st-{{ stage_cls.get(t.stage, 'wait') }}">{{ t.stage_label }}</span>
                 <div class="tk-row-main">
                     <div class="tk-row-title">{{ t.title or t.id }}</div>
                     <div class="tk-row-sub">{{ t.route }}@v{{ t.route_version }}</div>
