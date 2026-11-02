@@ -56,7 +56,7 @@ class TestInitialize:
         assert body['result']['protocolVersion'] == '2025-06-18'
         assert body['result']['capabilities']['tools']['listChanged'] is True
         assert body['result']['serverInfo']['name'] == 'traveler'
-        assert body['result']['serverInfo']['version'] == '0.2.0'
+        assert body['result']['serverInfo']['version'] == '0.3.0'
 
     def test_ping(self, client_full):
         sid = _init(client_full)
@@ -166,7 +166,7 @@ class TestServiceJson:
         assert data['path'] == '/mcp'
         assert data['url'] == 'http://%s:%s/mcp' % (
             Config.TRAVELER_SVC_HOST, Config.TRAVELER_SVC_PORT)
-        assert data['version'] == '0.2.0'
+        assert data['version'] == '0.3.0'
         assert data['tools'] == 7
 
         with open(path, 'r', encoding='utf-8') as f:

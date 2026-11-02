@@ -143,6 +143,25 @@ cd traveler-svc
 python -m pytest -q
 ```
 
+## 发布与升级（v1.5.0 P4）
+
+发布物只有一个 zip；**不做自动升级**（PRD §8）——升级 = 解压新版 zip 到新目录后重跑，
+代码目录与数据根分离，数据不受影响。
+
+```bash
+cd traveler-svc
+python tools/build_zip.py        # 产出 dist/traveler-svc-<VERSION>.zip（当前 0.3.0）
+python tests/check_release.py    # A19 zip 机检：顶层 traveler-svc/、无缓存/日志/本地库、VERSION 无 BOM
+```
+
+- zip 顶层目录 `traveler-svc/`，含 `tests/` 与 `seed/`；排除 `__pycache__/`、
+  `.pytest_cache/`、`*.log`、本地 `traveler.db`（`dist/` 已被根 `.gitignore` 忽略）
+- 解压后即用：`cd traveler-svc && python -m app`（依赖与环境变量同上文「起服务」「数据根与端口」）
+- 数据根 `~/.traveler`（`TRAVELER_SVC_HOME` 可改）不属于发布物：非空不重新播种；
+  升级换代码目录即可，`traveler.db` 与 4 个文件目录原地保留
+- MCP 注册无需变更：`~/.traveler/mcp/service.json` 由服务启动时幂等重写（version 自动刷新），
+  七个工具名不变，外部发现逻辑照旧
+
 ## 还没做
 
 - cron 执行器：`schedule` 落库 + 校验语义保留（AutomationTask 表），但 APScheduler
