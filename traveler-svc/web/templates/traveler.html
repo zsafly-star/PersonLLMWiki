@@ -17,28 +17,20 @@
     .tr-back { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--color-border-light, #E2E8F0); color: var(--wk-ink, #1E293B); text-decoration: none; }
     .tr-back:hover { background: var(--wk-snow, #F8FAFC); border-color: var(--color-border, #334155); }
     .tr-btn:disabled { opacity: .5; cursor: not-allowed; }
-    /* P3（R3.6/D24）：状态徽标切 8 个 stage 类（与列表页一致，标签来自 stage()） */
+    /* P4（R4.2 原则4）：徽标类名用语义桶（stage 码只在 JS 常量里映射，响应不出内部码） */
     .tr-status { padding: 3px 10px; border-radius: 12px; font-size: var(--fs-aux); font-weight: 600; }
-    .st-working { background: var(--wk-amber, #D97706); color: #fff; }
-    .st-queued { background: #94A3B8; color: #fff; }
+    .st-run { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-wait { background: #94A3B8; color: #fff; }
     .st-idle { background: #64748B; color: #fff; }
-    .st-closed { background: var(--wk-green, #059669); color: #fff; }
-    .st-person_delivery { background: var(--wk-red, #DC2626); color: #fff; }
-    .st-person_answer { background: var(--wk-amber, #D97706); color: #fff; }
-    .st-person_review { background: #7C3AED; color: #fff; }
-    .st-person_blocked { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-done { background: var(--wk-green, #059669); color: #fff; }
+    .st-alert { background: var(--wk-red, #DC2626); color: #fff; }
+    .st-attention { background: var(--wk-amber, #D97706); color: #fff; }
+    .st-review { background: #7C3AED; color: #fff; }
 
     .tr-layout { display: flex; flex: 1; min-height: 0; }
 
-    /* 待人工横幅（v1.4.2 R1.3） */
-    .tr-awaiting { margin: 12px 20px 0; padding: 14px 16px; border: 1px solid var(--wk-amber, #D97706); border-left: 4px solid var(--wk-amber, #D97706); border-radius: 10px; background: #FFFBEB; }
-    .tr-awaiting-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
-    .tr-awaiting-badge { font-size: var(--fs-body); font-weight: 700; color: var(--wk-amber, #D97706); }
-    .tr-awaiting-step { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }
-    .tr-awaiting-role { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
-    .tr-awaiting-reason { font-size: var(--fs-body); color: var(--wk-stone, #475569); margin-bottom: 4px; }
-    .tr-awaiting-evidence { font-size: var(--fs-aux); color: var(--color-muted, #64748B); margin-bottom: 10px; }
-    .tr-awaiting-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    /* 待人工横幅（v1.4.2 R1.3；P4/R4.2 原则6：骨架与样式都由 JS 动态注入，
+       健康态页面响应不含告警横幅类名） */
 
     /* 每道工序耗时条（v1.4.2 R4.3） */
     .tr-usage-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 20px 0; }
@@ -46,6 +38,11 @@
     .tr-usage-label { min-width: 120px; }
     .tr-usage-track { flex: 1; height: 6px; border-radius: 3px; background: var(--color-border-light, #E2E8F0); overflow: hidden; }
     .tr-usage-fill { display: block; height: 100%; background: var(--wk-teal, #0D9488); border-radius: 3px; }
+
+    /* 续话扇出输入框（P4 · R4.1）：仅运行中会话渲染 */
+    .tr-composer { display: flex; gap: 8px; padding: 10px 20px 14px; border-top: 1px solid var(--color-border-light, #E2E8F0); align-items: flex-end; }
+    .tr-composer textarea { flex: 1; resize: vertical; min-height: 40px; max-height: 140px; padding: 8px 10px; border: 1px solid var(--color-border, #334155); border-radius: 8px; font: inherit; font-size: var(--fs-body); background: var(--wk-snow, #F8FAFC); color: var(--wk-ink, #1E293B); }
+    .tr-composer textarea:focus { outline: none; border-color: var(--wk-teal, #0D9488); }
 </style>
 
 <div class="tr-page">
@@ -65,17 +62,8 @@
     <!-- 每道工序耗时条（v1.4.2 R4.3，纯前端，无数据则隐藏） -->
     <div class="tr-usage-bar" id="tr-usage" style="display:none"></div>
 
-    <!-- 待人工横幅（P3/R3.3：attention 的 question/options 直连 decide） -->
-    <div class="tr-awaiting" id="tr-awaiting" style="display:none">
-        <div class="tr-awaiting-head">
-            <span class="tr-awaiting-badge">⏸ 待人工判断</span>
-            <span class="tr-awaiting-step" id="tr-awaiting-step"></span>
-            <span class="tr-awaiting-role" id="tr-awaiting-role"></span>
-        </div>
-        <div class="tr-awaiting-reason" id="tr-awaiting-reason"></div>
-        <div class="tr-awaiting-evidence" id="tr-awaiting-evidence"></div>
-        <div class="tr-awaiting-actions" id="tr-awaiting-actions"></div>
-    </div>
+    <!-- 待人工横幅占位（P3/R3.3 数据 + P4/R4.2 原则6：有 attention 时由
+         renderAwaitingBanner 动态注入，健康态页面零告警元素） -->
 
     <div class="tr-layout">
         {% include '_route_map.html' %}
@@ -199,6 +187,13 @@
         return r ? r.name : id;
     }
 
+    // P4（R4.2 原则4）：stage 码 → 语义桶类名（内部码只进 JS 常量，不进响应标签）
+    var STAGE_BUCKET = {
+        working: 'run', queued: 'wait', idle: 'idle', closed: 'done',
+        person_review: 'review', person_answer: 'attention',
+        person_delivery: 'alert', person_blocked: 'alert'
+    };
+
     function loadAll() {
         fetchJSON('/api/traveler/tickets/' + ticketId).then(function (res) {
             ticket = res.data.ticket; route = res.data.route; demand = res.data.demand; chats = res.data.chats || [];
@@ -269,7 +264,7 @@
     function renderHeader() {
         q('#tr-title').textContent = ticket.id + ' · ' + (demand ? demand.title : '');
         q('#tr-status').textContent = stageLabel;
-        q('#tr-status').className = 'tr-status st-' + stageCode;
+        q('#tr-status').className = 'tr-status st-' + (STAGE_BUCKET[stageCode] || 'wait');
         var tok = totalTokens();
         var meta = (route ? route.route + '@v' + route.version : '') +
             (ticket.workspace ? ' · ' + ticket.workspace : '') +
@@ -296,37 +291,47 @@
     }
 
     function renderAwaitingBanner() {
-        var el = q('#tr-awaiting');
-        if (!awaitingHuman) { el.style.display = 'none'; return; }
-        el.style.display = 'block';
+        // P4/R4.2 原则6：横幅整体动态注入/移除（含内联样式），健康态页面零告警元素
+        var old = q('#tr-awaiting');
+        if (old) old.remove();
+        if (!awaitingHuman) return;
         var stepId = awaitingHuman.step;
         var stepDef = stepDefOf(stepId);
         var sigs = stepSignatures(stepId);
         var sig = sigs[sigs.length - 1] || {};
+        var ev = sig.evidence || [];
+        if (!Array.isArray(ev)) ev = [ev];
+        var opts = awaitingHuman.options || [];
+        var actsHtml = '';
+        if (opts.length) {
+            // 有 options → 每个选项一键直连 decide（记偏离：action=pass + reason=选项）
+            awaitOptions = opts;
+            opts.forEach(function (label, i) {
+                actsHtml += '<button class="tr-btn' + (i === 0 ? ' tr-btn-primary' : '') +
+                    '" onclick="__tr.decideOption(' + i + ')">' + esc(label) + '</button>';
+            });
+        } else {
+            awaitOptions = [];
+            actsHtml = '<button class="tr-btn tr-btn-primary" onclick="__tr.decidePass()">通过</button>' +
+                '<button class="tr-btn" onclick="__tr.openFail()">退回（选工序+理由）</button>';
+        }
+        q('#tr-usage').insertAdjacentHTML('afterend',
+            '<div id="tr-awaiting" style="margin:12px 20px 0;padding:14px 16px;border:1px solid var(--wk-amber,#D97706);border-left:4px solid var(--wk-amber,#D97706);border-radius:10px;background:#FFFBEB">' +
+            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">' +
+            '<span style="font-size:var(--fs-body);font-weight:700;color:var(--wk-amber,#D97706)">⏸ 待人工判断</span>' +
+            '<span id="tr-awaiting-step" style="font-size:var(--fs-body);font-weight:600;color:var(--wk-ink,#1E293B)"></span>' +
+            '<span id="tr-awaiting-role" style="font-size:var(--fs-aux);color:var(--color-muted,#64748B)"></span>' +
+            '</div>' +
+            '<div id="tr-awaiting-reason" style="font-size:var(--fs-body);color:var(--wk-stone,#475569);margin-bottom:4px"></div>' +
+            '<div id="tr-awaiting-evidence" style="font-size:var(--fs-aux);color:var(--color-muted,#64748B);margin-bottom:10px"></div>' +
+            '<div id="tr-awaiting-actions" style="display:flex;gap:8px;flex-wrap:wrap">' + actsHtml + '</div>' +
+            '</div>');
         q('#tr-awaiting-step').textContent = stepId;
         q('#tr-awaiting-role').textContent = roleName(stepDef ? (stepDef.role || stepDef.actor || '') : '');
         // P3/R3.3：attention 的 question 优先展示（无则回退最近签核备注）
         q('#tr-awaiting-reason').textContent = awaitingHuman.question ||
             ('该工序的子会话请求人工判断。理由：' + (sig.note || sig.reason || '（未注明）'));
-        var ev = sig.evidence || [];
-        if (!Array.isArray(ev)) ev = [ev];
         q('#tr-awaiting-evidence').textContent = ev.length ? ('证据：' + ev.slice(0, 3).join('、')) : '';
-        // 动作区：有 options → 每个选项一键直连 decide（记偏离：action=pass + reason=选项）
-        var acts = q('#tr-awaiting-actions');
-        var opts = awaitingHuman.options || [];
-        if (opts.length) {
-            awaitOptions = opts;
-            var html = '';
-            opts.forEach(function (label, i) {
-                html += '<button class="tr-btn' + (i === 0 ? ' tr-btn-primary' : '') +
-                    '" onclick="__tr.decideOption(' + i + ')">' + esc(label) + '</button>';
-            });
-            acts.innerHTML = html;
-        } else {
-            awaitOptions = [];
-            acts.innerHTML = '<button class="tr-btn tr-btn-primary" onclick="__tr.decidePass()">通过</button>' +
-                '<button class="tr-btn" onclick="__tr.openFail()">退回（选工序+理由）</button>';
-        }
         // 退回目标下拉（缺省按路线 on.fail）
         var targetSel = q('#tr-fail-target');
         var defaultTarget = (stepDef && stepDef.on && stepDef.on.fail) || '';
@@ -458,7 +463,8 @@
         var c = chats.filter(function (x) { return x.id === chatId; })[0];
         if (!c) { q('#tr-center').innerHTML = '<div class="tr-empty">无会话</div>'; return; }
         q('#tr-center').innerHTML = centerHeadHtml(c) + conclusionHtml(c) +
-            '<div class="tr-events"><div class="am-loading">加载中…</div></div>';
+            '<div class="tr-events"><div class="am-loading">加载中…</div></div>' +
+            composerHtml(c);
         fetchJSON('/api/traveler/chats/' + chatId + '/events?limit=200').then(function (res) {
             var evs = res.data || [];
             activeEvents = evs;
@@ -467,6 +473,33 @@
         }).catch(function () {
             q('#tr-center .tr-events').innerHTML = '<div class="tr-empty">事件加载失败</div>';
         });
+    }
+
+    // P4（R4.1/D25）：运行中的会话给原生输入框——消息 POST /message 落同一
+    // chat 的 user 事件，由 reply(mode=message) 作业攒批续跑（不加 tab/框架，C1）
+    function composerHtml(c) {
+        if (stageCode !== 'working' || !c || c.status !== 'running') return '';
+        return '<div class="tr-composer">' +
+            '<textarea id="tr-msg-input" rows="2" onkeydown="__tr.msgKey(event)" placeholder="向运行中的会话追加指令（Ctrl+Enter 发送）"></textarea>' +
+            '<button class="tr-btn tr-btn-primary" onclick="__tr.sendMessage()">发送</button>' +
+            '</div>';
+    }
+    function msgKey(e) {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendMessage();
+    }
+    function sendMessage() {
+        var input = q('#tr-msg-input');
+        if (!input) return;
+        var text = input.value.trim();
+        if (!text) { showToast('消息不能为空'); return; }
+        fetchJSON('/api/traveler/tickets/' + ticketId + '/message', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text })
+        }).then(function (res) {
+            input.value = '';
+            showToast('已加入会话队列');
+            refreshActiveChat();
+        }).catch(function (e) { showToast(e.message); });
     }
 
     function isNearBottom() {
@@ -785,7 +818,8 @@
         start: start, resume: resume, cancel: cancel, skip: skip, closeSkip: closeSkip, submitSkip: submitSkip,
         selectChat: selectChat, toggleTech: toggleTech,
         decidePass: decidePass, decideOption: decideOption, openFail: openFail, closeFail: closeFail, submitFail: submitFail,
-        openResume: openResume, closeResume: closeResume, submitResume: submitResume
+        openResume: openResume, closeResume: closeResume, submitResume: submitResume,
+        sendMessage: sendMessage, msgKey: msgKey
     };
 
     loadRoles();

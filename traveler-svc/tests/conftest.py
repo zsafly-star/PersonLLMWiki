@@ -6,9 +6,60 @@ app_full：只注册 traveler_bp 的隔离 Flask app，Config 数据根指向 tm
 import os
 
 import pytest
+import yaml
 
 _SVC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# 与 seed/ 一致的最小角色集 + bugfix 路线（P4：test_stage_observe/test_message 共用）
+_SEED_ROLES = {
+    'proposer': '提出方', 'developer': '开发方',
+    'inspector': '专检方', 'system': '系统',
+}
+BUGFIX_STEPS = [
+    {'id': '提出', 'type': '开卡', 'role': 'proposer',
+     'exit': '齐全', 'on': {'pass': '制作', 'fail': '提出', 'need_human': 'pause'}},
+    {'id': '制作', 'type': '制作', 'role': 'developer', 'gate': ['pytest'],
+     'on': {'pass': '自检', 'fail': '提出'}},
+    {'id': '自检', 'type': '自检', 'role': 'developer',
+     'on': {'pass': '专检', 'fail': '制作'}},
+    {'id': '专检', 'type': '检验', 'role': 'inspector',
+     'on': {'pass': '收口', 'fail': '制作', 'rework': '制作', 'need_human': 'pause'}},
+    {'id': '收口', 'type': '收口', 'role': 'system',
+     'on': {'pass': 'done', 'fail': '专检'}},
+]
+
+
+def seed_bugfix(home):
+    """往数据根写 4 角色 + bugfix 路线（隔离 app 无 seed 播种，测试自播）。"""
+    rd = os.path.join(home, 'roles')
+    os.makedirs(rd, exist_ok=True)
+    for rid, name in _SEED_ROLES.items():
+        with open(os.path.join(rd, rid + '.yaml'), 'w', encoding='utf-8') as f:
+            yaml.safe_dump({'id': rid, 'name': name, 'prompt': '角色规范-%s' % rid,
+                            'can_read': [], 'can_write': [], 'forbidden': [],
+                            'skills_allowed': []}, f, allow_unicode=True,
+                           sort_keys=False)
+    td = os.path.join(home, 'routes')
+    os.makedirs(td, exist_ok=True)
+    with open(os.path.join(td, 'bugfix.yaml'), 'w', encoding='utf-8') as f:
+        yaml.safe_dump({'route': 'bugfix', 'version': 3, 'title': 'bugfix',
+                        'workspace_required': True, 'steps': BUGFIX_STEPS},
+                       f, allow_unicode=True, sort_keys=False)
+
+
+@pytest.fixture
+def seeded(app_full):
+    """app_full 基础上播种 4 角色 + bugfix 路线（P4：需要建票的用例用）。"""
+    from settings import Config
+    seed_bugfix(Config.TRAVELER_PATH)
+    return app_full
+
+
+@pytest.fixture
+def client_seeded(seeded):
+    """播种后的 test client。"""
+    return seeded.test_client()
 
 
 @pytest.fixture

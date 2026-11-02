@@ -30,6 +30,24 @@ VALID_TICKET_STATUS = ('all', 'running', 'confirmed', 'paused', 'verified', 'can
 VALID_STAGES = ('all',) + tuple(STAGE_LABELS)
 
 
+def _norm_stage(raw, default='working'):
+    """P4（R4.2 原则4）：页面 URL 的 stage 参数接受中文标签或码（领域词优先）。
+
+    标签反查 STAGE_LABELS；非法值回落 default（与 P3 行为一致）。
+    API /api/traveler/tickets 仍只认码（机器接口，见 list_tickets 校验）。
+    """
+    if not raw:
+        return default
+    if raw in VALID_STAGES:
+        return raw
+    if raw == '全部':
+        return 'all'
+    for code, label in STAGE_LABELS.items():
+        if raw == label:
+            return code
+    return default
+
+
 def _traveler_context(tab):
     """四 tab 共用的渲染上下文（tab 选中态 + 徽标数，D6）。
 
@@ -95,11 +113,11 @@ def _render_tab(tab):
         if ticket_id:
             if store.load_ticket(ticket_id) is None:
                 return '工单不存在', 404
+            # P4/R4.2：返回链接带领域词（标签），页面 URL 不出现 stage 码
+            raw = request.args.get('stage', '')
             return render_template('traveler.html', ticket_id=ticket_id,
-                                   stage=request.args.get('stage', ''), **ctx)
-        stage = request.args.get('stage', 'working')
-        if stage not in VALID_STAGES:
-            stage = 'working'
+                                   stage=STAGE_LABELS.get(raw, raw), **ctx)
+        stage = _norm_stage(request.args.get('stage', 'working'))
         return render_template('tickets_list.html',
                                stage=stage,
                                stage_counts=_ticket_stage_counts(),
@@ -465,6 +483,29 @@ def decide_ticket_step(ticket_id, step):
     if not result.get('ok'):
         return error_response('[%s] %s' % (result.get('code'), result.get('detail') or result.get('code')), 400)
     return success_response(result.get('ticket'), '已判定')
+
+
+@traveler_bp.route('/api/traveler/tickets/<ticket_id>/message', methods=['POST'])
+def send_ticket_message(ticket_id):
+    """续话扇出（P4 · R4.1/D25/D26）：消息落 running chat 的 user 事件。
+
+    text 空 → 400 TEXT_REQUIRED（零写入）；无 running chat → 409
+    NO_RUNNING_CHAT（零写入）；成功 → {chat_id, seq, job_id, queued}。
+    """
+    data = request.get_json(silent=True) or {}
+    text = (data.get('text') or '').strip()
+    if not text:
+        return error_response('[TEXT_REQUIRED] 消息不能为空', 400)
+    result = dispatch.append_user_message(
+        ticket_id, text, client_msg_id=(data.get('client_msg_id') or '').strip())
+    if not result.get('ok'):
+        status = 404 if result.get('code') == 'TICKET_NOT_FOUND' else 409
+        return error_response('[%s] %s' % (result.get('code'),
+                                           result.get('detail') or result.get('code')), status)
+    return success_response({
+        'chat_id': result['chat_id'], 'seq': result['seq'],
+        'job_id': result['job_id'], 'queued': True,
+    }, '已入队')
 
 
 @traveler_bp.route('/api/traveler/chats/<chat_id>/events')

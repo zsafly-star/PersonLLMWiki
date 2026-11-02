@@ -723,6 +723,42 @@ def resume_ticket(ticket_id, note=None):
     return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
 
+def append_user_message(ticket_id, text, client_msg_id=''):
+    """续话扇出（P4 · R4.1/D25/D26）：消息落 running chat 的 user 事件。
+
+    - 目标 chat 必须存在且 status=running，否则 NO_RUNNING_CHAT（零写入）；
+    - 消息只追加事件，chat.status 与 dsh_session_id 都不动（D25：不新建 chat）；
+    - 入队 reply(mode=message) 作业：幂等键 (reply, ticket, step)——
+      已有 pending 作业时仅追加事件，由那条作业一次 flush 全部未消费消息（D26）；
+    - payload.flushed_seq = 本条消息之前的事件水位（消费者取水位之后的 user 事件）。
+    """
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return {'ok': False, 'code': 'TICKET_NOT_FOUND',
+                'detail': '工单 %s 不存在' % ticket_id}
+    chats = session_driver.list_ticket_chats(ticket_id)
+    chat = None
+    for c in chats:
+        if c.get('status') == 'running':
+            chat = c
+            break
+    if chat is None:
+        return {'ok': False, 'code': 'NO_RUNNING_CHAT',
+                'detail': '工单 %s 没有执行中的会话' % ticket_id}
+    payload = {'role': 'user', 'text': text}
+    if client_msg_id:
+        payload['client_msg_id'] = client_msg_id
+    seq = session_driver.append_events(chat['id'], [{
+        'type': 'text', 'payload': payload, 'ts': session_driver.now_iso(),
+    }])
+    flushed = seq - 1  # 本条消息之前的水位
+    job = jobs.enqueue('reply', ticket_id, chat.get('step') or '', {
+        'mode': 'message', 'chat_id': chat['id'], 'flushed_seq': flushed,
+    })
+    return {'ok': True, 'chat_id': chat['id'], 'seq': seq,
+            'job_id': job['id'], 'queued': True}
+
+
 def _release_demand_if_idle(demand_id):
     """工单取消后，若该需求已无活跃工单，则回退为待排（pool），可重新排程。"""
     if not demand_id:

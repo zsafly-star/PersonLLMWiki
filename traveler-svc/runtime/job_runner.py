@@ -20,7 +20,17 @@ import time
 from datetime import datetime
 
 from domain import jobs, store
-from runtime import dispatch
+from runtime import dispatch, session_driver
+
+
+def _message_prompt(msgs):
+    """P4/R4.1：攒批消息拼一次续跑 prompt（全部未消费 user 消息，D26）。"""
+    lines = ['【追加指令】用户在会话中途发来 %d 条消息：' % len(msgs)]
+    for i, m in enumerate(msgs, 1):
+        text = (m.get('payload') or {}).get('text') or ''
+        lines.append('%d. %s' % (i, text))
+    lines.append('请结合上文继续处理，并按原输出要求给出结论。')
+    return '\n'.join(lines)
 
 
 def _default_clock():
@@ -117,11 +127,53 @@ class JobRunner:
             store.save_ticket(ticket)
 
     def _reply(self, ticket_id, payload):
+        if payload.get('mode') == 'message':
+            self._reply_message(ticket_id, payload)  # P4/R4.1 续话扇出
+            return
         result = dispatch.resume_ticket(ticket_id, note=payload.get('note'))
         if (not result.get('ok')
                 and result.get('code') == 'DSH_NOT_AVAILABLE'):
             # DSH 未启动：重试等它起来；其余业务拒绝（TICKET_BUSY 等）不重试
             raise RuntimeError(result.get('detail') or 'DSH 不可用')
+
+    def _reply_message(self, ticket_id, payload):
+        """P4 · R4.1/D25/D26：把 running chat 水位后的 user 消息一次 flush。
+
+        drain-until-empty：一轮消费可能期间又落了新消息，循环取到没有
+        新 user 消息为止（D26 攒批，一次 run_headless_json 拼全部未消费消息）。
+        DSH 不可用/运行失败 → 抛错走既有重试；DSH 会话真丢（session_not_exist）
+        → 标 chat lost 并视为完成（重试无意义，与 P2 会话语义一致）。
+        """
+        from runtime import dsh
+        chat_id = payload.get('chat_id') or ''
+        chat = session_driver.get_chat(chat_id) if chat_id else None
+        if chat is None or chat.get('status') != 'running':
+            return  # chat 已停/已删：无处续，视为完成
+        dsh_sid = chat.get('dsh_session_id') or ''
+        if not dsh_sid:
+            return  # 无 DSH 会话 id（首跑未成即不该有此作业）：视为完成
+        ticket = store.load_ticket(ticket_id)
+        cwd = (ticket or {}).get('workspace') or None
+        watermark = int(payload.get('flushed_seq') or 0)
+        while True:
+            evs = session_driver.list_events(chat_id, after_seq=watermark,
+                                             limit=200)
+            msgs = [e for e in evs if e.get('type') == 'text'
+                    and isinstance(e.get('payload'), dict)
+                    and e['payload'].get('role') == 'user']
+            if not msgs:
+                break
+            watermark = evs[-1]['seq']
+            prompt = _message_prompt(msgs)
+            res = dsh.run_headless_json(prompt, session_id=dsh_sid, cwd=cwd)
+            if not res.get('success'):
+                if res.get('session_not_exist'):
+                    session_driver.mark_chat(
+                        chat_id, 'lost', code='SESSION_NOT_EXIST',
+                        finished_at=self._clock())
+                    return
+                raise RuntimeError(res.get('error') or 'DSH 运行失败')
+            session_driver.append_events(chat_id, res.get('events') or [])
 
     def _on_final_fail(self, job, after, exc):
         """deliver 连续 3 次失败 → delivery_failed 落工单（person_delivery）。"""
