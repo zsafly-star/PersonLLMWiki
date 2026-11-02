@@ -69,6 +69,45 @@ class AutomationTask(db.Model):
         }
 
 
+class TravelerJob(db.Model):
+    """存储先行的作业队列（v1.5.0 P3 · R3.4/D21，运行态入 DB，C3）。
+
+    kind ∈ dispatch | deliver | reply；state ∈ pending | running | done | failed。
+    幂等键 (kind, ticket_id, step)：同键同时只允许一条 pending/running。
+    """
+    __tablename__ = 'traveler_job'
+
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False)
+    ticket_id = db.Column(db.String(20), nullable=False)
+    step = db.Column(db.String(50), nullable=False, default='')
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    state = db.Column(db.String(20), nullable=False, default='pending')
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_at = db.Column(db.String(40), nullable=True)
+    created_at = db.Column(db.String(40), nullable=False)
+    updated_at = db.Column(db.String(40), nullable=False)
+
+    def to_dict(self):
+        import json as _json
+        try:
+            payload = _json.loads(self.payload or '{}')
+        except (ValueError, TypeError):
+            payload = {}
+        return {
+            'id': self.id,
+            'kind': self.kind,
+            'ticket_id': self.ticket_id,
+            'step': self.step,
+            'payload': payload,
+            'state': self.state,
+            'attempts': self.attempts,
+            'next_at': self.next_at,
+            'created_at': self.created_at,
+            'updated_at': self.updated_at,
+        }
+
+
 class TravelerChat(db.Model):
     """会话元数据：主对话（parent_id=NULL）与子对话（parent_id=主对话 id）。"""
     __tablename__ = 'traveler_chat'

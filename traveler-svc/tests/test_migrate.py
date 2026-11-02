@@ -37,16 +37,17 @@ def _indexes(path):
 
 
 class TestFreshDb:
-    def test_empty_db_applies_all_four(self, tmp_path):
-        # 空库（仅无关表）：4 项全 applied（两表 + 两索引）
+    def test_empty_db_applies_all_six(self, tmp_path):
+        # 空库（仅无关表）：6 项全 applied（P3 前两表两索引 + traveler_job 两项）
         db = tmp_path / 'empty.db'
         _make_db(db, ["CREATE TABLE keepme (id INTEGER PRIMARY KEY)"])
 
         applied, baseline = migrate.run_migrations(str(db))
-        assert applied == 4
+        assert applied == 6
         assert baseline == 0
-        assert {'traveler_chat', 'traveler_event', 'schema_version'} <= _tables(db)
-        assert {'idx_chat_ticket', 'idx_chat_session'} <= _indexes(db)
+        assert {'traveler_chat', 'traveler_event',
+                'traveler_job', 'schema_version'} <= _tables(db)
+        assert {'idx_chat_ticket', 'idx_chat_session', 'idx_job_due'} <= _indexes(db)
         assert 'keepme' in _tables(db)  # 无关表不受影响
 
     def test_second_run_is_noop(self, tmp_path):
@@ -66,7 +67,7 @@ class TestPartialDb:
             started_at TEXT, dsh_session_id TEXT)"""])
 
         applied, baseline = migrate.run_migrations(str(db))
-        assert applied == 3  # 两索引 + traveler_event
+        assert applied == 5  # 两索引 + traveler_event + traveler_job 两项
         assert baseline == 1  # traveler_chat.table
         assert 'traveler_event' in _tables(db)
 
@@ -91,4 +92,5 @@ class TestEdgeCases:
         # traveler_run 不在迁移清单（遗留表不归 migrate 管）
         ids = {m['id'] for m in migrate.MIGRATIONS}
         assert ids == {'traveler_chat.table', 'traveler_chat.idx_ticket',
-                       'traveler_chat.idx_session', 'traveler_event.table'}
+                       'traveler_chat.idx_session', 'traveler_event.table',
+                       'traveler_job.table', 'traveler_job.idx_due'}

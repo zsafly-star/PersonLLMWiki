@@ -45,15 +45,18 @@ def create_app():
 
 
 def run_startup(app):
-    """启动序列（播种/建表/迁移/收口），对应 PLW 的 common/bootstrap.py。"""
+    """启动序列（建表/迁移/收口/消费者/播种），对应 PLW 的 common/bootstrap.py。
+
+    P3（R3.4/D21）顺序：migrate → 收口遗留 → running job 回 pending →
+    消费者 → seed（§13.4：migrate → 消费者 → seed）。
+    """
     from domain.seed import ensure_dirs, seed_if_empty
     ensure_dirs(app.config['TRAVELER_PATH'])
-    seed_if_empty(app.config['TRAVELER_PATH'], app.config['SEED_DIR'])
 
     # 建表：全部 model（含 v1.3.0 遗留 traveler_run / automation_task）
     db.create_all()
 
-    # 增量迁移：traveler_chat / traveler_event + schema_version（幂等，R1.3）
+    # 增量迁移：traveler_chat / traveler_event / traveler_job + schema_version
     from domain import migrate
     migrate.run_migrations(
         app.config['SQLALCHEMY_DATABASE_URI'].replace('sqlite:///', ''))
@@ -63,12 +66,32 @@ def run_startup(app):
     write_service_json(app)
 
     # 僵死收口（v1.3.0 R3.5/A17 + v1.4.0 A16）：进程重启时把 running 收口
+    # （含 assignment → ended(interrupted) + report blocked，R3.2）
     try:
         from runtime import dispatch
         dispatch.reap_interrupted()
         dispatch.reap_chats()
     except Exception as e:  # 非致命：不阻断启动
         print(f'[Traveler] 僵死收口失败（非致命）: {e}')
+
+    # R3.4（A9）：上次进程被杀遗留的 running job 放回 pending，
+    # 由下方消费者继续跑到终态（同 kind 保序）
+    try:
+        from domain import jobs
+        n = jobs.requeue_running()
+        if n:
+            print(f'[Traveler] 重启收口：{n} 条遗留 running job 放回 pending')
+    except Exception as e:  # 非致命
+        print(f'[Traveler] job 收口失败（非致命）: {e}')
+
+    # 单线程消费者（R3.4/D21）：dispatch/deliver/reply 三 kind 保序消费
+    from runtime.job_runner import JobRunner
+    runner = JobRunner(app)
+    runner.start()
+    app.extensions['job_runner'] = runner
+
+    # 播种（首启补角色/路线；§13.4 顺序：消费者之后）
+    seed_if_empty(app.config['TRAVELER_PATH'], app.config['SEED_DIR'])
 
 
 app = create_app()

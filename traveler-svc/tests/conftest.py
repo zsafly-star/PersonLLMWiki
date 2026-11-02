@@ -37,7 +37,12 @@ def app_full(tmp_path, monkeypatch):
     app.config.update(
         TESTING=True,
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
-        SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
+        # P3（R3.4 随修）：文件库，与生产同构。sqlite:///:memory: 在
+        # Flask-SQLAlchemy 下为 StaticPool——JobRunner 线程与测试线程
+        # 共享同一条连接，连接级事务互踩（偶发 ObjectDeletedError /
+        # 跨 context 脏读）；文件库每会话独立连接，隔离正常。
+        SQLALCHEMY_DATABASE_URI='sqlite:///' + str(
+            instance_dir / 'test.db').replace('\\', '/'),
         TRAVELER_PATH=home_path,
     )
 
@@ -53,11 +58,19 @@ def app_full(tmp_path, monkeypatch):
         # （含 traveler_run / automation_task 遗留表，保历史测试兼容）
         _db.create_all()
 
+    # P3（R3.4）：job 消费者随 app 启停（短间隔让派发链在测试内收敛）；
+    # stop 在 monkeypatch 还原点前执行，消费者不会摸到真实 ~/.traveler
+    from runtime.job_runner import JobRunner
+    runner = JobRunner(app, interval=0.05)
+    runner.start()
+    app.extensions['job_runner'] = runner
+
     yield app
 
-    # R2.6②（§10 观察项 5）：等 dispatch 后台线程收尾（≤5s），避免线程活过
-    # monkeypatch 还原点后按默认 Config 把测试数据写进真实 ~/.traveler。
-    # 套件级保证见 tests/check_no_leak.py（前后快照 sha256 比对）。
+    # R2.6② + P3：先停消费者（dispatch loop 已收进 runner 线程），再等
+    # 任何遗留后台线程（≤5s）；套件级保证见 tests/check_no_leak.py
+    runner.stop(timeout=5)
+
     import threading
 
     from runtime import dispatch as _dispatch

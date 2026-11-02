@@ -67,6 +67,23 @@ _TRAVELER_EVENT_DDL = """
     )
 """
 
+# v1.5.0 P3 · R3.4（D21）：存储先行的作业表。§4.3 DDL 基础上增加 step 列——
+# §13.4 的幂等键是 (kind, ticket_id, step)，列化后幂等查询无需 LIKE payload
+_TRAVELER_JOB_DDL = """
+    CREATE TABLE traveler_job (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        ticket_id TEXT NOT NULL,
+        step TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER DEFAULT 0,
+        next_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+"""
+
 MIGRATIONS = [
     {
         'id': 'traveler_chat.table',
@@ -87,6 +104,16 @@ MIGRATIONS = [
         'id': 'traveler_event.table',
         'probe': lambda conn: _table_exists(conn, 'traveler_event'),
         'sql': _TRAVELER_EVENT_DDL,
+    },
+    {
+        'id': 'traveler_job.table',
+        'probe': lambda conn: _table_exists(conn, 'traveler_job'),
+        'sql': _TRAVELER_JOB_DDL,
+    },
+    {
+        'id': 'traveler_job.idx_due',
+        'probe': _index_created('idx_job_due'),
+        'sql': 'CREATE INDEX idx_job_due ON traveler_job(state, next_at)',
     },
 ]
 

@@ -16,10 +16,12 @@ automation 的 TaskRun.result。
 import json
 import os
 import threading
+import uuid
 from datetime import datetime, timedelta
 
 from settings import Config
 from domain import store
+from domain import jobs
 from runtime import session_driver
 from domain import transition
 from domain import verdicts
@@ -313,11 +315,14 @@ def run_adhoc(prompt, cwd=None, role=''):
 def reap_interrupted():
     """僵死收口（R3.5/A17）：把所有 running 置 interrupted + 释放租约。
 
+    P3（R3.2/A8）：同时把涉及工单的 assignment 收成 ended(interrupted)、
+    report 置 blocked（stage 落 idle/person_*，不再依赖 status）。
     在启动序列（bootstrap）调用，须 app context 内。
     """
     from domain.models import TravelerRun
     from extensions import db
     runs = TravelerRun.query.filter_by(status='running').all()
+    tickets_touched = set()
     for run in runs:
         run.status = 'interrupted'
         run.finished_at = datetime.utcnow()
@@ -327,7 +332,14 @@ def reap_interrupted():
                 'detail': '进程重启，运行被中断', 'artifacts': [], 'exit_code': None},
                 ensure_ascii=False)
         _release(_lock_path(run.card_id, run.step))
+        tickets_touched.add(run.card_id)
     db.session.commit()
+    for tid in tickets_touched:
+        t = store.load_ticket(tid)
+        if t is not None and t.get('status') not in ('verified', 'cancelled'):
+            _end_assignment(t, 'interrupted')
+            _set_report(t, 'blocked')
+            store.save_ticket(t)
     return len(runs)
 
 
@@ -412,6 +424,8 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
     """后台线程：运行一个已建 chat 的子会话，判 verdict、写签与跳转。
 
     extra_note：人工「补充要求继续」注入的备注，拼进 prompt（v1.4.2 D2）。
+    P3（D18/D22/R3.7③）：不再写 status=paused；收口不变量违例不落签；
+    agent 已用 traveler_verdict 落签时走 recorded_via_tool 不双写。
     """
     with app.app_context():
         try:
@@ -435,27 +449,32 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
             res = session_driver.run_sub_session(chat_id, prompt, cwd)
             if not res.get('ok'):
                 ticket = store.load_ticket(ticket_id)
-                if ticket is not None:
-                    ticket['status'] = 'paused'
+                if ticket is not None and ticket.get('status') not in ('verified', 'cancelled'):
+                    # 子会话失败（EXEC_ERROR/会话丢失）：阻塞待触发，assignment 收口
+                    _set_report(ticket, 'blocked')
+                    _end_assignment(ticket, 'interrupted', chat_id=chat_id)
                     store.save_ticket(ticket)
                 return {'action': 'pause', 'target': step}
 
             verdict = transition.resolve_verdict(res.get('events'), step_def.get('gate'), cwd)
 
             ticket = store.load_ticket(ticket_id)
-            # R2.4：agent 已用 traveler_verdict 工具落盘（该 chat 在本工序已有
+            if ticket is None:
+                session_driver.mark_chat(chat_id, 'interrupted', code='TICKET_NOT_FOUND')
+                return None
+            # R2.4/R3.7③：agent 已用 traveler_verdict 工具落盘（该 chat 在本工序已有
             # sign/fail/rework 签）→ 解析兜底不再写，避免二次跳转覆盖工具结论
             tool_signed = any(
                 s.get('chat') == chat_id and s.get('step') == step
                 and s.get('kind') in ('sign', 'fail', 'rework')
                 for s in (ticket or {}).get('signatures', []))
-            if tool_signed and ticket is not None:
+            if tool_signed:
                 tool_sig = [s for s in ticket.get('signatures', [])
                             if s.get('chat') == chat_id and s.get('step') == step][-1]
                 session_driver.mark_chat(chat_id, 'done',
                                          verdict=tool_sig.get('verdict'),
                                          finished_at=session_driver.now_iso())
-                return {'action': 'recorded_via_tool'}
+                return _action_from_tool_write(ticket, chat_id, step)
 
             session_driver.mark_chat(
                 chat_id, 'done', verdict=verdict['verdict'],
@@ -463,9 +482,18 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
                 finished_at=session_driver.now_iso())
 
             # D11：签名+跳转+迁移走单一写入函数，与 MCP traveler_verdict 共用
-            applied = verdicts.apply_verdict(
-                ticket, step, verdict['verdict'], verdict.get('evidence'),
-                verdict.get('summary'), chat_id, route, role_id)
+            try:
+                applied = verdicts.apply_verdict(
+                    ticket, step, verdict['verdict'], verdict.get('evidence'),
+                    verdict.get('summary'), chat_id, route, role_id)
+            except verdicts.InvariantViolated as iv:
+                # D22：不写 verified；attention/last_report 已写入内存工单
+                _end_assignment(ticket, 'paused', chat_id=chat_id)
+                store.save_ticket(ticket)
+                session_driver.mark_chat(chat_id, 'done', verdict='fail',
+                                         code='INVARIANT_VIOLATED:%s' % iv.code,
+                                         finished_at=session_driver.now_iso())
+                return {'action': 'blocked', 'code': iv.code, 'detail': iv.detail}
             _append_root_dispatch(ticket, step, verdict['verdict'],
                                   applied['action'], applied['target'])
             store.save_ticket(ticket)
@@ -480,63 +508,167 @@ def _execute_sub_session(app, ticket_id, step, chat_id, lock_path, extra_note=No
             _release(lock_path)
 
 
-def _pause_ticket(ticket_id):
-    """把 running 工单置 paused（只在仍是 running 时写回，避免覆盖已收口/取消）。"""
-    ticket = store.load_ticket(ticket_id)
-    if ticket is not None and ticket.get('status') == 'running':
-        ticket['status'] = 'paused'
+def _action_from_tool_write(ticket, chat_id, step):
+    """recorded_via_tool 后按工具已写的 transition 推导续跑动作（不二次写签）。
+
+    - 工单已 verified → done（report ready 已由 apply_verdict 写入）
+    - transition.to_step 有值 → step（派发循环继续下一道）
+    - 其余（pause/违例）→ 派发侧收口为 paused + report failed
+    """
+    if ticket.get('status') == 'verified':
+        _end_assignment(ticket, 'done', chat_id=chat_id)
         store.save_ticket(ticket)
+        return {'action': 'done'}
+    last_t = None
+    for t in ticket.get('transitions', []):
+        if t.get('chat') == chat_id and t.get('from_step') == step:
+            last_t = t
+    if last_t is not None and last_t.get('to_step'):
+        return {'action': 'step', 'target': last_t['to_step']}
+    if last_t is None:
+        # 工具只写了签名、没有对应 transition（理论不可达）：保守停链
+        return {'action': 'pause', 'target': step}
+    _set_report(ticket, 'failed')
+    _end_assignment(ticket, 'paused', chat_id=chat_id)
+    store.save_ticket(ticket)
+    return {'action': 'pause', 'target': step}
+
+
+def _now_ts():
+    return datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+
+
+def _set_assignment(ticket, chat_id='', state='running'):
+    """R3.2：写/续 assignment（同刻最多一个）。running 保留原 id 与 started_at。"""
+    a = dict(ticket.get('assignment') or {})
+    if state == 'running' and a.get('state') == 'running':
+        a['chat_id'] = chat_id
+        ticket['assignment'] = a
+        return a
+    ticket['assignment'] = {
+        'id': a.get('id') or 'as_%s' % uuid.uuid4().hex[:8],
+        'chat_id': chat_id,
+        'state': state,
+        'started_at': _now_ts() if state == 'running' else '',
+        'ended_at': '',
+        'end_reason': '',
+    }
+    return ticket['assignment']
+
+
+def _end_assignment(ticket, reason, chat_id=None):
+    """R3.2：结束 assignment（幂等：已 ended 不改）。返回是否发生写。"""
+    a = ticket.get('assignment') or {}
+    if not a or a.get('state') == 'ended':
+        return False
+    a = dict(a)
+    a['state'] = 'ended'
+    a['ended_at'] = _now_ts()
+    a['end_reason'] = reason
+    if chat_id:
+        a['chat_id'] = chat_id
+    ticket['assignment'] = a
+    return True
+
+
+def _set_report(ticket, report):
+    """R3.1：写最新 report（ready/blocked/failed/waiting），stage 据此判 person_*。"""
+    ticket['last_report'] = {'report': report, 'at': _now_ts()}
+
+
+def _stop_chain(ticket_id, reason, report):
+    """派发链停止的统一收口：结束 assignment + 写 report + 落盘。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None or ticket.get('status') in ('verified', 'cancelled'):
+        return
+    _end_assignment(ticket, reason)
+    _set_report(ticket, report)
+    store.save_ticket(ticket)
 
 
 def _dispatch_loop(app, ticket_id, first_note=None):
-    """主对话调度循环：串行派发 current_step，直到 pause / done（D10）。
+    """主对话调度循环：串行派发 current_step，直到停链（D10 + R3.2/D18）。
 
     first_note：人工「补充要求继续」的备注，仅注入重跑的第一道工序（v1.4.2 D2）。
+    停止条件：终态/待人工（attention）/空工序/锁冲突/异常/blocked/pause/done/
+    达到防跑飞上限；停止时统一结束 assignment 并写 last_report。
     """
     with app.app_context():
         guard = 0
         while guard < MAX_STEPS_PER_TICKET:
             guard += 1
             ticket = store.load_ticket(ticket_id)
-            if ticket is None or ticket.get('status') != 'running':
+            if ticket is None or ticket.get('status') != 'confirmed':
+                return
+            if store.awaiting_human(ticket) is not None:
+                _stop_chain(ticket_id, 'paused', 'failed')
                 return
             step = ticket.get('current_step')
             if not step:
-                _pause_ticket(ticket_id)
+                _stop_chain(ticket_id, 'paused', 'blocked')
                 return
             route = store.load_route(ticket['route'])
             step_def = store.find_step(route, step) if route else None
             if step_def is None:
-                _pause_ticket(ticket_id)
+                _stop_chain(ticket_id, 'paused', 'blocked')
                 return
             lock_path = _claim(ticket_id, step)
             if lock_path is None:
-                _pause_ticket(ticket_id)
+                _stop_chain(ticket_id, 'paused', 'blocked')
                 return
             chat = session_driver.create_chat(
                 ticket_id, parent_id=ticket.get('root_chat') or None,
                 step=step, role_id=_step_role_id(step_def))
+            ticket = store.load_ticket(ticket_id)
+            if ticket is None or ticket.get('status') != 'confirmed':
+                _release(lock_path)
+                return
+            _set_assignment(ticket, chat['id'], 'running')
+            ticket['last_report'] = None
+            store.save_ticket(ticket)
             result = _execute_sub_session(app, ticket_id, step, chat['id'], lock_path, first_note)
             first_note = None  # 仅首道注入，后续工序不再携带
             if result is None:
-                # 子会话异常（EXEC_ERROR）：工单停止，避免卡 running
-                _pause_ticket(ticket_id)
+                # 子会话异常（EXEC_ERROR）：_execute_sub_session 已标记 chat，
+                # 这里只负责 assignment 收口
+                _stop_chain(ticket_id, 'interrupted', 'blocked')
+                return
+            if result['action'] == 'blocked':
+                # D22 收口拦截：attention/report/assignment 已写入
+                return
+            if result['action'] == 'done':
+                _stop_chain(ticket_id, 'done', 'ready')
                 return
             if result['action'] != 'step':
-                # pause / done 已由 _apply_transition 改写状态
+                # pause：跳转表判定停链（等人工触发），report=failed → person_blocked
+                ticket = store.load_ticket(ticket_id)
+                if ticket is not None and not ticket.get('last_report'):
+                    _set_report(ticket, 'failed')
+                    _end_assignment(ticket, 'paused')
+                    store.save_ticket(ticket)
+                else:
+                    _stop_chain(ticket_id, 'paused', 'failed')
                 return
-        # 达到单工单最大派发次数（防跑飞，PRD §14）：暂停工单，避免卡在 running 永久轮询
-        _pause_ticket(ticket_id)
+        # 达到单工单最大派发次数（防跑飞，PRD §14）：停链待人工
+        _stop_chain(ticket_id, 'paused', 'blocked')
 
 
 def start_ticket(ticket_id):
-    """开始执行（建主对话 + 异步派发首道，D11/D14）。"""
+    """开始执行（建主对话 + 起 assignment + 异步派发首道，D11/D14/R3.2）。
+
+    P3（D18）：不写 status='running'，由 stage 从 assignment 推导「执行中」。
+    """
     ticket = store.load_ticket(ticket_id)
     if ticket is None:
         return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
     if ticket.get('status') != 'confirmed':
         return {'ok': False, 'code': 'TICKET_DONE',
                 'detail': '工单状态不允许开始（%s）' % ticket.get('status')}
+    if (ticket.get('assignment') or {}).get('state') == 'running':
+        return {'ok': False, 'code': 'TICKET_BUSY', 'detail': '工单已有执行中的派发'}
+    if store.awaiting_human(ticket) is not None:
+        return {'ok': False, 'code': 'NOT_AWAITING_RUN',
+                'detail': '存在待人工判断的提问，请先完成人工判定'}
     ws = ticket.get('workspace')
     if ws and not os.path.isdir(ws):
         return {'ok': False, 'code': 'WORKSPACE_NOT_EXIST', 'detail': '目标仓库不存在：%s' % ws}
@@ -551,17 +683,18 @@ def start_ticket(ticket_id):
         [{'type': 'text', 'payload': {'role': 'dispatch', 'text': '工单开始执行'},
           'ts': session_driver.now_iso(), 'raw': ''}])
     ticket['root_chat'] = root_chat['id']
-    ticket['status'] = 'running'
+    ticket['last_report'] = None
+    _end_assignment(ticket, 'reassigned')
+    _set_assignment(ticket, root_chat['id'], 'running')
     store.save_ticket(ticket)
 
-    from flask import current_app
-    app = current_app._get_current_object()
-    threading.Thread(target=_dispatch_loop, args=(app, ticket_id), daemon=True).start()
+    # R3.4（D21）：先落库再执行——dispatch job 由 JobRunner 单线程消费
+    jobs.enqueue('dispatch', ticket_id, '', {'mode': 'start'})
     return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
 
 def resume_ticket(ticket_id, note=None):
-    """从 paused 继续（起新 chat，不续旧会话，Q2）。
+    """从停链处继续（起新 chat，不续旧会话，Q2；R3.2：重开 assignment）。
 
     note：人工「补充要求继续」的备注，注入重跑首道工序的 prompt（v1.4.2 D2）；
     None 表示普通「继续」（中断后重跑，不注入）。
@@ -569,15 +702,24 @@ def resume_ticket(ticket_id, note=None):
     ticket = store.load_ticket(ticket_id)
     if ticket is None:
         return {'ok': False, 'code': 'TICKET_NOT_FOUND', 'detail': '工单 %s 不存在' % ticket_id}
-    if ticket.get('status') != 'paused':
+    if ticket.get('status') != 'confirmed':
         return {'ok': False, 'code': 'TICKET_NOT_PAUSED',
-                'detail': '工单当前非暂停态（%s）' % ticket.get('status')}
-    ticket['status'] = 'running'
+                'detail': '工单当前非活跃态（%s）' % ticket.get('status')}
+    if store.awaiting_human(ticket) is not None:
+        return {'ok': False, 'code': 'NOT_AWAITING_RUN',
+                'detail': '存在待人工判断的提问，请先在判定横幅完成 decide'}
+    if (ticket.get('assignment') or {}).get('state') == 'running':
+        return {'ok': False, 'code': 'TICKET_BUSY', 'detail': '工单已有执行中的派发'}
+    from runtime import dsh
+    if dsh.get_status()['status'] in ('not_installed', 'version_low'):
+        return {'ok': False, 'code': 'DSH_NOT_AVAILABLE', 'detail': '请先启动 DeepSeek Harness'}
+    ticket['last_report'] = None
+    _end_assignment(ticket, 'reassigned')
+    _set_assignment(ticket, '', 'running')
     store.save_ticket(ticket)
 
-    from flask import current_app
-    app = current_app._get_current_object()
-    threading.Thread(target=_dispatch_loop, args=(app, ticket_id, note), daemon=True).start()
+    # R3.4（D21）：先落库再执行（resume 模式带 note，仅注入重跑首道工序）
+    jobs.enqueue('dispatch', ticket_id, '', {'mode': 'resume', 'note': note or ''})
     return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
 
@@ -602,6 +744,7 @@ def cancel_ticket(ticket_id):
         return {'ok': False, 'code': 'TICKET_DONE', 'detail': '工单已结束'}
     ticket['status'] = 'cancelled'
     ticket['finished_at'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+    _end_assignment(ticket, 'cancelled')
     store.save_ticket(ticket)
     for c in session_driver.list_ticket_chats(ticket_id):
         if c.get('status') in ('pending', 'running'):
@@ -633,11 +776,10 @@ def run_ticket_step(ticket_id, step, trigger='manual'):
     chat = session_driver.create_chat(
         ticket_id, parent_id=ticket.get('root_chat') or None,
         step=step, role_id=_step_role_id(step_def))
-    from flask import current_app
-    app = current_app._get_current_object()
-    threading.Thread(
-        target=_execute_sub_session,
-        args=(app, ticket_id, step, chat['id'], lock_path), daemon=True).start()
+    # R3.4：单步同样先落库；锁与 chat 由入队方同步建好，消费者只执行
+    # （payload 带引用，A9 强杀后 requeue 重跑同一 chat/锁）
+    jobs.enqueue('dispatch', ticket_id, step,
+                 {'mode': 'step', 'chat_id': chat['id'], 'lock_path': lock_path})
     return {'ok': True, 'chat_id': chat['id']}
 
 
@@ -659,11 +801,24 @@ def skip_ticket_step(ticket_id, step, reason):
         return {'ok': False, 'code': 'STEP_ALREADY_SIGNED', 'detail': '该工序已签署，不能免除'}
 
     role_id = _step_role_id(step_def)
-    _append_signature(ticket, step, role_id, 'skip', 'skip', [], reason, '')
     action, target = transition.resolve_jump(step, 'pass', route)
+    if action == 'done':
+        # D22：免除直达收口同样过不变量
+        from domain import invariants
+        violations = invariants.all_invariants(ticket, route)
+        if violations:
+            v = violations[0]
+            verdicts.append_invariant_attention(ticket, v['code'], v['detail'], step)
+            _set_report(ticket, 'failed')
+            store.save_ticket(ticket)
+            return {'ok': False, 'code': 'INVARIANT_VIOLATED',
+                    'detail': '%s: %s' % (v['code'], v['detail'])}
+    _append_signature(ticket, step, role_id, 'skip', 'skip', [], reason, '')
     _append_transition(ticket, step, target if action == 'step' else None,
                        'skip', [], role_id, '')
     _apply_transition(ticket, action, target)
+    if action == 'done':
+        _set_report(ticket, 'ready')
     store.save_ticket(ticket)
     return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
@@ -677,10 +832,13 @@ def _resolve_attentions(ticket, step, by='manual'):
 
 
 def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
-    """人工判定闭环（v1.4.2 D1/D2）：把人的结论写成 by=manual 签名并驱动跳转。
+    """人工判定闭环（v1.4.2 D1/D2 + P3 · D19/D22）。
 
-    action ∈ {pass, fail, rework, resume}；复用 transition.resolve_jump + save_ticket，
-    不新增写工单文件的逻辑（C2）。人工 pass 不经门禁复核（C4）。
+    action ∈ {pass, fail, rework, resume}；四支统一先解决该工序未决 attention
+    （resolved_by/resolved_at，D19——P2 漏了 resume）；pass 直达收口前过
+    不变量，违例返回 INVARIANT_VIOLATED{code, detail}（与 MCP 同码）。
+    复用 transition.resolve_jump + save_ticket，不新增写工单文件的逻辑（C2）。
+    人工 pass 不经门禁复核（C4）。
     """
     ticket = store.load_ticket(ticket_id)
     if ticket is None:
@@ -700,14 +858,33 @@ def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
            for s in ticket.get('signatures', [])):
         return {'ok': False, 'code': 'STEP_ALREADY_SIGNED', 'detail': '该工序已签署'}
 
+    # D19：四支统一解决未决 attention（先解决，判定即人的回答）
+    _resolve_attentions(ticket, step)
+
     if action == 'pass':
-        _append_manual_signature(ticket, step, 'sign', 'pass', '', awaiting['chat_id'])
         act, tgt = transition.resolve_jump(step, 'pass', route)
+        if act == 'done':
+            from domain import invariants
+            violations = invariants.all_invariants(ticket, route)
+            if violations:
+                v = violations[0]
+                verdicts.append_invariant_attention(ticket, v['code'], v['detail'], step)
+                _set_report(ticket, 'failed')
+                store.save_ticket(ticket)
+                return {'ok': False, 'code': 'INVARIANT_VIOLATED',
+                        'detail': '%s: %s' % (v['code'], v['detail'])}
+        _append_manual_signature(ticket, step, 'sign', 'pass', '', awaiting['chat_id'])
         _append_transition(ticket, step, tgt if act == 'step' else None,
                            'pass', [], 'manual', awaiting['chat_id'])
         _apply_transition(ticket, act, tgt)
-        _resolve_attentions(ticket, step)  # D16：顺带解决未决 attention
+        if act == 'done':
+            _set_report(ticket, 'ready')
+            _resolve_invariants(ticket)
         store.save_ticket(ticket)
+        # R3.4：判定结果先落库再投递到主对话调度流水（deliver job）
+        jobs.enqueue('deliver', ticket_id, step,
+                     {'step': step, 'verdict': 'pass', 'action': act,
+                      'target': tgt if act == 'step' else ''})
         return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
     if action in ('fail', 'rework'):
@@ -726,17 +903,33 @@ def decide_ticket_step(ticket_id, step, action, reason='', target='', note=''):
         _append_transition(ticket, step, tgt if act == 'step' else None,
                            action, [], 'manual', awaiting['chat_id'])
         _apply_transition(ticket, act, tgt)
-        _resolve_attentions(ticket, step)  # D16：顺带解决未决 attention
+        if act == 'done':  # fail/rework 的 on 指到 done（罕见）同样过收口
+            _set_report(ticket, 'ready')
         store.save_ticket(ticket)
+        # R3.4：退回/重做结果同样走 deliver job 投递调度流水
+        jobs.enqueue('deliver', ticket_id, step,
+                     {'step': step, 'verdict': action, 'action': act,
+                      'target': tgt if act == 'step' else ''})
         return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
     if action == 'resume':
         note = (note or '').strip()
         if not note:
             return {'ok': False, 'code': 'NOTE_REQUIRED', 'detail': '补充要求必须填写备注'}
-        return resume_ticket(ticket_id, note=note)
+        store.save_ticket(ticket)  # 先落 resolved_*（D19），再续跑
+        # R3.4：续跑也先落库（reply job；resume_ticket 内部再 enqueue dispatch）
+        jobs.enqueue('reply', ticket_id, step, {'note': note})
+        return {'ok': True, 'ticket': store.load_ticket(ticket_id)}
 
     return {'ok': False, 'code': 'BAD_ACTION', 'detail': '未知判定动作: %s' % action}
+
+
+def _resolve_invariants(ticket):
+    """人工判定使工单脱离阻塞时，顺带解决未决 invariant attention。"""
+    for att in ticket.get('attention', []):
+        if att.get('kind') == 'invariant' and not att.get('resolved_at'):
+            att['resolved_by'] = 'manual'
+            att['resolved_at'] = verdicts.now_ts()
 
 
 def ticket_events(chat_id, before_seq=None, after_seq=None, limit=50):
@@ -747,7 +940,7 @@ def ticket_events(chat_id, before_seq=None, after_seq=None, limit=50):
 
 
 def reap_chats():
-    """僵死收口（A16）：把所有 running 的 chat 置 interrupted + 工单 paused + 释放租约。"""
+    """僵死收口（A16 + P3 · A8）：running chat 置 interrupted + assignment 收口。"""
     from domain.models import TravelerChat
     from extensions import db
     chats = TravelerChat.query.filter_by(status='running').all()
@@ -762,7 +955,8 @@ def reap_chats():
     db.session.commit()
     for tid in tickets_touched:
         ticket = store.load_ticket(tid)
-        if ticket is not None and ticket.get('status') == 'running':
-            ticket['status'] = 'paused'
+        if ticket is not None and ticket.get('status') not in ('verified', 'cancelled'):
+            _end_assignment(ticket, 'interrupted')
+            _set_report(ticket, 'blocked')
             store.save_ticket(ticket)
     return len(chats)
