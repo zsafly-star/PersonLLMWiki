@@ -9,7 +9,8 @@ import os
 # 版本独立（D9）：traveler-svc 从 0.1.0 起，与 PLW 的 1.4.x 互不绑架
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_APP_DIR, 'VERSION'), 'r', encoding='utf-8') as _f:
-    APP_VERSION = _f.read().strip()
+    # lstrip('\ufeff')：版本文件若被带 BOM 的编辑器/Shell 重写，双保险去 BOM
+    APP_VERSION = _f.read().lstrip('\ufeff').strip()
 
 APP_NAME = 'traveler-svc'
 
