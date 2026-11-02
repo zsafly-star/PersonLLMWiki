@@ -389,12 +389,15 @@ def tool_status(args):
     stamps = [x.get('at') for x in ticket.get('signatures', [])
               + ticket.get('transitions', []) if x.get('at')]
     code, label, since = calc_stage(ticket, chats=chats)
+    # P4/D28 口径统一：awaiting_human 只看非 invariant 未决 attention
+    #（invariant 属 person_blocked），与 stage()/detail API 同源
+    from domain.stage import unresolved_attention
     return {
         'ticket_id': ticket['id'],
         'ticket_status': ticket.get('status', ''),
         'stage': code, 'stage_label': label, 'stage_since': since,
         'current_step': ticket.get('current_step', ''),
-        'awaiting_human': bool(unresolved) or store.awaiting_human(ticket) is not None,
+        'awaiting_human': unresolved_attention(ticket) is not None,
         'running_chat_id': running_chat['id'] if running_chat else None,
         'attention_count': len(unresolved),
         'updated_at': max(stamps) if stamps else ticket.get('created_at', ''),

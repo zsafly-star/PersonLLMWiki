@@ -578,18 +578,14 @@ def has_active_ticket(demand_id):
 def awaiting_human(ticket):
     """未决 attention 的薄封装（v1.5.0 P3 · R3.3/D19，函数名保留）。
 
-    条件：存在 resolved_at 为空、且 kind != 'invariant' 的 attention（不变量
-    违例的 attention 走 person_blocked，不算「待人工判断」）。
+    P4/D28：判定委托 stage.unresolved_attention（单一口径，含「invariant 类
+    不算待人工」），本函数只做展示层包装。
     返回 {step, chat_id, verdict, since, attention_id, question, options} 或 None。
     """
     if not ticket:
         return None
-    earliest = None
-    for att in ticket.get('attention', []) or []:
-        if att.get('resolved_at') or att.get('kind') == 'invariant':
-            continue
-        if earliest is None or (att.get('asked_at') or '') < (earliest.get('asked_at') or ''):
-            earliest = att
+    from domain.stage import unresolved_attention  # 局部 import：方向 store→stage
+    earliest = unresolved_attention(ticket)
     if earliest is None:
         return None
     return {

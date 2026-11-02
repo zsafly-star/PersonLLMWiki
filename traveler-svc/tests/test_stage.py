@@ -137,11 +137,13 @@ class TestPriorityConflicts:
 
 class TestHelpers:
     def test_stage_of_returns_awaiting(self):
+        # P4/D28：stage_of 不再回调 store，awaiting 为 bool（判定同 unresolved_attention）
         t = _ticket(attention=[_attention()])
         code, label, since, awaiting = stage_of(t)
         assert code == 'person_answer'
-        assert awaiting['step'] == '提出'
-        assert awaiting['chat_id'] == 'cs001'
+        assert awaiting is True
+        t2 = _ticket()
+        assert stage_of(t2)[3] is False
 
     def test_all_labels_present(self):
         assert set(STAGE_LABELS) == {'closed', 'person_delivery', 'person_answer',

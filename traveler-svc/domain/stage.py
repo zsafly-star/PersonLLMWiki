@@ -10,9 +10,11 @@ UI / API / 打印 / MCP 分组 / awaiting_human 全取本函数，别处不许�
 - 「最新 report」取 ticket['last_report']（dispatch 在链路停点写入），
   兼容 str 与 {'report','at'} 两种形态；
 - chats 仅作 working 的兜底信号（有 running chat 即 working），不引入第二套推导。
-"""
-from domain import store
 
+P4（D28）：本模块不 import store（未决 attention 判定搬进来成为纯函数
+unresolved_attention），store.awaiting_human 反向局部 import 委托——
+方向 store→stage，本模块可独立演进。
+"""
 STAGE_LABELS = {
     'closed': '已收口',
     'person_delivery': '投递失败',
@@ -47,8 +49,12 @@ def _assignment(ticket):
     return a if isinstance(a, dict) else {}
 
 
-def _unresolved_attention(ticket):
-    """最早的未决 attention（invariant 类不算 person_answer，见 D22）。"""
+def unresolved_attention(ticket):
+    """最早的未决 attention（invariant 类不算 person_answer，见 D22）。
+
+    P4/D28：从 store.awaiting_human 搬来的纯判定，唯一口径；
+    store 与 MCP tool_status 都取这里。
+    """
     first = None
     for att in (ticket or {}).get('attention', []) or []:
         if att.get('resolved_at'):
@@ -100,7 +106,7 @@ def stage(ticket, chats=None, now=None):
                 df.get('at') or created)
 
     # 3. person_answer：存在未解决 attention（invariant 类除外，D22 落 blocked）
-    att = _unresolved_attention(ticket)
+    att = unresolved_attention(ticket)
     if att is not None:
         return ('person_answer', STAGE_LABELS['person_answer'],
                 att.get('asked_at') or created)
@@ -151,6 +157,9 @@ def stage(ticket, chats=None, now=None):
 
 
 def stage_of(ticket, chats=None):
-    """便捷封装：返回 (code, label, since, awaiting)——awaiting 供前端徽标。"""
+    """便捷封装：返回 (code, label, since, awaiting)——awaiting 供前端徽标。
+
+    P4/D28：不再回调 store（避免互依），awaiting = 未决 attention 是否存在。
+    """
     code, label, since = stage(ticket, chats=chats)
-    return (code, label, since, store.awaiting_human(ticket))
+    return (code, label, since, unresolved_attention(ticket) is not None)
