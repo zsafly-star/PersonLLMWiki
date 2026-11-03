@@ -1002,8 +1002,9 @@ def main():
                   nums:nums.length,
                   foldOpen:document.getElementById('cl-fold').open,
                   cancel:!!document.getElementById('cl-cancel'),
-                  statusbar:!document.getElementById('cl-status').hidden,
-                  composer:!document.getElementById('cl-composer').hidden,
+                  /* R2.2：判可见性而非 hidden 属性（display:flex 会覆盖 [hidden] 的 UA 样式） */
+                  statusbar:getComputedStyle(document.getElementById('cl-status')).display!=='none',
+                  composer:getComputedStyle(document.getElementById('cl-composer')).display!=='none',
                   ro:(document.querySelector('.cl-readonly')||{}).textContent||''};})()""")
         rec('chat-a18-done', bool(a18) and a18['vis'] and a18['nums'] >= 4
             and a18['foldOpen'] is False and not a18['cancel']
