@@ -43,6 +43,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# 本脚本 stdout 走 locale（默认 GBK），rec() 的 detail 含 ✓/✗/｜ 会在默认
+# 控制台 UnicodeEncodeError 直接崩、跑不出 RESULT（v1.5.2 复核 R2.1，与
+# v1.5.1 R1.7 / tools/replay_ticket.py 的修法同源：入口自加固，不依赖用户设变量）
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 SVC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 EDGE_CANDIDATES = [

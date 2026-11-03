@@ -1188,7 +1188,10 @@
         });
         html += '</div>';
         body.innerHTML = html;
-        requestAnimationFrame(drawOvLinks);
+        // 同步重画（勿用 rAF）：2s 轮询会整块重建本面板，rAF 排队期间外部
+        // eval（如冒烟 A30）会读到空 svg；innerHTML+drawOvLinks 连续同步执行，
+        // 单线程内无可插入窗口，折线数恒稳定
+        drawOvLinks();
     }
 
     /* 顺序连线（A30）：相邻会话卡之间正交折线；正常灰 / 偏离紫 / 退回红虚线 */
@@ -1234,7 +1237,7 @@
     initTreeWidth();
     var ovEl = q('#tr-overview');
     if (ovEl) ovEl.addEventListener('toggle', function () {
-        if (ovEl.open) requestAnimationFrame(drawOvLinks);
+        if (ovEl.open) drawOvLinks();   // 同步：与轮询重建同法，防空窗口
     });
     var ovResizeTimer = null;
     window.addEventListener('resize', function () {
