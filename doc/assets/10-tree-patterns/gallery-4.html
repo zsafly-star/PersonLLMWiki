@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>第三批：git log 式轨道图（21–24）</title>
+<style>
+  :root{--ink:#1E293B;--stone:#475569;--muted:#64748B;--snow:#F8FAFC;--white:#fff;
+        --teal:#0D9488;--green:#059669;--red:#DC2626;--amber:#D97706;--border:#E2E8F0;--line:#CBD5E1;--violet:#7C3AED}
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 24px 20px;background:#EEF2F6;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  h1{font-size:20px;margin:0 0 3px}
+  .sub{font-size:12px;color:var(--muted);margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:11px 13px 9px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .hd{display:flex;justify-content:space-between;align-items:center}
+  .no{font-size:10.5px;font-weight:700;color:#fff;background:var(--ink);border-radius:20px;padding:1px 7px;margin-right:6px}
+  .ttl{font-size:13.5px;font-weight:700}
+  .tag{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px}
+  .t1{background:rgba(124,58,237,.12);color:var(--violet)}
+  .t2{background:rgba(13,148,136,.12);color:var(--teal)}
+  .desc{font-size:11px;color:var(--muted);margin:2px 0 8px}
+  .demo{height:300px;border:1px dashed var(--border);border-radius:8px;background:var(--snow);padding:10px 12px;position:relative;overflow:hidden}
+
+  /* 21 ASCII terminal */
+  .term{background:#0B1220;border-radius:8px;height:100%;padding:12px 14px;overflow:hidden;
+        font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:11.5px;line-height:1.7;color:#CBD5E1}
+  .term div{white-space:pre}
+  .term .cmd{color:#64748B}
+  .term .h{color:#F472B6}
+  .term .b{color:#38BDF8}
+  .term .g{color:#64748B}
+  .term .hs{color:#7C8CA3}
+  .term .ok{color:#4ADE80}
+  .term .dev{color:#2DD4BF}
+  .term .bad{color:#F87171}
+
+  /* 22 vector lanes */
+  .lanes{position:relative;height:100%}
+  .lbl{position:absolute;font-size:10.5px;color:var(--stone);white-space:nowrap;line-height:1.35}
+  .lbl b{color:var(--ink);font-weight:600}
+  .hash{font-family:Consolas,monospace;font-size:9.5px;color:var(--muted);margin-right:4px}
+  .lbranch{color:var(--teal);border:1px solid rgba(13,148,136,.4);border-radius:10px;padding:0 5px;font-size:9.5px}
+
+  /* 23 horizontal lanes */
+  .hl{position:relative;height:100%}
+  .hlnote{position:absolute;font-size:9.5px;color:var(--muted);white-space:nowrap}
+  .station{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--line)}
+  .station.on{border-color:var(--teal);background:var(--teal)}
+  .station.side{border-color:var(--teal)}
+
+  /* 24 verdict */
+  .vt{font-size:11.5px;line-height:1.8}
+  .vt .row{display:flex;gap:8px;margin-bottom:8px}
+  .vt .k{flex:0 0 44px;font-size:10.5px;color:var(--muted);padding-top:1px}
+  .vt .v{flex:1;color:var(--stone)}
+  .vt .good{color:var(--green)}
+  .vt .bad{color:var(--red)}
+  code{font-family:Consolas,monospace;font-size:10.5px;background:#F1F5F9;padding:0 3px;border-radius:3px}
+</style>
+</head>
+<body>
+<h1>第三批 · git log 式轨道图（21–23）+ 结论</h1>
+<div class="sub">同一份数据（5 工序、1 次插入、1 次退回）——「开发者原生」的第四种表达：把流程当提交图</div>
+<div class="grid">
+
+  <!-- 21 ASCII -->
+  <div class="card">
+    <div class="hd"><div><span class="no">21</span><span class="ttl">ASCII 提交图（严格 git log --graph）</span></div><span class="tag t2">终端风·可 diff</span></div>
+    <div class="desc">等宽字体 + <code>*</code> <code>|</code> <code>\</code> <code>/</code> 画轨道；分支即偏离，合并即回归</div>
+    <div class="demo" style="padding:0;border:none">
+      <div class="term">
+<div class="cmd">$ git log --graph --oneline --decorate --date-order</div>
+<div><span class="g">*</span> <span class="hs">4e2c1d9</span> <span class="h">(HEAD -&gt; 收口)</span> 收口 · 未开始</div>
+<div><span class="g">*</span> <span class="hs">8a41f07</span> 自检 · 未开始</div>
+<div><span class="g">|\</span></div>
+<div><span class="g">| *</span> <span class="hs">0f9c3ab</span> <span class="b">(偏离/补测)</span> <span class="dev">⇢ 插入 补测 · 已通过</span></div>
+<div><span class="g">| *</span> <span class="hs">7d30e11</span> <span class="dev">   理由：单测覆盖不足</span></div>
+<div><span class="g">|/</span></div>
+<div><span class="g">*</span> <span class="hs">6b1e02c</span> 制作 · 第 2 轮 · 10:02</div>
+<div><span class="g">*</span> <span class="hs">2c7d104</span> 制作 · 第 1 轮 · 09:12</div>
+<div><span class="g">*</span> <span class="hs">9f0ab31</span> <span class="ok">提出 · 通过 · 09:04</span></div>
+<div class="cmd"># 退回（专检 → 制作）是反向边：gitk 里画成循环边，主视图读不出来</div>
+<div><span class="g">*</span> <span class="hs">a1c9f20</span> <span class="bad">专检 · 退回 ↩ 重开制作</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 22 vector lanes -->
+  <div class="card">
+    <div class="hd"><div><span class="no">22</span><span class="ttl">矢量轨道图（gitk / GitKraken 风）</span></div><span class="tag t1">最有"开发者感"</span></div>
+    <div class="desc">同一套轨道，用矢量线 + 彩色圆点 + 右侧标签；能上中文、能放徽标、仍可打印</div>
+    <div class="demo">
+      <div class="lanes">
+        <svg width="100%" height="100%">
+          <line x1="70" y1="26" x2="70" y2="236" stroke="#0D9488" stroke-width="2"/>
+          <path d="M70,140 C108,140 150,126 150,110 L150,92 C150,72 108,70 70,70"
+                fill="none" stroke="#7C3AED" stroke-width="2"/>
+          <path d="M70,236 C34,236 34,150 34,120 C34,96 46,70 66,70"
+                fill="none" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <circle cx="70" cy="26" r="5.5" fill="#0D9488"/>
+          <circle cx="70" cy="70" r="5.5" fill="#0D9488"/>
+          <circle cx="150" cy="110" r="5.5" fill="#7C3AED"/>
+          <circle cx="70" cy="140" r="5.5" fill="#0D9488"/>
+          <circle cx="70" cy="190" r="5.5" fill="#0D9488"/>
+          <circle cx="70" cy="236" r="5.5" fill="#0D9488"/>
+        </svg>
+        <div class="lbl" style="left:88px;top:16px"><span class="hash">4e2c1d9</span><b>收口</b> · 未开始 <span class="lbranch">HEAD</span></div>
+        <div class="lbl" style="left:88px;top:60px"><span class="hash">8a41f07</span><b>自检</b> · 未开始</div>
+        <div class="lbl" style="left:170px;top:100px"><span class="hash">0f9c3ab</span><b>补测</b> <span class="lbranch">偏离·插入</span></div>
+        <div class="lbl" style="left:88px;top:130px"><span class="hash">6b1e02c</span><b>制作</b> · 第 2 轮 · 10:02</div>
+        <div class="lbl" style="left:88px;top:180px"><span class="hash">2c7d104</span><b>制作</b> · 第 1 轮 · 09:12</div>
+        <div class="lbl" style="left:88px;top:226px"><span class="hash">9f0ab31</span><b>提出</b> · 通过 09:04</div>
+        <div class="lbl" style="left:8px;top:150px;color:#DC2626;font-size:9.5px">↩ 退回边</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 23 horizontal lanes -->
+  <div class="card">
+    <div class="hd"><div><span class="no">23</span><span class="ttl">横版双轨（计划轨 / 实际轨）</span></div><span class="tag t1">"路线感"最强</span></div>
+    <div class="desc">把 git 图横过来：上轨=计划（灰虚线），下轨=实际（青实线）；偏离是从上轨岔出去多走的一站，退回是回头的箭头</div>
+    <div class="demo">
+      <div class="hl">
+        <svg width="100%" height="100%">
+          <line x1="56" y1="58" x2="640" y2="58" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="6 5"/>
+          <line x1="56" y1="158" x2="640" y2="158" stroke="#0D9488" stroke-width="2.5"/>
+          <path d="M300,158 C300,128 330,118 360,118 L410,118 C440,118 452,158 452,158"
+                fill="none" stroke="#0D9488" stroke-width="2.5"/>
+          <path d="M560,158 C560,196 490,202 440,196" fill="none" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5 4"/>
+          <text x="56" y="42" font-size="10" fill="#94A3B8">计划轨</text>
+          <text x="56" y="184" font-size="10" fill="#0D9488">实际轨</text>
+        </svg>
+        <div class="station" style="left:56px;top:53px"></div><div class="hlnote" style="left:40px;top:72px">提出</div>
+        <div class="station" style="left:180px;top:53px"></div><div class="hlnote" style="left:160px;top:72px">制作</div>
+        <div class="station" style="left:360px;top:53px"></div><div class="hlnote" style="left:340px;top:72px">自检</div>
+        <div class="station" style="left:480px;top:53px"></div><div class="hlnote" style="left:462px;top:72px">专检</div>
+        <div class="station" style="left:600px;top:53px"></div><div class="hlnote" style="left:584px;top:72px">收口</div>
+
+        <div class="station on" style="left:56px;top:153px"></div><div class="hlnote" style="left:40px;top:204px">提出 ✓</div>
+        <div class="station on" style="left:300px;top:153px"></div><div class="hlnote" style="left:282px;top:204px">制作 ×2</div>
+        <div class="station side" style="left:410px;top:113px"></div><div class="hlnote" style="left:388px;top:94px;color:#0D9488">补测 ⇢</div>
+        <div class="station on" style="left:452px;top:153px"></div><div class="hlnote" style="left:434px;top:204px">自检</div>
+        <div class="station on" style="left:560px;top:153px"></div><div class="hlnote" style="left:540px;top:204px">专检 ✗</div>
+        <div class="hlnote" style="left:404px;top:222px;color:#DC2626">↩ 专检 → 制作（退回）</div>
+        <div class="hlnote" style="left:392px;top:132px;color:#94A3B8">偏离后回到计划</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 24 verdict -->
+  <div class="card">
+    <div class="hd"><div><span class="no">24</span><span class="ttl">评价：git log 式在我们这儿能怎么用</span></div><span class="tag t1">结论</span></div>
+    <div class="desc">同一家族三种形态，取舍不同——</div>
+    <div class="demo" style="background:#fff">
+      <div class="vt">
+        <div class="row"><div class="k">优点</div><div class="v">
+          <span class="good">开发者一眼懂</span>：分支=偏离、合并=回归、HEAD=当前；
+          文本形态可 <code>diff</code>、能直接写进工单文件与打印附录；矢量版还能上中文与徽标。</div></div>
+        <div class="row"><div class="k">硬伤</div><div class="v">
+          <span class="bad">中文字宽 2 字符</span> → ASCII 版对齐靠手算，标签一长就崩；
+          轨道只表达"分叉/合并"，<span class="bad">不表达 stage、耗时、等待</span>；
+          <span class="bad">退回是反向边</span>，git 原生不支持，只能画循环边 + 注解。</div></div>
+        <div class="row"><div class="k">与现有</div><div class="v">
+          和 10 地铁图、12 弧线图同属"轨道家族"：比地铁更"工程"，比弧线更能表达多分支；三者可以共用同一套排布算法。</div></div>
+        <div class="row"><div class="k">建议</div><div class="v">
+          当<b>主界面不划算</b>（密度低于折叠树，且读不出时间与卡点）；
+          当<b>打印附录 / 导出图</b> 很值：一张 A4 讲清"这单怎么走的"，矢量版约半天、ASCII 版 1 小时。
+          如果只看"好看"，它对开发者是最有"自己人"感的一种。</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
