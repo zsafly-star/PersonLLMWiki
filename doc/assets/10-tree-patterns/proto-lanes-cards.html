@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型：泳道 + 卡片 + 连线（宽屏流程视图）</title>
+<style>
+  :root{--ink:#1E293B;--stone:#475569;--muted:#64748B;--snow:#F8FAFC;--white:#fff;
+        --teal:#0D9488;--green:#059669;--red:#DC2626;--amber:#D97706;--border:#E2E8F0;--line:#CBD5E1;--violet:#7C3AED}
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 24px;background:#EEF2F6;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  h1{font-size:19px;margin:0 0 2px}
+  .sub{font-size:11.5px;color:var(--muted);margin-bottom:14px}
+  .panel{width:1180px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .ph{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid #F1F5F9}
+  .ph b{font-size:12.5px} .ph span{font-size:10px;color:var(--muted)}
+  .body{position:relative;height:430px;padding:8px 10px 6px 10px;background:#FBFDFE}
+
+  .lane{position:absolute;left:64px;right:10px;height:56px;border-top:1px solid #F1F5F9}
+  .lane.extra{background:repeating-linear-gradient(135deg,rgba(124,58,237,.045) 0 7px,transparent 7px 14px)}
+  .lname{position:absolute;left:8px;width:52px;text-align:right;font-size:10.5px;font-weight:600;color:var(--stone);line-height:56px}
+  .lname.extra{color:var(--violet)}
+  .axis{position:absolute;left:64px;right:10px;bottom:4px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
+  .axis span{position:absolute;top:3px;transform:translateX(-50%)}
+
+  .card{position:absolute;width:118px;border:1px solid var(--border);border-radius:7px;background:#fff;
+        padding:4px 7px;font-size:10px;z-index:3;box-shadow:0 1px 1px rgba(15,23,42,.04)}
+  .card .t{font-weight:600;font-size:10.5px;color:var(--ink);display:flex;align-items:center;gap:4px}
+  .card .m{color:var(--muted);font-size:9px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card.start{border-color:rgba(5,150,105,.45)}
+  .card.dev{border-color:var(--violet);border-style:dashed;background:rgba(124,58,237,.04)}
+  .card.bad{border-color:rgba(220,38,38,.45);background:rgba(220,38,38,.03)}
+  .card.run{border-color:var(--teal);box-shadow:0 0 0 2px rgba(13,148,136,.12)}
+  .card.pend{border-style:dashed;color:var(--muted);background:#fff}
+  .badge{font-size:8.5px;font-weight:700;padding:0 5px;border-radius:7px;margin-left:auto}
+  .b-ok{background:rgba(5,150,105,.12);color:var(--green)}
+  .b-no{background:rgba(220,38,38,.10);color:var(--red)}
+  .b-run{background:rgba(13,148,136,.12);color:var(--teal)}
+  .b-dev{background:rgba(124,58,237,.10);color:var(--violet)}
+  .b-pend{background:#EEF2F6;color:var(--muted)}
+  svg.links{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+  .spec{width:300px;font-size:11.5px;line-height:1.75;color:var(--stone);margin-top:12px}
+  .spec h3{font-size:12px;margin:0 0 6px;color:var(--ink)}
+  .spec ul{margin:0 0 9px;padding-left:16px}
+  .spec li{margin-bottom:3px}
+  .spec .k{color:var(--muted);font-size:10.5px}
+</style>
+</head>
+<body>
+<h1>泳道 + 卡片 + 连线（宽屏流程视图）</h1>
+<div class="sub">一行 = 一道工序；一张卡 = 一轮会话；连线 = 流转（灰）/ 偏离（紫）/ 退回（红虚线）；横轴是时间</div>
+
+<div class="panel">
+  <div class="ph"><b>流程图 · T001 接口兼容</b><span>8 个会话（卡）· 2 次偏离 · 1 次退回</span></div>
+  <div class="body" id="flow">
+    <svg class="links" id="links"></svg>
+
+    <div class="lane" style="top:8px"></div><div class="lname" style="top:8px">提出</div>
+    <div class="lane" style="top:64px"></div><div class="lname" style="top:64px">制作</div>
+    <div class="lane extra" style="top:120px"></div><div class="lname extra" style="top:120px">补测</div>
+    <div class="lane" style="top:176px"></div><div class="lname" style="top:176px">自检</div>
+    <div class="lane" style="top:232px"></div><div class="lname" style="top:232px">专检</div>
+    <div class="lane" style="top:288px"></div><div class="lname" style="top:288px">收口</div>
+
+    <!-- 卡：top = lane top + 10 -->
+    <div class="card start" data-c="a" style="left:110px;top:18px"><div class="t">提出 <span class="badge b-ok">✓</span></div><div class="m">提出方 · 09:04 · 4m</div></div>
+    <div class="card" data-c="b" style="left:250px;top:74px"><div class="t">制作 ① <span class="badge b-ok">✓</span></div><div class="m">开发方 · 09:12 · 6m</div></div>
+    <div class="card dev" data-c="c" style="left:410px;top:130px"><div class="t">补测 <span class="badge b-dev">⇢</span></div><div class="m">开发方 · 09:52 · 3m</div></div>
+    <div class="card run" data-c="d" style="left:580px;top:74px"><div class="t">制作 ② <span class="badge b-run">进行中</span></div><div class="m">开发方 · 10:02 · 5m</div></div>
+    <div class="card pend" data-c="e" style="left:760px;top:186px"><div class="t">自检 <span class="badge b-pend">—</span></div><div class="m">开发方 · 未开始</div></div>
+    <div class="card bad" data-c="f" style="left:900px;top:242px"><div class="t">专检 <span class="badge b-no">退回</span></div><div class="m">检验方 · 10:30 · 1m</div></div>
+    <div class="card pend" data-c="g" style="left:1040px;top:298px"><div class="t">收口 <span class="badge b-pend">—</span></div><div class="m">系统 · 未开始</div></div>
+
+    <div class="axis"><span style="left:110px">09:00</span><span style="left:360px">09:30</span><span style="left:610px">10:00</span><span style="left:860px">10:30</span><span style="left:1110px">11:00</span></div>
+  </div>
+</div>
+
+<div class="spec">
+  <h3>三条线怎么画</h3>
+  <ul>
+    <li><b>灰实线</b>：正常流转（提出 → 制作① → 自检 → 专检 → 收口）</li>
+    <li><b>紫实线</b>：偏离插入（制作① → 补测 → 回到制作②）</li>
+    <li><b>红虚线</b>：退回（专检 → 制作②，反向箭头）</li>
+    <li>全部走<b>正交折线</b>（横→竖→横），不用曲线：与卡片边对齐、可打印、可断言端点</li>
+    <li>卡宽固定 118px；时间位置 = 实际时间，重叠时同泳道内自动错开</li>
+  </ul>
+  <div class="k">340px 右栏放不下卡片（6 列 × 118 = 708px），所以这个形态只用于宽屏（≥ 720）：工单页可折叠"流程"区，或会话总览点开一张工单后展示。</div>
+</div>
+
+<script>
+(function () {
+  var svg = document.getElementById('links');
+  var flow = document.getElementById('flow');
+  var box = flow.getBoundingClientRect();
+  function rect(id) {
+    var el = document.querySelector('[data-c="' + id + '"]');
+    var r = el.getBoundingClientRect();
+    return { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height };
+  }
+  var edges = [
+    // from, to, kind(ok|dev|bad), side('bt'=bottom->top), offset
+    ['a', 'b', 'ok', 'bt', 26],
+    ['b', 'c', 'dev', 'bt', 40],
+    ['c', 'd', 'dev', 'bt', -20],
+    ['d', 'e', 'ok', 'bt', 40],
+    ['e', 'f', 'ok', 'bt', 20],
+    ['f', 'b', 'bad', 'bt', 10]
+  ];
+  var NS = 'http://www.w3.org/2000/svg';
+  edges.forEach(function (e) {
+    var A = rect(e[0]), B = rect(e[1]);
+    var x1 = A.x + e[4], y1 = A.y + A.h;
+    var x2 = B.x + (B.w / 2), y2 = B.y;
+    var midY = (y1 + y2) / 2;
+    var p = document.createElementNS(NS, 'polyline');
+    p.setAttribute('points', [x1 + ',' + y1, x1 + ',' + midY, x2 + ',' + midY, x2 + ',' + y2].join(' '));
+    p.setAttribute('fill', 'none');
+    if (e[2] === 'dev') { p.setAttribute('stroke', '#7C3AED'); p.setAttribute('stroke-width', '1.3'); }
+    else if (e[2] === 'bad') { p.setAttribute('stroke', '#DC2626'); p.setAttribute('stroke-width', '1.3');
+      p.setAttribute('stroke-dasharray', '5 4'); }
+    else { p.setAttribute('stroke', '#CBD5E1'); p.setAttribute('stroke-width', '1.2'); }
+    svg.appendChild(p);
+    var dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('cx', x1); dot.setAttribute('cy', y1); dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', e[2] === 'dev' ? '#7C3AED' : (e[2] === 'bad' ? '#DC2626' : '#94A3B8'));
+    svg.appendChild(dot);
+  });
+})();
+</script>
+</body>
+</html>
