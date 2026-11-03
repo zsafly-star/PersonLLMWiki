@@ -23,6 +23,13 @@ _SVC_ROOT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _TEMPLATES = os.path.join(_SVC_ROOT, 'web', 'templates')
 _APP_CSS = os.path.join(_SVC_ROOT, 'web', 'static', 'css', 'app.css')
+_TR_EVENTS_JS = os.path.join(_SVC_ROOT, 'web', 'static', 'js', 'tr-events.js')  # v1.5.2 P2：事件渲染共用层
+
+
+def _read_events_js():
+    """v1.5.2 P2（R2.3）起，事件渲染字面量从模板内联 JS 移到共用层 tr-events.js。"""
+    with open(_TR_EVENTS_JS, 'r', encoding='utf-8') as f:
+        return f.read()
 
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
@@ -131,13 +138,18 @@ class TestTimeline:
     def test_timeline_merge_logic_in_both_templates(self):
         """A21：会话页与全文页均含 .tr-tl-step 合并逻辑。
 
-        v1.5.0 R1.2 拆分后：合并 JS 在主模板（traveler.html / chat_log.html），
-        时间线 CSS（.tr-tl-step/.tr-tl-count/.tr-tl-dur）在 _chat_stream.html。
+        v1.5.0 R1.2 拆分后：合并 JS 在主模板，时间线 CSS 在 _chat_stream.html；
+        v1.5.2 P2（R2.3）再拆：合并 JS 收敛到共用层 static/js/tr-events.js
+        （两模板均引用，各自的同名实现已删），CSS 仍在 _chat_stream.html。
         """
+        shared = _read_events_js()
+        assert 'isStepEvent' in shared
+        assert 'stepHtml' in shared
+        assert 'groupSteps' in shared
+        assert 'Stream' in shared
         for name in ('traveler.html', 'chat_log.html'):
             content = _read(name)
-            assert 'isStepEvent' in content, name
-            assert 'stepNodeHtml' in content, name
+            assert 'js/tr-events.js' in content, name   # 引用共用层（不再各自内联）
         css = _read('_chat_stream.html')
         for cls in ('.tr-tl-step', 'tr-tl-count', 'tr-tl-dur'):
             assert cls in css
@@ -179,9 +191,10 @@ class TestRegressionP4:
         html = client_full.get('/traveler/ticket/%s' % t['id']).data.decode('utf-8')
         assert '.tr-conclusion { position: sticky' in html
         assert 'tr_show_tech' in html
-        assert '状态更新 ×' in html
         assert 'ev-time' in html
         assert '耗时 ' in html
+        # 「状态更新 ×N」折叠行在共用层（v1.5.2 P2 移入 static/js/tr-events.js）
+        assert '状态更新 ×' in _read_events_js()
 
     def test_print_page_still_has_no_tabs(self, client_full):
         """A22：打印页仍无 tablist/tr-tabs/?tab=。"""

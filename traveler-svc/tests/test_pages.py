@@ -17,6 +17,16 @@ from domain.stage import stage
 from runtime import session_driver
 from runtime import dispatch
 
+_TR_EVENTS_JS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    'web', 'static', 'js', 'tr-events.js')
+
+
+def _read_events_js():
+    """v1.5.2 P2（R2.3）起，事件渲染字面量从模板内联 JS 移到共用层 tr-events.js。"""
+    with open(_TR_EVENTS_JS, 'r', encoding='utf-8') as f:
+        return f.read()
+
 ROLE_IDS = ['proposer', 'developer', 'inspector', 'system']
 ROLE_NAMES = {
     'proposer': '提出方', 'developer': '开发方',
@@ -161,8 +171,10 @@ class TestChatLog:
         resp = client_full.get('/traveler/chat/%s' % cid)
         assert resp.status_code == 200
         html = resp.data.decode('utf-8')
-        # 未知事件占位处理存在（不白屏）
-        assert '[未知事件 ' in html
+        # 未知事件占位处理存在（不白屏）；字面量在共用层 tr-events.js
+        # （v1.5.2 P2/R2.3 移入，模板只引用不再内联）
+        assert 'js/tr-events.js' in html
+        assert '[未知事件 ' in _read_events_js()
 
         ev_resp = client_full.get('/api/traveler/chats/%s/events' % cid)
         assert ev_resp.status_code == 200
@@ -609,8 +621,9 @@ class TestReadability:
         html = client_full.get('/traveler/ticket/%s' % t['id']).data.decode('utf-8')
         assert 'tr_show_tech' in html      # localStorage 持久化键
         assert '显示技术流水' in html       # 开关文案
-        assert '状态更新 ×' in html         # 连续 status 折叠行
-        assert 'ev-time' in html           # 事件行时间 span
+        # 连续 status 折叠行的字面量在共用层（v1.5.2 P2/R2.3 移入 tr-events.js）
+        assert '状态更新 ×' in _read_events_js()
+        assert 'ev-time' in html           # 事件行时间 span（CSS 随 _chat_stream 注入）
 
         # 事件数据带 ts，供前端渲染 HH:MM:SS
         with app_full.app_context():

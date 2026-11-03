@@ -217,8 +217,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/tr-events.js') }}"></script>
 <script>
 (function () {
+    var TRE = window.TREvents;
     var ticketId = {{ ticket_id | tojson }};
     var ticket = null, route = null, demand = null, chats = [], roles = [];
     var planPath = [], actualPath = [], deviations = [];  // P1/R1.4：后端算好的双线（D12，JS 只渲染）
@@ -228,6 +230,8 @@
     var activeChatId = null;
     var activeMaxSeq = null;
     var activeEvents = [];
+    var activeReady = false;   // 选中会话的首次事件拉取完成前，轮询增量先不消费（不丢：activeMaxSeq 未推进，下轮重取）
+    var activeStream = null;   // v1.5.2 P2/R2.3：中栏只追加渲染（与详情页共用 TREvents）
     var pollTimer = null;
     var showTech = localStorage.getItem('tr_show_tech') === '1';
 
@@ -326,7 +330,7 @@
         steps.forEach(function (s) {
             var pct = max > 0 ? Math.round(dur[s] / max * 100) : 0;
             html += '<div class="tr-usage-step"><span class="tr-usage-label">' + esc(s) + ' ' +
-                esc(fmtDurMs(dur[s])) + '</span><span class="tr-usage-track"><span class="tr-usage-fill" style="width:' + pct + '%"></span></span></div>';
+                esc(TRE.fmtDurMs(dur[s])) + '</span><span class="tr-usage-track"><span class="tr-usage-fill" style="width:' + pct + '%"></span></span></div>';
         });
         el.innerHTML = html;
         el.style.display = 'flex';
@@ -753,6 +757,8 @@
         activeChatId = chatId;
         activeMaxSeq = null;
         activeEvents = [];
+        activeReady = false;
+        activeStream = null;
         renderTree();
         var c = chats.filter(function (x) { return x.id === chatId; })[0];
         if (!c) { q('#tr-center').innerHTML = '<div class="tr-empty">无会话</div>'; return; }
@@ -764,8 +770,10 @@
             activeEvents = evs;
             activeMaxSeq = evs.length ? evs[evs.length - 1].seq : 0;
             renderActiveEvents(true);
+            activeReady = true;
         }).catch(function () {
             q('#tr-center .tr-events').innerHTML = '<div class="tr-empty">事件加载失败</div>';
+            activeReady = true;
         });
     }
 
@@ -813,38 +821,24 @@
     function refreshActiveChat() {
         if (!activeChatId) return;
         refreshCenterHead();
+        if (!activeReady) return;   // 首拉在飞：activeMaxSeq 未推进，下一轮重取不丢
         fetchJSON('/api/traveler/chats/' + activeChatId + '/events?after_seq=' + (activeMaxSeq || 0) + '&limit=200').then(function (res) {
             var newevs = res.data || [];
             if (newevs.length === 0) return;
+            // v1.5.2 P2/R2.3：只追加（stream.append 只动尾部组），不整块重建——
+            // 已展开的折叠不丢、滚动不跳、贴底才自动滚（A15 同法）
+            var evsEl = q('#tr-center .tr-events');
+            if (!evsEl || !activeStream) { renderActiveEvents(false); }
+            else {
+                var nearBottom = isNearBottom();
+                activeStream.append(newevs);
+                if (nearBottom) { var center = q('#tr-center'); center.scrollTop = center.scrollHeight; }
+            }
             newevs.forEach(function (ev) {
                 activeMaxSeq = Math.max(activeMaxSeq || 0, ev.seq);
                 activeEvents.push(ev);
             });
-            renderActiveEvents();
         }).catch(function () {});
-    }
-
-    function roleLabel(role) {
-        if (role === 'user') return '用户';
-        if (role === 'assistant') return '助手';
-        if (role === 'dispatch') return '调度';
-        return role || '助手';
-    }
-
-    function fmtTime(ts) {
-        var m = String(ts || '').match(/(\d{2}):(\d{2}):(\d{2})/);
-        return m ? m[0] : '';
-    }
-    function timeHtml(ts) {
-        var t = fmtTime(ts);
-        return t ? '<span class="ev-time">' + esc(t) + '</span>' : '';
-    }
-    function fmtDurMs(ms) {
-        if (!isFinite(ms) || ms <= 0) return '';
-        if (ms < 1000) return (ms / 1000).toFixed(1) + 's';
-        var totalSec = Math.round(ms / 1000);
-        var m = Math.floor(totalSec / 60), s = totalSec % 60;
-        return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
     }
 
     function parseVerdictRaw(raw) {
@@ -908,116 +902,31 @@
         return html;
     }
 
-    function eventHtml(ev) {
-        var t = ev.type, p = ev.payload || {};
-        if (t === 'text') {
-            var role = p.role || 'assistant';
-            // 调度流水（v1.5.2 R1.2）：「工序 结论 → 去向」打 data-dispatch，
-            // 菱形点击据此定位到主对话里的对应句子
-            var dispAttr = '';
-            if (role === 'dispatch' && p.text) {
-                var seg = String(p.text).split(' ');
-                if (seg.length >= 2) dispAttr = ' data-dispatch="' + esc(seg[0] + ':' + seg[1]) + '"';
-            }
-            return '<div class="ev-text ev-' + esc(role) + '"' + dispAttr + '><span class="ev-role">' + esc(roleLabel(role)) + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
-        }
-        if (t === 'plan_deviate') {
-            // 偏离流水（v1.5.1 落库 / v1.5.2 R1.2 展示）：⇢ 插入 补测（理由：…）
-            var act = { insert: '插入', jump: '跳转', follow: '跟随' }[p.action] || p.action || '偏离';
-            return '<div class="ev-deviate" data-dev-id="' + esc(p.deviation_id || p.id || '') + '">⇢ 偏离 ' +
-                esc(act) + ' ' + esc(p.to || '') + '（理由：' + esc(p.reason || '未注明') + '）' +
-                timeHtml(ev.ts) + '</div>';
-        }
-        if (t === 'final') {
-            return '<div class="ev-final"><span class="ev-role">结论' + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
-        }
-        if (t === 'thinking') {
-            return '<details class="ev-collapse"><summary>thinking · 思考过程' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
-        }
-        if (t === 'tool_call') {
-            var name = p.name || p.tool || p.tool_name || 'tool';
-            return '<details class="ev-collapse"><summary>🔧 工具调用 · ' + esc(name) + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
-        }
-        if (t === 'tool_result') {
-            return '<details class="ev-collapse"><summary>📄 工具结果' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
-        }
-        if (t === 'session') {
-            return '<div class="ev-sys">会话建立 · ' + esc(p.sessionId || p.session_id || p.id || '') + timeHtml(ev.ts) + '</div>';
-        }
-        if (t === 'status') {
-            return '<div class="ev-sys">状态更新' + timeHtml(ev.ts) + '</div>';
-        }
-        return '<details class="ev-collapse"><summary>[未知事件 ' + esc(t) + ']' + timeHtml(ev.ts) + '</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
-    }
+    // v1.5.2 P2/R2.3：事件渲染抽公共到 static/js/tr-events.js（TREvents），
+    // 中栏与详情页共用同一套 eventHtml/stepHtml/groupSteps——本页只留容器与贴底策略。
 
-    function statusEventHtml(ev) {
-        return '<div class="ev-sys">状态更新' + timeHtml(ev.ts) + '</div>';
-    }
-
-    function isStepEvent(t) {
-        return t === 'thinking' || t === 'tool_call' || t === 'tool_result';
-    }
-    function stepNodeHtml(group) {
-        var toolNames = [];
-        var parts = { thinking: [], tool_call: [], tool_result: [] };
-        group.forEach(function (ev) {
-            var p = ev.payload || {};
-            if (ev.type === 'tool_call') {
-                toolNames.push(p.name || p.tool || p.tool_name || 'tool');
+    function makeActiveStream() {
+        var evsEl = q('#tr-center .tr-events');
+        if (!evsEl) { activeStream = null; return null; }
+        activeStream = new TRE.Stream(evsEl, {
+            showTech: function () { return showTech; },
+            isRunning: function () {
+                var c = chats.filter(function (x) { return x.id === activeChatId; })[0];
+                return !!(c && c.status === 'running');
             }
-            (parts[ev.type] = parts[ev.type] || []).push(p);
         });
-        var uniq = toolNames.filter(function (v, i, a) { return a.indexOf(v) === i; });
-        var toolLabel = uniq.length ? uniq[0] : '';
-        if (uniq.length > 1) toolLabel += ' +' + (uniq.length - 1);
-        var a = parseTs(group[0].ts), b = parseTs(group[group.length - 1].ts);
-        var dur = (!isNaN(a) && !isNaN(b) && b >= a) ? fmtDurMs(b - a) : '';
-        var head = '<span class="tr-tl-head">' + esc(toolLabel || '步骤') +
-            '<span class="tr-tl-count">' + group.length + ' 条</span>' +
-            (dur ? '<span class="tr-tl-dur">' + esc(dur) + '</span>' : '') +
-            timeHtml(group[group.length - 1].ts) + '</span>';
-        var body = '';
-        if (parts.thinking.length) body += '<details><summary>thinking · 思考过程</summary><pre>' + esc(JSON.stringify(parts.thinking, null, 2)) + '</pre></details>';
-        if (parts.tool_call.length) body += '<details><summary>🔧 工具调用</summary><pre>' + esc(JSON.stringify(parts.tool_call, null, 2)) + '</pre></details>';
-        if (parts.tool_result.length) body += '<details><summary>📄 工具结果</summary><pre>' + esc(JSON.stringify(parts.tool_result, null, 2)) + '</pre></details>';
-        return '<div class="tr-tl-step">' + head + body + '</div>';
+        return activeStream;
     }
 
-    function renderEventList(evs) {
-        if (showTech) return (evs || []).map(eventHtml).join('');
-        var html = '';
-        var i = 0;
-        while (i < evs.length) {
-            var ev = evs[i];
-            if (ev.type === 'status') {
-                var j = i, payloads = [];
-                while (j < evs.length && evs[j].type === 'status') { payloads.push(evs[j]); j++; }
-                if (payloads.length === 1) {
-                    html += statusEventHtml(payloads[0]);
-                } else {
-                    html += '<details class="ev-collapse ev-status-fold"><summary>状态更新 ×' + payloads.length +
-                        timeHtml(payloads[payloads.length - 1].ts) + '</summary><pre>' +
-                        esc(JSON.stringify(payloads.map(function (p) { return p.payload; }), null, 2)) + '</pre></details>';
-                }
-                i = j;
-            } else if (isStepEvent(ev.type)) {
-                var j2 = i, group = [];
-                while (j2 < evs.length && isStepEvent(evs[j2].type)) { group.push(evs[j2]); j2++; }
-                html += stepNodeHtml(group);
-                i = j2;
-            } else {
-                html += eventHtml(ev);
-                i++;
-            }
-        }
-        return html;
-    }
-
+    /* 显式重建（选中会话 / 切技术流）：整段重画是用户动作，允许；
+       轮询增量一律走 activeStream.append（见 refreshActiveChat）。 */
     function renderActiveEvents(forceBottom) {
         var evsEl = q('#tr-center .tr-events');
         if (!evsEl) return;
         var nearBottom = forceBottom || isNearBottom();
-        evsEl.innerHTML = renderEventList(activeEvents) || '<div class="tr-empty">暂无事件</div>';
+        if (!makeActiveStream()) return;
+        activeStream.reset(activeEvents);   // 清容器 + 只追加逐组建节点
+        if (!activeEvents.length) evsEl.innerHTML = '<div class="tr-empty">暂无事件</div>';
         if (nearBottom) {
             var center = q('#tr-center');
             center.scrollTop = center.scrollHeight;
