@@ -174,24 +174,27 @@ Ticket ──Assignment──▶ Executor Session(worker-<id>) + 目录      Tic
 
 v1.5.0 原本只做"独立化 + MCP 工具面"。读完这份材料，建议把 **#1/#2/#3/#5** 四条并入 v1.5.0 的 P1（因为它们决定表结构与接口，晚做就要改两次），**#4/#6/#7/#8/#9** 进 v1.5.0 P2，**#10/#11/#12** 留 v1.5.1。
 
-### 7.1 落地状态（2026-11-01，P2 交付后更新）
+### 7.1 落地状态（2026-11-02，v1.5.0 收版 + v1.5.1 P1 后更新）
 
-实际分批以 [task/v1.5.0.md](../../task/v1.5.0.md) §11-§12 为准（P1=独立化+拉起，P2=MCP 工具面），上文"#4-#9 进 P2"的划分**作废**。逐条对照：
+实际分批以 [task/v1.5.0.md](../../task/v1.5.0.md) §11–§14 与 [task/v1.5.1.md](../../task/v1.5.1.md) §11 为准（v1.5.0：P1=独立化+拉起、P2=MCP 工具面、P3=四条机制+不变量、P4=收尾；v1.5.1：P1=计划可漂移、P2=对照实验、P3=定勾），上文"#4-#9 进 P2"的划分**作废**。逐条对照：
 
 | 条 | 状态 | 落地情况 |
 |---|---|---|
-| #3 attention 结构化 | **P2 已落一半** | `traveler_ask_human` 成为一等 MCP 工具；attention 落工单字段（D16 形状定死，`resolved_by/resolved_at` 闭环）；`stage()` 仍留给 P3——P2 用临时状态源 `_p2_state()`（person_answer > working > idle）驱动工具分组，P3 只改这一处取数 |
-| #4 订阅续话 | 未做 | 归 P3 及后续（子会话仍一次性） |
-| #5 存储先行 job | 未做 | 归 P3 四条机制 |
+| #3 attention 结构化 | **P3 已落** | `stage()` 单一推导（8 个 stage，`closed` 先判）；attention 只由 `traveler_ask_human` 创建、只由 `decide` 解决；不变量违例另走 `kind=invariant` 的 attention 并落 `person_blocked` |
+| #4 订阅续话 | **P4 已落** | `POST /api/traveler/tickets/<id>/message`：不新建 chat、复用同一 `dsh_session_id`，消息先落 user 事件再经 `reply(mode=message)` 作业**攒批**续跑 |
+| #5 存储先行 job | **P3 已落** | `traveler_job`（dispatch/deliver/reply）+ 单线程消费者 + 同 kind 保序 + 2/4/8…60s 重试；重启 `requeue_running` 收口（A9） |
 | #6 prepare/worktree | 未做 | workspace 仍手填 |
 | #7 人优先并发例外 | 未做 | 仍严格串行 |
-| #8 reason 结构化 | **P2 未做** | 退回原因仍自由文本（签 `note`/`reason`）；`traveler_rejections` 只做签名/跳转合并与倒序 |
-| #9 术语单点 + 面板 7 原则 | 未做 | P2 未触 UI，留 C 系列 |
-| #10-#12 | 未做 | 按 §3 原计划留 v1.5.1 |
+| #8 reason 结构化 | 未做 | 退回原因仍自由文本（签 `note`/`reason`）；`traveler_rejections` 只做签名/跳转合并与倒序 |
+| #9 术语单点 + 面板 7 原则 | **P4 已落** | [`09-面板评审清单.md`](09-面板评审清单.md)：7 条原则逐条给检查方法；其中 3 条做成机检（计数=列表长度 / 安静优先 / 不用内部码），其余 4 条人工评审留问题 |
+| #10–#12 | **v1.5.1 进行中** | P1 已交付「计划可漂移」：路线 v5（`plan`+`allowed`）、`traveler_propose`（follow/jump/insert，第 8 个 MCP 工具）、收口预检、计划/实际双线与离线回放；P2 对照实验由需求方自测，P3 按 R2.3 四条定勾 |
 
 P2 顺带落了与本文相关的另一条：**结论不再从 final 文本解析**——`traveler_verdict` 由接口层
 校验（独立检验角色、错误零写入）后经单一写入函数（`domain/verdicts.py`）落盘，
 角色提示词同步拆分（正文/门槛不进 prompt，agent 用工具取上下文、交结论），
 正是 §3 #3 指出的"`VERDICT_UNPARSABLE` 裂缝"的另一半补法。
+
+另有一条不在原 12 条里、但在验收侧补上的：**A20 UI 行为冒烟**（`traveler-svc/tests/ui_smoke.py`，
+Edge headless + CDP）——模板字符串断言证明不了"点了有没有反应"，从 v1.5.1 P1 起作为每批固定判据。
 
 > 交叉引用：[07-需求池与对话调度 PRD](07-需求池与对话调度-PRD.md)（现状）、[task/v1.4.2.md](../../task/v1.4.2.md)（待人工判定闭环）
