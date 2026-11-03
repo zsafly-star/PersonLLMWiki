@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型：需求池 / 工单 卡片墙（按项目分组 + 状态）</title>
+<style>
+  :root{--ink:#1E293B;--stone:#475569;--muted:#64748B;--snow:#F8FAFC;--white:#fff;
+        --teal:#0D9488;--green:#059669;--red:#DC2626;--amber:#D97706;--border:#E2E8F0;--line:#CBD5E1;--violet:#7C3AED}
+  *{box-sizing:border-box}
+  body{margin:0;padding:20px 22px;background:#EEF2F6;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  h1{font-size:19px;margin:0 0 2px}
+  .sub{font-size:11.5px;color:var(--muted);margin-bottom:14px}
+  .panel{width:1060px;background:#fff;border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.05);margin-bottom:18px}
+  .ph{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #F1F5F9}
+  .ph b{font-size:13px}
+  .ph .right{display:flex;gap:8px;align-items:center;font-size:10.5px;color:var(--muted)}
+  .sel{border:1px solid var(--border);border-radius:6px;padding:2px 8px;font-size:10.5px;color:var(--stone);background:#fff}
+  .chips{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid #F1F5F9;flex-wrap:wrap;align-items:center}
+  .chip{font-size:10.5px;padding:2px 9px;border-radius:20px;border:1px solid var(--border);background:#fff;color:var(--stone)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .chip b{margin-left:3px;font-weight:700}
+  .body{padding:12px 14px 16px;background:#FBFDFE}
+  .grp{margin-bottom:14px}
+  .gh{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--stone);margin-bottom:7px}
+  .gh .n{font-weight:400;color:var(--muted);font-size:10px}
+  .gh .bar{flex:1;height:1px;background:#EEF2F6}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:10.5px;cursor:pointer;
+        box-shadow:0 1px 1px rgba(15,23,42,.04);transition:box-shadow .15s}
+  .card:hover{box-shadow:0 3px 10px rgba(15,23,42,.10);border-color:var(--teal)}
+  .c-top{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+  .c-top .t{font-size:11.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .c-sub{color:var(--muted);font-size:9.5px;margin-bottom:3px}
+  .c-txt{color:var(--stone);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px}
+  .c-foot{display:flex;align-items:center;gap:8px;margin-top:5px;padding-top:5px;border-top:1px dashed #F1F5F9;color:var(--muted);font-size:9.5px}
+  .c-foot .r{margin-left:auto}
+  .badge{font-size:9px;font-weight:700;padding:1px 6px;border-radius:9px;white-space:nowrap}
+  .b-pool{background:rgba(100,116,139,.12);color:var(--stone)}
+  .b-sched{background:rgba(13,148,136,.12);color:var(--teal)}
+  .b-run{background:rgba(13,148,136,.16);color:var(--teal)}
+  .b-done{background:rgba(5,150,105,.12);color:var(--green)}
+  .b-wait{background:rgba(217,119,6,.12);color:var(--amber)}
+  .b-bad{background:rgba(220,38,38,.10);color:var(--red)}
+  .b-ghost{background:#EEF2F6;color:var(--muted)}
+  .proj{font-size:9px;color:var(--violet);border:1px solid rgba(124,58,237,.3);border-radius:8px;padding:0 5px;margin-left:auto}
+</style>
+</head>
+<body>
+<h1>需求池 / 工单：卡片墙（按项目分组 + 状态筛选）</h1>
+<div class="sub">分类 = 分组（默认项目，可切状态/路线）；状态 = chips + 卡片徽标，两者正交，计数与列表同源</div>
+
+<!-- 需求池 -->
+<div class="panel">
+  <div class="ph"><b>需求池</b>
+    <div class="right">分组：<span class="sel">项目 ▾</span>排序：<span class="sel">最新 ▾</span><button style="font-size:10.5px;padding:3px 9px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--stone)">+ 新建需求</button></div>
+  </div>
+  <div class="chips">
+    <span class="chip on">全部 <b>7</b></span><span class="chip">待排 <b>4</b></span><span class="chip">已排 <b>2</b></span><span class="chip">已关闭 <b>1</b></span>
+    <span class="chip" style="margin-left:auto">未分类 1</span>
+  </div>
+  <div class="body">
+    <div class="grp">
+      <div class="gh"><span class="badge b-ghost">项目</span> ICSearch <span class="n">2 条需求 · 3 张工单</span><span class="bar"></span></div>
+      <div class="cards">
+        <div class="card"><div class="c-top"><span class="t">材料检索接口容错</span><span class="proj">ICSearch</span></div>
+          <div class="c-sub">RQ001 · manual · 11-03 08:53</div>
+          <div class="c-txt">SAP 返回缺字段时整批同步失败；需补 PE_RETURN 缺省与 pageSize 校验。</div>
+          <div class="c-foot"><span class="badge b-done">已排 · 3 工单</span><span class="r">最近：T001 ✓</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">导出 CSV 编码异常</span><span class="proj">ICSearch</span></div>
+          <div class="c-sub">RQ006 · manual · 11-02 16:20</div>
+          <div class="c-txt">Windows 下导出 GBK，Excel 打开乱码；需显式 UTF-8 BOM。</div>
+          <div class="c-foot"><span class="badge b-sched">已排 · 1 工单</span><span class="r">T004 进行中</span></div></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="gh"><span class="badge b-ghost">项目</span> PersonLLMWiki <span class="n">2 条需求 · 2 张工单</span><span class="bar"></span></div>
+      <div class="cards">
+        <div class="card"><div class="c-top"><span class="t">会话树改成泳道卡片</span><span class="proj">PersonLLMWiki</span></div>
+          <div class="c-sub">RQ010 · manual · 11-03 10:02</div>
+          <div class="c-txt">右栏竖泳道 + 点；工单总览竖泳道 + 详实卡片；点卡进详情。</div>
+          <div class="c-foot"><span class="badge b-pool">待排</span><span class="r">未拆工单</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">docs 站点 404 检查</span><span class="proj">PersonLLMWiki</span></div>
+          <div class="c-sub">RQ011 · patrol · 11-03 07:00</div>
+          <div class="c-txt">巡检发现 3 个失效链接；需修 markdown 引用并加检查脚本。</div>
+          <div class="c-foot"><span class="badge b-wait">待排 · 需人确认</span><span class="r">未拆工单</span></div></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="gh"><span class="badge b-ghost">项目</span> 未分类 <span class="n">3 条需求</span><span class="bar"></span></div>
+      <div class="cards">
+        <div class="card"><div class="c-top"><span class="t">代码优化（待补项目）</span></div>
+          <div class="c-sub">RQ003 · manual · 11-03 08:20</div>
+          <div class="c-txt">（正文略）</div>
+          <div class="c-foot"><span class="badge b-pool">待排</span><span class="r">未拆工单</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 工单 -->
+<div class="panel">
+  <div class="ph"><b>工单</b>
+    <div class="right">分组：<span class="sel">项目 ▾</span>排序：<span class="sel">最近活动 ▾</span></div>
+  </div>
+  <div class="chips">
+    <span class="chip on">全部 <b>6</b></span><span class="chip">待人工 <b>1</b></span><span class="chip">执行中 <b>1</b></span><span class="chip">已收口 <b>3</b></span><span class="chip">失败/中断 <b>1</b></span>
+  </div>
+  <div class="body">
+    <div class="grp">
+      <div class="gh"><span class="badge b-ghost">项目</span> ICSearch <span class="n">4 张工单</span><span class="bar"></span></div>
+      <div class="cards">
+        <div class="card"><div class="c-top"><span class="t">接口兼容（T001）</span><span class="badge b-done">已收口</span></div>
+          <div class="c-sub">bugfix@v5 · 提出 → 收口 · 42m18s</div>
+          <div class="c-txt">已补兼容层，L44 三条覆盖；测试 12 passed（独立检验：检验方）。</div>
+          <div class="c-foot"><span>tokens 62.3k</span><span>工具 18</span><span class="r">10:58</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">导出 CSV 编码（T004）</span><span class="badge b-run">执行中</span></div>
+          <div class="c-sub">bugfix@v5 · 制作 ② · 01:23</div>
+          <div class="c-txt">正在跑 pytest（第 3 步）…</div>
+          <div class="c-foot"><span>tokens 8.4k</span><span>工具 3</span><span class="r">刚刚</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">检索分页（T005）</span><span class="badge b-wait">待人工</span></div>
+          <div class="c-sub">bugfix@v5 · 制作 · 等选择</div>
+          <div class="c-txt">需要你定：旧分页参数保留还是删？</div>
+          <div class="c-foot"><span>tokens 12.4k</span><span>工具 5</span><span class="r">10:12</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">SMB 下载重试（T006）</span><span class="badge b-bad">失败</span></div>
+          <div class="c-sub">bugfix@v5 · 自检 · 1m20s</div>
+          <div class="c-txt">补丁未覆盖 L44 边界（tools/check.py 报 2 处）。</div>
+          <div class="c-foot"><span>tokens 8.9k</span><span>工具 4</span><span class="r">10:05</span></div></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="gh"><span class="badge b-ghost">项目</span> PersonLLMWiki <span class="n">2 张工单</span><span class="bar"></span></div>
+      <div class="cards">
+        <div class="card"><div class="c-top"><span class="t">会话树重构（T010）</span><span class="badge b-run">执行中</span></div>
+          <div class="c-sub">bugfix@v5 · 提出 · 3m</div>
+          <div class="c-txt">需求已确认，等待制作启动…</div>
+          <div class="c-foot"><span>tokens 4.2k</span><span>工具 2</span><span class="r">刚刚</span></div></div>
+        <div class="card"><div class="c-top"><span class="t">泳道卡片总览（T011）</span><span class="badge b-done">已收口</span></div>
+          <div class="c-sub">doc@v5 · 收口 · 18m</div>
+          <div class="c-txt">文档补全，2 处引用已核。</div>
+          <div class="c-foot"><span>tokens 21.0k</span><span>工具 6</span><span class="r">昨天</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
