@@ -143,6 +143,18 @@ cd traveler-svc
 python -m pytest -q
 ```
 
+**UI 行为冒烟（A20，真实浏览器）**——模板/字符串断言证明不了"点了有没有反应"，这个脚本用
+Edge headless + CDP 真点击：
+
+```bash
+python tests/ui_smoke.py            # 需要 websockets + Edge；自起临时服务与临时数据根
+python tests/ui_smoke.py --keep     # 排障：保留临时数据根与浏览器 profile
+```
+
+覆盖：4 个页面无未捕获 JS 异常、6 个弹窗开→关（X + 遮罩）、全局 confirm、
+待人工横幅选项真点一次后服务端 attention 被解决。退出码 0/1/2（2 = 缺浏览器或 websockets，SKIP）。
+它**不是 pytest 用例**（文件名不以 `test_` 开头，默认不收集）。
+
 ## 发布与升级（v1.5.0 P4）
 
 发布物只有一个 zip；**不做自动升级**（PRD §8）——升级 = 解压新版 zip 到新目录后重跑，
