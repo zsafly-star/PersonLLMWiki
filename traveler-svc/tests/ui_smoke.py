@@ -11,6 +11,11 @@
 - 全局 customConfirm：开 / 取消（Promise=false）/ 点遮罩关；
 - 工单页待人工横幅的选项按钮**真点一次** → 服务端 attention 被解决（不是只变个样式）。
 
+v1.5.2 P1 扩到 44：会话树泳道 11 条（A1–A11）+ 总览 4 条（A29–A32）。
+v1.5.2 P2 扩到 53：会话详情页两态 9 条（A15–A19/A21–A24）——
+实时态（状态条/只追加/贴底跟随/断线重连）与结束态（结论优先/折叠/导出/打印/对比上一轮），
+其中 A22 通过停-启 svc 子进程验证"连接中断 → 恢复自动继续"。
+
 依赖与前置：
 - Windows + Edge（Chromium）；Python 包 `websockets`；
 - 自己起一个 traveler-svc（临时数据根 + 临时端口），不碰真实 ~/.traveler；
@@ -42,6 +47,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
 
 # 本脚本 stdout 走 locale（默认 GBK），rec() 的 detail 含 ✓/✗/｜ 会在默认
 # 控制台 UnicodeEncodeError 直接崩、跑不出 RESULT（v1.5.2 复核 R2.1，与
@@ -299,6 +305,138 @@ def seed_summary_data():
     return dev_tid, clean_tid
 
 
+def seed_detail_data():
+    """v1.5.2 P2 造数（§12.6 A15–A24）：返回 (run_tid, done_tid)。
+
+    - csRUN（run_tid · 制作 · running，ts 用当前时刻回推，保证"已跑/最后活动"
+      每秒变）：约 30 条事件、9 个顶层节点，尾部留未闭合步骤组（is-doing 依据）。
+    - csDONE（done_tid · 制作 · done pass）：4 个步骤组 + final（含 evidence）
+      → A18/A19/A21/A24；csDONE2（同单 · 自检 · 2 个步骤组）→ A24"数字跟着数据变"。
+    - 对比上一轮（A23）复用 seed_summary_data 的 csD4（制作第 2 轮）/csD1（第 1 轮）。
+    """
+    d = http_json(BASE + '/api/traveler/demands',
+                  {'title': '详情页两态', 'body': 'v1.5.2 P2'})['data']
+    d2 = http_json(BASE + '/api/traveler/demands',
+                   {'title': '详情页两态-结束态', 'body': 'v1.5.2 P2'})['data']
+    run_tid = http_json(BASE + '/api/traveler/tickets',
+                        {'demand_id': d['id'], 'route': 'bugfix_v5',
+                         'workspace': HOME, 'route_mode': 'adaptive'})['data']['id']
+    done_tid = http_json(BASE + '/api/traveler/tickets',
+                         {'demand_id': d2['id'], 'route': 'bugfix_v5',
+                          'workspace': HOME})['data']['id']
+
+    def patch(tid, **kv):
+        tp = os.path.join(HOME, 'tickets', tid + '.md')
+        with open(tp, 'r', encoding='utf-8') as f:
+            raw = f.read()
+        for k, v in kv.items():
+            pat = re.compile(r'(?m)^%s: .*$' % k)
+            if pat.search(raw):
+                raw = pat.sub('%s: %s' % (k, v), raw, count=1)
+            else:
+                raw = raw.replace('\n---\n', '\n%s: %s\n---\n' % (k, v), 1)
+        with open(tp, 'w', encoding='utf-8') as f:
+            f.write(raw)
+
+    now = datetime.now()
+
+    def iso(sec_ago):
+        return (now - timedelta(seconds=sec_ago)).strftime('%Y-%m-%dT%H:%M:%S')
+
+    con = sqlite3.connect(os.path.join(HOME, 'traveler.db'), timeout=10)
+
+    def ins_chat(cid, tid, step, role, status, verdict, started, finished, tin, tout):
+        con.execute('INSERT OR REPLACE INTO traveler_chat'
+                    ' (id, ticket_id, step, role_id, status, verdict, started_at,'
+                    '  finished_at, tokens_in, tokens_out)'
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    (cid, tid, step, role, status, verdict, started, finished, tin, tout))
+
+    def ins_evts(cid, items):
+        """items: [(type, payload, sec_ago)]，seq 自增接续，ts=now-Δ（供轮次/活动秒差）。"""
+        seq = con.execute('SELECT COALESCE(MAX(seq),0) FROM traveler_event'
+                          ' WHERE chat_id=?', (cid,)).fetchone()[0]
+        for typ, payload, sec_ago in items:
+            seq += 1
+            con.execute('INSERT OR REPLACE INTO traveler_event'
+                        ' (chat_id, seq, type, payload, ts) VALUES (?,?,?,?,?)',
+                        (cid, seq, typ, json.dumps(payload, ensure_ascii=False), iso(sec_ago)))
+
+    # ── running：制作 · 尾部留未闭合组（is-doing / 计时）──
+    ins_chat('csRUN', run_tid, '制作', 'developer', 'running', None,
+             iso(100), '', 4200, 900)
+    items = [('text', {'role': 'user', 'text': '按路线执行制作工序。'}, 96)]
+    tools = ['read_file', 'edit_file', 'run_tests',
+             'mcp__traveler__traveler_context', 'write_file']
+    t = 92
+    for i in range(8):
+        items.append(('thinking', {'text': '第 %d 步：分析现状。' % (i + 1)}, t)); t -= 2
+        items.append(('tool_call', {'name': tools[i % len(tools)]}, t)); t -= 2
+        items.append(('tool_result', {'ok': True, 'summary': 'done %d' % i}, t)); t -= 2
+        if i % 2 == 1:
+            items.append(('text', {'role': 'assistant',
+                                   'text': '第 %d 步完成，继续。' % (i + 1)}, t)); t -= 2
+    items.append(('thinking', {'text': '最后一组尚未返回：应显示进行中。'}, t))
+    items.append(('tool_call', {'name': 'run_tests'}, max(0, t - 2)))
+    ins_evts('csRUN', items)
+    con.commit()
+    patch(run_tid, status='working', current_step='制作')
+
+    # ── done：4 个步骤组（A19 ≥3 个步骤标题 / A24 数字）──
+    ins_chat('csDONE', done_tid, '制作', 'developer', 'done', 'pass',
+             iso(300), iso(60), 3100, 1900)
+    items = [('text', {'role': 'user', 'text': '修复登录超时。'}, 295)]
+    t = 290
+    for i, tool in enumerate(['read_file', 'edit_file', 'run_tests',
+                              'mcp__traveler__traveler_context']):
+        items.append(('thinking', {'text': '步骤 %d。' % (i + 1)}, t)); t -= 10
+        items.append(('tool_call', {'name': tool}, t)); t -= 10
+        items.append(('tool_result', {'ok': True}, t)); t -= 10
+        items.append(('text', {'role': 'assistant',
+                               'text': '步骤 %d 完成。' % (i + 1)}, t)); t -= 5
+    items.append(('final', {'text': '修复完成，回归通过。',
+                            'evidence': ['tests/test_login.py:42',
+                                         'pytest -q 12 passed']}, 60))
+    ins_evts('csDONE', items)
+    # ── done2：2 个步骤组（组间用 text 隔开防合并；数字与 csDONE 不同）──
+    ins_chat('csDONE2', done_tid, '自检', 'developer', 'done', 'pass',
+             iso(55), iso(5), 800, 300)
+    ins_evts('csDONE2', [
+        ('text', {'role': 'user', 'text': '执行自检。'}, 50),
+        ('thinking', {'text': '跑用例。'}, 45), ('tool_call', {'name': 'run_tests'}, 40),
+        ('tool_result', {'ok': True}, 35),
+        ('text', {'role': 'assistant', 'text': '用例跑完，汇总。'}, 32),
+        ('thinking', {'text': '汇总结果。'}, 30), ('tool_call', {'name': 'read_file'}, 25),
+        ('tool_result', {'ok': True}, 20),
+        ('final', {'text': '自检通过。', 'evidence': ['pytest -q 12 passed']}, 5)])
+    con.commit()
+    patch(done_tid, status='verified', current_step='')
+    con.close()
+    return run_tid, done_tid
+
+
+def ins_events_now(cid, items):
+    """断言运行中向 cid 直插事件（items: [(type, payload, sec_ago)]）。
+
+    独立连接、立即 commit 后关闭——svc 进程持库时未提交写锁会让对端
+    append_events 撞 SQLITE_BUSY（v1.5.2 P1 A6 的教训，别退回）。
+    """
+    now = datetime.now()
+    con = sqlite3.connect(os.path.join(HOME, 'traveler.db'), timeout=10)
+    try:
+        seq = con.execute('SELECT COALESCE(MAX(seq),0) FROM traveler_event'
+                          ' WHERE chat_id=?', (cid,)).fetchone()[0]
+        for typ, payload, sec_ago in items:
+            seq += 1
+            con.execute('INSERT INTO traveler_event (chat_id, seq, type, payload, ts)'
+                        ' VALUES (?,?,?,?,?)',
+                        (cid, seq, typ, json.dumps(payload, ensure_ascii=False),
+                         (now - timedelta(seconds=sec_ago)).strftime('%Y-%m-%dT%H:%M:%S')))
+        con.commit()
+    finally:
+        con.close()
+
+
 class Page:
     """一个 CDP page target（Runtime.evaluate + Page.navigate，够用即可）。"""
 
@@ -429,7 +567,7 @@ def main():
     ap.add_argument('--port', type=int, default=int(os.environ.get('UI_SMOKE_PORT', 18095)))
     ap.add_argument('--cdp-port', type=int, default=int(os.environ.get('UI_SMOKE_CDP_PORT', 9333)))
     ap.add_argument('--keep', action='store_true', help='保留临时数据根/浏览器 profile（排障用）')
-    ap.add_argument('--shots', metavar='DIR', help='另存 5 张交付截图（v1.5.2 P1 §11.7）')
+    ap.add_argument('--shots', metavar='DIR', help='另存交付截图（P1 树/总览 5 张 + P2 会话详情页 4 张）')
     args = ap.parse_args()
     PORT, CDP_PORT = args.port, args.cdp_port
     BASE = 'http://127.0.0.1:%d' % PORT
@@ -708,6 +846,8 @@ def main():
             and cards2 == 5,
             'top=%r cards=%s' % (top[:90], cards2))
 
+        # ── 交付截图（P1 树/总览，须在 P2 的 A22 重启 svc 之前拍：重启后
+        #    dev_tid 的 running 主对话会被启动恢复逻辑 reap 成 interrupted）──
         if args.shots:
             os.makedirs(args.shots, exist_ok=True)
             dev2.send('Emulation.setEmulatedMedia', media='')
@@ -749,7 +889,226 @@ def main():
             pshot.shot(os.path.join(args.shots, '05-print-swimlane.png'))
             pshot.close()
             shots.close()
-            print('[shots] %s' % args.shots)
+            print('[shots] P1 %s' % args.shots)
+
+        # ─── v1.5.2 P2：会话详情页两态（§12.6 A15–A24）───
+        seed_detail_data()
+
+        def wait_js(page, expr, timeout=10):
+            end = time.time() + timeout
+            while time.time() < end:
+                try:
+                    if page.eval_js(expr):
+                        return True
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(0.3)
+            return False
+
+        def api_events(cid):
+            return http_json(BASE + '/api/traveler/chats/%s/events?limit=10000'
+                             % cid)['data']
+
+        # A17 实时态：#cl-status.is-running；已跑/最后活动每秒变；当前步骤 is-doing
+        rp = Page(BASE + '/traveler/chat/csRUN')
+        wait_js(rp, "document.querySelectorAll('#cl-events [data-seq]').length >= 8")
+        t1 = rp.eval_js("(function(){var e=document.getElementById('cl-elapsed'),"
+                        "a=document.getElementById('cl-act');"
+                        "return {run:!!document.querySelector('#cl-status.is-running'),"
+                        "el:e?e.textContent:'',act:a?a.textContent:'',"
+                        "doing:document.querySelectorAll('#cl-events .is-doing').length};})()")
+        time.sleep(1.6)
+        t2 = rp.eval_js("(function(){var e=document.getElementById('cl-elapsed'),"
+                        "a=document.getElementById('cl-act');"
+                        "return {el:e?e.textContent:'',act:a?a.textContent:''};})()")
+        rec('chat-a17-running', bool(t1) and t1['run'] and t1['doing'] >= 1
+            and bool(t2) and t2['el'] != t1['el'] and t2['act'] != t1['act'],
+            'run=%s doing=%s 已跑 %r→%r 活动 %r→%r'
+            % (t1 and t1['run'], t1 and t1['doing'], t1 and t1['el'],
+               t2 and t2['el'], t1 and t1['act'], t2 and t2['act']))
+
+        # A15 只追加：等 6s（≥2 个轮询周期）→ [data-seq] 只增、先前节点仍
+        # isConnected（插 text 先闭合尾组，再开新步骤组 → 出现新顶层节点）
+        rp.eval_js("window.__hold=document.querySelector('#cl-events [data-seq]')")
+        n0 = rp.eval_js("document.querySelectorAll('#cl-events [data-seq]').length")
+        s0 = rp.eval_js('window.__cl.lastSeq')
+        ins_events_now('csRUN', [
+            ('text', {'role': 'assistant', 'text': '第 8 步完成，继续。'}, 1),
+            ('thinking', {'text': '增量插入的思考'}, 0),
+            ('tool_call', {'name': 'read_file'}, 0)])
+        time.sleep(6)
+        n1 = rp.eval_js("document.querySelectorAll('#cl-events [data-seq]').length")
+        s1 = rp.eval_js('window.__cl.lastSeq')
+        held = rp.eval_js('window.__hold && window.__hold.isConnected')
+        rec('chat-a15-append', n1 > n0 and s1 > s0 and held is True,
+            'nodes %s→%s lastSeq %s→%s heldConnected=%s' % (n0, n1, s0, s1, held))
+
+        # A16 贴底跟随：滚顶后来新事件位置不变；#cl-new 显示 N 条新；点击贴底清零
+        rp.eval_js("document.getElementById('cl-body').scrollTop = 0")
+        top0 = rp.eval_js("document.getElementById('cl-body').scrollTop")
+        ins_events_now('csRUN', [
+            ('text', {'role': 'assistant', 'text': 'A16 批次：上翻时来新事件'}, 1),
+            ('thinking', {'text': 'A16 思考'}, 0),
+            ('tool_call', {'name': 'edit_file'}, 0)])
+        time.sleep(5)
+        top1 = rp.eval_js("document.getElementById('cl-body').scrollTop")
+        nb = rp.eval_js("(function(){var b=document.getElementById('cl-new');"
+                        "return {hidden:!b||b.hidden, txt:b?b.textContent:''};})()")
+        rp.eval_js("(function(){var b=document.getElementById('cl-new');"
+                   "if(b&&!b.hidden)b.click();})()")
+        time.sleep(0.4)
+        nb2 = rp.eval_js("(function(){var b=document.getElementById('cl-body');"
+                         "var n=document.getElementById('cl-new');"
+                         "return {near:b.scrollHeight-b.scrollTop-b.clientHeight<60,"
+                         "hidden:!n||n.hidden};})()")
+        rec('chat-a16-newbelow', top1 == top0 and bool(nb) and not nb['hidden']
+            and '3 条新' in str(nb['txt']) and bool(nb2) and nb2['near'] and nb2['hidden'],
+            'scrollTop %s→%s btn=%r after=%r' % (top0, top1, nb and nb['txt'], nb2))
+
+        if args.shots:
+            rp.send('Emulation.setDeviceMetricsOverride',
+                    width=1440, height=960, deviceScaleFactor=1, mobile=False)
+            time.sleep(0.5)
+            rp.shot(os.path.join(args.shots, '06-chat-running.png'))
+
+        # A22 断线：停服务 3.5s → is-offline + "连接中断"；期间直插事件，
+        # 重启后（reap 会把 csRUN 置 interrupted → 页面转结束态并全量重取）
+        # 新事件自动补上，不需要手动刷新
+        sA = rp.eval_js('window.__cl.lastSeq')
+        stop_service()
+        time.sleep(3.5)
+        off = rp.eval_js("(function(){var s=document.getElementById('cl-status');"
+                         "return !!s && s.classList.contains('is-offline') &&"
+                         "((document.getElementById('cl-state')||{}).textContent"
+                         ".indexOf('连接中断')>=0);})()")
+        ins_events_now('csRUN', [
+            ('text', {'role': 'assistant', 'text': '断线期间产生的事件'}, 0),
+            ('thinking', {'text': '断线期间的思考'}, 0)])
+        start_service()
+        ok22 = wait_js(rp, 'window.__cl.lastSeq >= %d' % (sA + 2), timeout=15)
+        sB = rp.eval_js('window.__cl.lastSeq')
+        rec('chat-a22-offline', off is True and ok22,
+            'offline=%s lastSeq %s→%s' % (off, sA, sB))
+        rp.close()
+
+        # A18 结束态：结论卡首屏可见 + 摘要行 4 个数字 + 过程默认折叠 + 只读
+        dp = Page(BASE + '/traveler/chat/csDONE')
+        wait_js(dp, "document.getElementById('cl-conclusion') && document.getElementById('cl-fold')")
+        a18 = dp.eval_js("""(function(){
+          var c=document.getElementById('cl-conclusion').getBoundingClientRect();
+          var s=document.getElementById('cl-summary');
+          var nums=(s?s.textContent:'').match(/\\d+(?:\\.\\d+)?/g)||[];
+          return {vis:c.top>=0 && c.bottom<=innerHeight,
+                  nums:nums.length,
+                  foldOpen:document.getElementById('cl-fold').open,
+                  cancel:!!document.getElementById('cl-cancel'),
+                  statusbar:!document.getElementById('cl-status').hidden,
+                  composer:!document.getElementById('cl-composer').hidden,
+                  ro:(document.querySelector('.cl-readonly')||{}).textContent||''};})()""")
+        rec('chat-a18-done', bool(a18) and a18['vis'] and a18['nums'] >= 4
+            and a18['foldOpen'] is False and not a18['cancel']
+            and not a18['statusbar'] and not a18['composer'] and '只读' in a18['ro'],
+            'vis=%s nums=%s foldOpen=%s cancel=%s statusbar=%s composer=%s ro=%r'
+            % (a18 and a18['vis'], a18 and a18['nums'], a18 and a18['foldOpen'],
+               a18 and a18['cancel'], a18 and a18['statusbar'],
+               a18 and a18['composer'], a18 and a18['ro']))
+
+        if args.shots:
+            dp.send('Emulation.setDeviceMetricsOverride',
+                    width=1440, height=960, deviceScaleFactor=1, mobile=False)
+            time.sleep(0.5)
+            dp.shot(os.path.join(args.shots, '07-chat-done-folded.png'))
+            dp.eval_js("(function(){var f=document.getElementById('cl-fold'); if(f)f.open=true;})()")
+            time.sleep(0.3)
+            dp.shot(os.path.join(args.shots, '08-chat-done-open.png'))
+
+        # A19 导出：文件名含 chat id；内容含结论卡文字（结论+证据）与 ≥3 个步骤标题
+        dp.eval_js('window.__clExport=null')
+        dp.eval_js("(function(){var b=document.getElementById('cl-export'); if(b)b.click();})()")
+        time.sleep(0.3)
+        ex = dp.eval_js("(function(){var e=window.__clExport||{};"
+                        "return {name:e.name||'', md:e.md||'',"
+                        "steps:((e.md||'').match(/^### /gm)||[]).length};})()")
+        rec('chat-a19-export', bool(ex) and 'csDONE' in ex['name']
+            and '修复完成' in ex['md'] and '证据' in ex['md'] and ex['steps'] >= 3,
+            'name=%r steps=%s 结论在文=%s'
+            % (ex and ex['name'], ex and ex['steps'], ex and ('修复完成' in ex['md'])))
+
+        # A21 打印：无按钮/输入/折叠控件（summary 藏起且内容已展开）；结论卡首屏
+        dp.send('Emulation.setEmulatedMedia', media='print')
+        time.sleep(0.4)
+        a21 = dp.eval_js("""(function(){
+          function vis(sel){var el=document.querySelector(sel);if(!el)return false;
+            var r=el.getBoundingClientRect();   // 父容器 display:none 时子元素
+            return r.width>0 && r.height>0       // 自身 computed display 仍是原值，
+              && getComputedStyle(el).display!=='none';}  // 必须用盒尺寸判（见文件头注 3）
+          var c=document.getElementById('cl-conclusion').getBoundingClientRect();
+          return {exportBtn:vis('#cl-export'), back:vis('#cl-back'), cmp:vis('#cl-cmp'),
+                  foldSummary:vis('#cl-fold > summary'),
+                  rawSummary:vis('.cl-step-raw > summary'),
+                  concl:c.top>=0 && c.bottom<=innerHeight,
+                  stepsShown:document.querySelectorAll('#cl-steps .cl-step-line').length};})()""")
+        if args.shots:
+            dp.shot(os.path.join(args.shots, '09-chat-print.png'))
+        dp.send('Emulation.setEmulatedMedia', media='')
+        time.sleep(0.2)
+        rec('chat-a21-print', bool(a21) and not a21['exportBtn'] and not a21['back']
+            and not a21['cmp'] and not a21['foldSummary'] and not a21['rawSummary']
+            and a21['concl'] and a21['stepsShown'] >= 3,
+            '按钮=%s/%s/%s 折叠控件=%s/%s 结论首屏=%s 步骤可见=%s'
+            % (a21 and a21['exportBtn'], a21 and a21['back'], a21 and a21['cmp'],
+               a21 and a21['foldSummary'], a21 and a21['rawSummary'],
+               a21 and a21['concl'], a21 and a21['stepsShown']))
+        dp.close()
+
+        # A23 对比上一轮：csD4（制作第 2 轮）可对比，展开并排两段结论；
+        # csD1（第 1 轮）无上一轮 → disabled
+        cp = Page(BASE + '/traveler/chat/csD4')
+        wait_js(cp, "document.getElementById('cl-cmp')")
+        cp.eval_js("(function(){var b=document.getElementById('cl-cmp');"
+                   "if(b&&!b.disabled)b.click();})()")
+        time.sleep(0.3)
+        c4 = cp.eval_js("(function(){var box=document.getElementById('cl-cmp-box');"
+                        "return {dis:document.getElementById('cl-cmp').disabled,"
+                        "txt:(box&&!box.hidden)?box.textContent:''};})()")
+        cp.close()
+        c1p = Page(BASE + '/traveler/chat/csD1')
+        wait_js(c1p, "document.getElementById('cl-cmp')")
+        d1dis = c1p.eval_js("document.getElementById('cl-cmp').disabled")
+        c1p.close()
+        rec('chat-a23-compare', bool(c4) and not c4['dis']
+            and '修改完成' in c4['txt'] and '重做完成' in c4['txt'] and d1dis is True,
+            'csD4 dis=%s 双段=%s csD1 dis=%s'
+            % (c4 and c4['dis'],
+               c4 and ('修改完成' in c4['txt'] and '重做完成' in c4['txt']), d1dis))
+
+        # A24 折叠行数字 == 实际步数/工具调用数（两条数据数字不同 → 不是写死）
+        def fold_numbers(cid):
+            p = Page(BASE + '/traveler/chat/' + cid)
+            wait_js(p, "document.getElementById('cl-fold')")
+            txt = str(p.eval_js("(document.querySelector('#cl-fold > summary')||"
+                                "{textContent:''}).textContent"))
+            evs = api_events(cid)
+            steps, tools, prev_step = 0, 0, False
+            for ev in evs:
+                is_step = ev['type'] in ('thinking', 'tool_call', 'tool_result')
+                if is_step and not prev_step:
+                    steps += 1
+                prev_step = is_step
+                if ev['type'] == 'tool_call':
+                    tools += 1
+            m = re.search(r'(\d+)\s*步\s*·\s*(\d+)\s*次工具调用', txt)
+            nums = (int(m.group(1)), int(m.group(2))) if m else None
+            dom = p.eval_js("document.querySelectorAll('#cl-steps .cl-step-line').length")
+            p.close()
+            return nums, (steps, tools), dom
+
+        f1, real1, dom1 = fold_numbers('csDONE')
+        f2, real2, dom2 = fold_numbers('csDONE2')
+        rec('chat-a24-folddigits', f1 == real1 and f2 == real2 and f1[0] == dom1
+            and f2[0] == dom2 and f1 != f2,
+            'csDONE %s==%s(dom %s)；csDONE2 %s==%s(dom %s)'
+            % (f1, real1, dom1, f2, real2, dom2))
 
         dev2.close()
         clean.close()
