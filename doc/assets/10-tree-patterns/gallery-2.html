@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>第二批候选（9–14）</title>
+<style>
+  :root{--ink:#1E293B;--stone:#475569;--muted:#64748B;--snow:#F8FAFC;--white:#fff;
+        --teal:#0D9488;--green:#059669;--red:#DC2626;--amber:#D97706;--border:#E2E8F0;--line:#CBD5E1;--violet:#7C3AED}
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 24px 20px;background:#EEF2F6;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  h1{font-size:20px;margin:0 0 3px}
+  .sub{font-size:12px;color:var(--muted);margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:11px 13px 9px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .hd{display:flex;justify-content:space-between;align-items:center}
+  .no{font-size:10.5px;font-weight:700;color:#fff;background:var(--ink);border-radius:20px;padding:1px 7px;margin-right:6px}
+  .ttl{font-size:13.5px;font-weight:700}
+  .tag{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px}
+  .t1{background:rgba(124,58,237,.12);color:var(--violet)} .t2{background:rgba(13,148,136,.12);color:var(--teal)}
+  .desc{font-size:11px;color:var(--muted);margin:2px 0 8px}
+  .demo{height:236px;border:1px dashed var(--border);border-radius:8px;background:var(--snow);padding:10px 12px;position:relative;overflow:hidden}
+
+  /* 9 stepper */
+  .steps{display:flex;align-items:flex-start;gap:0;margin-top:16px}
+  .step{flex:1;text-align:center;position:relative}
+  .step .dot{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;background:#fff;border:2px solid var(--line);line-height:22px;font-size:11px;color:var(--muted);font-weight:700}
+  .step.done .dot{background:var(--green);border-color:var(--green);color:#fff}
+  .step.cur .dot{background:var(--teal);border-color:var(--teal);color:#fff;box-shadow:0 0 0 4px rgba(13,148,136,.15)}
+  .step.rej .dot{background:var(--red);border-color:var(--red);color:#fff}
+  .step.opt .dot{border-style:dashed;color:var(--teal);border-color:var(--teal)}
+  .step .lbl{font-size:11.5px;font-weight:600}
+  .step .meta{font-size:10px;color:var(--muted)}
+  .step::before{content:'';position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--line)}
+  .step:first-child::before{display:none}
+  .step.done::before,.step.cur::before{background:var(--green)}
+  .back{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:10.5px;color:var(--red)}
+  .back svg{vertical-align:-3px}
+
+  /* 10 metro */
+  .metro{position:relative;height:100%}
+  .st{position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--teal);z-index:2}
+  .st.plan{border-color:var(--line)}
+  .stl{position:absolute;font-size:11px;color:var(--stone);z-index:2;white-space:nowrap}
+  .mleg{position:absolute;right:2px;bottom:2px;font-size:10px;color:var(--muted);text-align:right}
+
+  /* 11 ribbon */
+  .ribbon{position:relative;height:100%}
+  /* 12 arc */
+  .arc{position:relative;height:100%}
+  .anode{position:absolute;font-size:11px;color:var(--stone);text-align:center;width:56px;margin-left:-28px}
+  .adot{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--ink);margin-left:-4.5px}
+
+  /* 13 kanban */
+  .kb{display:flex;gap:8px;height:100%}
+  .kcol{flex:1;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px}
+  .kch{font-size:10.5px;font-weight:700;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:5px}
+  .kcard{border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:10.5px;margin-bottom:4px;background:var(--snow)}
+  .kcard b{display:block;font-size:11px;color:var(--ink)}
+  .kcard.warn{border-color:var(--amber);background:#FFFBEB}
+  .kcard.run{border-color:var(--teal);background:rgba(13,148,136,.06)}
+
+  /* 14 gantt */
+  .gt{position:relative;height:100%}
+  .grow{position:absolute;left:0;right:0;height:22px}
+  .glab{position:absolute;left:0;width:56px;font-size:10.5px;color:var(--stone);line-height:22px}
+  .gbar{position:absolute;height:12px;border-radius:3px;top:5px}
+  .gaxis{position:absolute;left:56px;right:0;bottom:2px;border-top:1px solid var(--line);font-size:9.5px;color:var(--muted)}
+  .gaxis span{position:absolute;top:2px;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<h1>第二批候选 · 9–14（流程与结构）</h1>
+<div class="sub">同一份数据（5 工序、2 次偏离、1 次退回、6 轮会话）——换"表达骨架"而不是换配色</div>
+<div class="grid">
+
+  <!-- 9 stepper -->
+  <div class="card">
+    <div class="hd"><div><span class="no">9</span><span class="ttl">水平步骤条（Stepper）</span></div><span class="tag t2">轻量·移动端友好</span></div>
+    <div class="desc">一行看完"走到哪"；分支用一个虚线圈 + 一条退回弧表示，适合放在页面顶部</div>
+    <div class="demo">
+      <div class="steps">
+        <div class="step done"><div class="dot">✓</div><div class="lbl">提出</div><div class="meta">09:04</div></div>
+        <div class="step cur"><div class="dot">2</div><div class="lbl">制作</div><div class="meta">第 2 轮</div></div>
+        <div class="step opt"><div class="dot">⇢</div><div class="lbl">补测</div><div class="meta">偏离·插入</div></div>
+        <div class="step"><div class="dot">3</div><div class="lbl">自检</div><div class="meta">未开始</div></div>
+        <div class="step rej"><div class="dot">!</div><div class="lbl">专检</div><div class="meta">退回 1 次</div></div>
+        <div class="step"><div class="dot">5</div><div class="lbl">收口</div><div class="meta">未开始</div></div>
+      </div>
+      <div class="back">
+        <svg width="300" height="16"><path d="M470,4 C360,18 220,18 120,4" fill="none" stroke="#DC2626" stroke-width="1.3" stroke-dasharray="4 3"/></svg>
+        <div>专检 → 制作 退回</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10 metro -->
+  <div class="card">
+    <div class="hd"><div><span class="no">10</span><span class="ttl">地铁 / 线路图</span></div><span class="tag t1">最有"记忆点"</span></div>
+    <div class="desc">工序=站，计划线灰、实际线青；偏离 = 一条支线出去再汇回来，退回 = 反向虚线</div>
+    <div class="demo">
+      <div class="metro">
+        <svg width="100%" height="100%">
+          <path d="M40,90 L300,90" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="7 5"/>
+          <path d="M300,90 L560,90" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="7 5"/>
+          <path d="M40,90 L300,90" stroke="#0D9488" stroke-width="4"/>
+          <path d="M300,90 C320,90 330,52 360,52 L400,52 C430,52 440,90 460,90 L560,90" stroke="#0D9488" stroke-width="4" fill="none"/>
+          <path d="M430,90 C360,140 260,140 200,96" stroke="#DC2626" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+        </svg>
+        <div class="st" style="left:34px;top:84px"></div>
+        <div class="stl" style="left:18px;top:104px">提出 ✓</div>
+        <div class="st" style="left:294px;top:84px"></div>
+        <div class="stl" style="left:270px;top:104px">制作（第 2 轮）</div>
+        <div class="st" style="left:354px;top:46px;border-color:#0D9488"></div>
+        <div class="stl" style="left:326px;top:24px">补测 · 支线</div>
+        <div class="st" style="left:454px;top:84px"></div>
+        <div class="stl" style="left:432px;top:104px">自检</div>
+        <div class="st" style="left:534px;top:84px"></div>
+        <div class="stl" style="left:516px;top:104px">专检</div>
+        <div class="stl" style="left:250px;top:196px;color:#DC2626">退回：专检 → 制作</div>
+        <div class="mleg">实线 = 实际走过<br>虚线 = 计划未走</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11 ribbon -->
+  <div class="card">
+    <div class="hd"><div><span class="no">11</span><span class="ttl">丝带 / 路径带</span></div><span class="tag t1">最有"设计感"</span></div>
+    <div class="desc">一条带子贯穿工序：计划是浅带、实际是彩带，偏离处分叉再汇回，退回画反向细带</div>
+    <div class="demo">
+      <div class="ribbon">
+        <svg width="100%" height="100%">
+          <path d="M20,96 L600,96" stroke="#E2E8F0" stroke-width="26" stroke-linecap="round"/>
+          <path d="M20,96 C90,96 110,96 150,96 C180,96 190,44 220,44 L262,44 C292,44 300,96 330,96 C370,96 400,96 430,96 C460,96 470,96 500,96 L590,96"
+                fill="none" stroke="#0D9488" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+          <path d="M330,96 C300,140 280,146 240,140" fill="none" stroke="#DC2626" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 6"/>
+        </svg>
+        <div style="position:absolute;left:22px;top:112px;font-size:10.5px;color:var(--stone)">提出</div>
+        <div style="position:absolute;left:150px;top:112px;font-size:10.5px;color:var(--stone)">制作</div>
+        <div style="position:absolute;left:196px;top:18px;font-size:10.5px;color:var(--teal)">补测（偏离）</div>
+        <div style="position:absolute;left:300px;top:112px;font-size:10.5px;color:var(--stone)">自检</div>
+        <div style="position:absolute;left:400px;top:112px;font-size:10.5px;color:var(--stone)">专检</div>
+        <div style="position:absolute;left:520px;top:112px;font-size:10.5px;color:var(--stone)">收口</div>
+        <div style="position:absolute;left:200px;top:170px;font-size:10px;color:var(--red)">专检 → 制作 退回（反向细带）</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12 arc -->
+  <div class="card">
+    <div class="hd"><div><span class="no">12</span><span class="ttl">弧线图（Arc Diagram）</span></div><span class="tag t2">紧凑·跳转清楚</span></div>
+    <div class="desc">工序沿一条轴排开，跳转/偏离画成上方的弧——比节点图省地方，比时间线更像"图"</div>
+    <div class="demo">
+      <div class="arc">
+        <svg width="100%" height="100%">
+          <line x1="40" y1="170" x2="600" y2="170" stroke="#CBD5E1" stroke-width="1.5"/>
+          <path d="M300,170 C330,120 360,120 390,170" fill="none" stroke="#0D9488" stroke-width="1.6"/>
+          <path d="M390,170 C420,110 450,110 480,170" fill="none" stroke="#0D9488" stroke-width="1.6"/>
+          <path d="M480,170 C400,50 260,50 180,170" fill="none" stroke="#DC2626" stroke-width="1.6" stroke-dasharray="5 4"/>
+          <path d="M180,170 C220,140 260,140 300,170" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+        </svg>
+        <div class="adot" style="left:180px;top:166px"></div><div class="anode" style="left:180px;top:184px">提出</div>
+        <div class="adot" style="left:300px;top:166px"></div><div class="anode" style="left:300px;top:184px">制作</div>
+        <div class="adot" style="left:390px;top:166px"></div><div class="anode" style="left:390px;top:184px">补测</div>
+        <div class="adot" style="left:480px;top:166px"></div><div class="anode" style="left:480px;top:184px">自检</div>
+        <div class="adot" style="left:560px;top:166px"></div><div class="anode" style="left:560px;top:184px">专检</div>
+        <div style="position:absolute;left:270px;top:60px;font-size:10px;color:var(--teal)">偏离（插入）</div>
+        <div style="position:absolute;left:250px;top:30px;font-size:10px;color:var(--red)">专检 → 制作 退回</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 13 kanban -->
+  <div class="card">
+    <div class="hd"><div><span class="no">13</span><span class="ttl">看板（按 stage 分列）</span></div><span class="tag t2">适合需求池/工单列表</span></div>
+    <div class="desc">把"树"换成"列"：一屏看到各阶段压在多少张单上；适合总览，不适合看单张细节</div>
+    <div class="demo">
+      <div class="kb">
+        <div class="kcol"><div class="kch"><span>排队中</span><b>3</b></div>
+          <div class="kcard"><b>T012 文档补全</b>doc · 09:12</div>
+          <div class="kcard"><b>T014 巡检脚本</b>patrol · 09:40</div>
+        </div>
+        <div class="kcol"><div class="kch"><span>执行中</span><b>2</b></div>
+          <div class="kcard run"><b>T001 接口兼容</b>制作 · 第 2 轮</div>
+          <div class="kcard run"><b>T008 导出修复</b>自检</div>
+        </div>
+        <div class="kcol"><div class="kch"><span>待人工</span><b>1</b></div>
+          <div class="kcard warn"><b>T005 保留旧接口？</b>待你选</div>
+        </div>
+        <div class="kcol"><div class="kch"><span>已收口</span><b>7</b></div>
+          <div class="kcard"><b>T009 打印页</b>verified</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 14 gantt -->
+  <div class="card">
+    <div class="hd"><div><span class="no">14</span><span class="ttl">甘特 + 依赖箭头</span></div><span class="tag t1">时间与并行最清楚</span></div>
+    <div class="desc">横轴时间、纵轴工序；退回/偏离用箭头表达；一旦有"等人工/等外部"，空白自己会说</div>
+    <div class="demo">
+      <div class="gt">
+        <svg width="100%" height="100%">
+          <path d="M318,46 C300,64 280,64 258,54" fill="none" stroke="#DC2626" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <path d="M258,30 C280,20 300,20 318,30" fill="none" stroke="#0D9488" stroke-width="1.3"/>
+        </svg>
+        <div class="grow" style="top:14px"><div class="glab">提出</div><div class="gbar" style="left:80px;width:52px;background:rgba(5,150,105,.7)"></div></div>
+        <div class="grow" style="top:40px"><div class="glab">制作</div><div class="gbar" style="left:140px;width:118px;background:rgba(13,148,136,.75)"></div><div class="gbar" style="left:284px;width:70px;background:rgba(13,148,136,.45)"></div></div>
+        <div class="grow" style="top:66px"><div class="glab">补测</div><div class="gbar" style="left:258px;width:26px;background:rgba(13,148,136,.5)"></div></div>
+        <div class="grow" style="top:92px"><div class="glab">自检</div><div class="gbar" style="left:354px;width:44px;background:rgba(148,163,184,.55)"></div></div>
+        <div class="grow" style="top:118px"><div class="glab">专检</div><div class="gbar" style="left:400px;width:34px;background:rgba(220,38,38,.7)"></div><div class="gbar" style="left:470px;width:56px;background:rgba(220,38,38,.35)"></div></div>
+        <div class="grow" style="top:144px"><div class="glab">收口</div><div class="gbar" style="left:528px;width:40px;background:rgba(148,163,184,.4)"></div></div>
+        <div class="gaxis"><span style="left:0">09:00</span><span style="left:120px">09:20</span><span style="left:240px">09:40</span><span style="left:360px">10:00</span><span style="left:480px">10:20</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
