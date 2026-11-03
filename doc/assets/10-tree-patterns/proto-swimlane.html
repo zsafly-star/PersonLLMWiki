@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型：右栏竖泳道会话图（可拉宽）</title>
+<style>
+  :root{--ink:#1E293B;--stone:#475569;--muted:#64748B;--snow:#F8FAFC;--white:#fff;
+        --teal:#0D9488;--green:#059669;--red:#DC2626;--amber:#D97706;--border:#E2E8F0;--line:#CBD5E1;--violet:#7C3AED}
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px 24px;background:#EEF2F6;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink)}
+  h1{font-size:19px;margin:0 0 2px}
+  .sub{font-size:11.5px;color:var(--muted);margin-bottom:16px}
+  .row{display:flex;gap:18px;align-items:flex-start}
+  .cap{font-size:11px;color:var(--muted);margin:6px 0 0}
+  .cap b{color:var(--ink)}
+
+  /* 面板 */
+  .panel{background:#fff;border:1px solid var(--border);border-radius:10px;position:relative;
+         display:flex;flex-direction:column;height:520px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .panel .ph{padding:9px 12px 7px;border-bottom:1px solid #F1F5F9;display:flex;justify-content:space-between;align-items:center}
+  .panel .ph b{font-size:11.5px}
+  .panel .ph span{font-size:10px;color:var(--muted)}
+  .body{flex:1;position:relative;overflow:hidden}
+  .handle{position:absolute;left:0;top:0;bottom:0;width:5px;cursor:col-resize;background:linear-gradient(90deg,rgba(13,148,136,.18),transparent)}
+  .handle::after{content:'';position:absolute;left:2px;top:50%;width:2px;height:28px;margin-top:-14px;background:var(--line);border-radius:2px}
+
+  /* 竖泳道 */
+  .lanes{position:absolute;inset:10px 8px 8px 14px;display:flex}
+  .lane{flex:1;position:relative;border-left:1px solid #EDF2F7}
+  .lane:last-child{border-right:1px solid #EDF2F7}
+  .lane.extra{background:repeating-linear-gradient(135deg,rgba(124,58,237,.045) 0 6px,transparent 6px 12px)}
+  .lh{font-size:9.5px;color:var(--stone);text-align:center;padding:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lane.extra .lh{color:var(--violet)}
+  .vline{position:absolute;left:50%;top:22px;bottom:6px;width:1px;background:#E2E8F0}
+  .sdot{position:absolute;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;
+        background:#fff;border:2px solid var(--teal);cursor:pointer;z-index:2}
+  .sdot.done{background:var(--green);border-color:var(--green)}
+  .sdot.rej{background:var(--red);border-color:var(--red)}
+  .sdot.dev{border-color:var(--violet);border-style:dashed}
+  .sdot.pend{border-color:var(--line)}
+  .sdot.active{box-shadow:0 0 0 3px rgba(13,148,136,.22)}
+  .sdot:hover::after{content:attr(data-tip);position:absolute;left:14px;top:-4px;white-space:nowrap;
+        background:var(--ink);color:#fff;font-size:9.5px;padding:2px 6px;border-radius:4px;z-index:9}
+  .back{margin-left:3px;font-size:9px;color:var(--red)}
+
+  /* 窄版降级列表 */
+  .flat{position:absolute;inset:10px 12px;font-size:11px;color:var(--stone);line-height:1.9}
+  .flat .it{display:flex;justify-content:space-between;gap:6px;padding:1px 2px;border-radius:4px}
+  .flat .it.act{background:rgba(13,148,136,.10);box-shadow:inset 2px 0 0 var(--teal)}
+  .flat .it em{color:var(--muted);font-style:normal;font-size:10px}
+
+  /* 说明 */
+  .spec{width:280px;font-size:11.5px;line-height:1.8;color:var(--stone)}
+  .spec h3{font-size:12px;margin:0 0 6px;color:var(--ink)}
+  .spec ul{margin:0 0 10px;padding-left:16px}
+  .spec li{margin-bottom:3px}
+  .spec .k{color:var(--muted);font-size:10.5px}
+  code{font-family:Consolas,monospace;font-size:10.5px;background:#F1F5F9;padding:0 3px;border-radius:3px}
+</style>
+</head>
+<body>
+<h1>原型 · 右栏「一工序一条竖线 · 一个点一个会话」</h1>
+<div class="sub">同一份数据：6 道工序（补测是计划外、带斜纹）、8 个会话点、1 次退回（红点落在制作线上）</div>
+
+<div class="row">
+  <!-- 260 窄 -->
+  <div>
+    <div class="panel" style="width:260px">
+      <div class="ph"><b>会话树</b><span>8 个会话</span></div>
+      <div class="body">
+        <div class="flat">
+          <div class="it"><span>▾ 主对话（调度）</span><span class="act">全文</span></div>
+          <div class="it"><span>① 提出 · 提出方</span><em>✓ 通过</em></div>
+          <div class="it act"><span>② 制作 · 开发方</span><em>进行中</em></div>
+          <div class="it"><span>⇢ 补测 · 开发方</span><em>通过</em></div>
+          <div class="it"><span>③ 制作 · 开发方</span><em>退回后重开</em></div>
+          <div class="it"><span>① 自检 · 开发方</span><em>未开始</em></div>
+          <div class="it"><span>① 专检 · 检验方</span><em>退回 1 次</em></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>260px（当前宽度）</b>：自动降级成缩进列表 —— 6 条泳道挤不进 260px，硬画会变成 40px 宽、标签截断</div>
+  </div>
+
+  <!-- 340 常态 -->
+  <div>
+    <div class="panel" style="width:340px">
+      <div class="handle"></div>
+      <div class="ph"><b>会话树</b><span>8 个会话 · 6 道工序</span></div>
+      <div class="body">
+        <div class="lanes">
+          <div class="lane"><div class="lh">提出</div><div class="vline"></div>
+            <div class="sdot done" style="top:40px" data-tip="① 提出方 · 09:04 · 通过"></div>
+          </div>
+          <div class="lane"><div class="lh">制作</div><div class="vline"></div>
+            <div class="sdot done" style="top:60px" data-tip="① 开发方 · 09:12 · 通过"></div>
+            <div class="sdot" style="top:110px" data-tip="② 开发方 · 10:02 · 进行中"></div>
+            <div class="sdot rej" style="top:160px" data-tip="③ 退回后重开 · 10:35"></div>
+            <div class="back" style="position:absolute;left:56%;top:186px">↩</div>
+          </div>
+          <div class="lane extra"><div class="lh">补测⇢</div><div class="vline"></div>
+            <div class="sdot dev" style="top:92px" data-tip="① 开发方 · 09:52 · 偏离·通过"></div>
+          </div>
+          <div class="lane"><div class="lh">自检</div><div class="vline"></div>
+            <div class="sdot pend" style="top:140px" data-tip="① 开发方 · 10:20 · 未开始"></div>
+          </div>
+          <div class="lane"><div class="lh">专检</div><div class="vline"></div>
+            <div class="sdot rej" style="top:170px" data-tip="① 检验方 · 10:30 · 退回"></div>
+          </div>
+          <div class="lane"><div class="lh">收口</div><div class="vline"></div>
+            <div class="sdot pend" style="top:210px" data-tip="未开始"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>340px（建议默认）</b>：6 条泳道各 48px，点+悬停提示可用；左侧 5px 拖拽柄</div>
+  </div>
+
+  <!-- 520 拉宽 -->
+  <div>
+    <div class="panel" style="width:520px">
+      <div class="handle"></div>
+      <div class="ph"><b>会话树</b><span>8 个会话 · 6 道工序 · 拉宽后显示结论</span></div>
+      <div class="body">
+        <div class="lanes">
+          <div class="lane"><div class="lh">提出</div><div class="vline"></div>
+            <div class="sdot done active" style="top:44px"></div>
+            <div style="position:absolute;left:58%;top:38px;font-size:9.5px;color:var(--stone);white-space:nowrap">① 提出方 ✓</div>
+          </div>
+          <div class="lane"><div class="lh">制作</div><div class="vline"></div>
+            <div class="sdot done" style="top:60px"></div><div style="position:absolute;left:58%;top:54px;font-size:9.5px;color:var(--stone);white-space:nowrap">① 开发方 ✓</div>
+            <div class="sdot" style="top:120px"></div><div style="position:absolute;left:58%;top:114px;font-size:9.5px;color:var(--stone);white-space:nowrap">② 开发方 · 进行中</div>
+            <div class="sdot rej" style="top:180px"></div><div style="position:absolute;left:58%;top:174px;font-size:9.5px;color:var(--stone);white-space:nowrap">③ 退回后重开</div>
+            <div class="back" style="position:absolute;left:56%;top:206px">↩ 专检退回</div>
+          </div>
+          <div class="lane extra"><div class="lh">补测 ⇢</div><div class="vline"></div>
+            <div class="sdot dev" style="top:96px"></div><div style="position:absolute;left:58%;top:90px;font-size:9.5px;color:var(--violet);white-space:nowrap">① 偏离·通过</div>
+          </div>
+          <div class="lane"><div class="lh">自检</div><div class="vline"></div>
+            <div class="sdot pend" style="top:150px"></div><div style="position:absolute;left:58%;top:144px;font-size:9.5px;color:var(--stone);white-space:nowrap">① 未开始</div>
+          </div>
+          <div class="lane"><div class="lh">专检</div><div class="vline"></div>
+            <div class="sdot rej" style="top:186px"></div><div style="position:absolute;left:58%;top:180px;font-size:9.5px;color:var(--stone);white-space:nowrap">① 退回 ×1</div>
+          </div>
+          <div class="lane"><div class="lh">收口</div><div class="vline"></div>
+            <div class="sdot pend" style="top:230px"></div><div style="position:absolute;left:58%;top:224px;font-size:9.5px;color:var(--muted);white-space:nowrap">未开始</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>520px（拉宽）</b>：每个点右侧带一行结论；仍保留泳道，不变成表格</div>
+  </div>
+
+  <!-- 规格 -->
+  <div class="spec">
+    <h3>这个方案的关键决定</h3>
+    <ul>
+      <li><b>泳道 = 工序</b>：计划内 6 条实线；<b>计划外工序（补测）加斜纹</b>，一眼看出"这不是原计划"</li>
+      <li><b>点 = 会话</b>：每轮一个；颜色 = 结论（绿通过/红退回/空心未开始/紫虚线=偏离）</li>
+      <li><b>退回不画箭头</b>：在目标工序线上留<b>红点</b>，源工序线下方标 <code>↩</code> 与次数</li>
+      <li><b>宽度</b>：默认 340；拖拽 220–560；&lt;240 自动降级成缩进列表（不是压缩泳道）</li>
+      <li><b>持久化</b>：宽度存 <code>localStorage</code>；双击拖拽柄复位 340</li>
+      <li><b>键盘</b>：点用 <code>&lt;button&gt;</code>，Tab 可走；拖拽柄 <code>role=separator</code> + ←/→ 调宽</li>
+      <li><b>打印</b>：固定 360 宽、展开全部点、去掉拖拽柄与悬停</li>
+    </ul>
+    <div class="k">代价：约 1.5 天；A20 加 5 条断言（点数=会话数、泳道数=工序数、点选切换、拉宽持久化、窄版降级）</div>
+  </div>
+</div>
+</body>
+</html>
