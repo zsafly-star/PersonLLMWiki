@@ -2,7 +2,8 @@
    容器 #tr-center 由主模板 JS（selectChat/renderActiveEvents）填充。
    .tr-empty 与 .v-* 等公共类被其它栏复用，CSS 全局生效。 #}
 <style>
-    .tr-center { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 18px; }
+    .tr-center { flex: 1; min-width: 480px; overflow-y: auto; padding: 16px 18px; }
+    /* v1.5.2 R1.3/D9：右栏可拖宽（220–560）后中栏保底 480，布局层横向滚动兜底 */
 
     .tr-center-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .tr-center-title { font-size: var(--fs-body); font-weight: 600; color: var(--wk-ink, #1E293B); }

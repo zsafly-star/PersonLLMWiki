@@ -28,6 +28,62 @@
     .st-review { background: #7C3AED; color: #fff; }
 
     .tr-layout { display: flex; flex: 1; min-height: 0; }
+    /* v1.5.2 R1.3/D9：右栏可拖宽后，中栏保底 480px，优先两层滚动、不压中栏 */
+    .tr-layout { overflow-x: auto; }
+
+    /* 工单总览折叠面板（v1.5.2 R1.4）：默认收起，展开出竖泳道 + 卡片 + 连线 */
+    .tr-ov { margin: 12px 20px 0; border: 1px solid var(--color-border-light, #E2E8F0);
+        border-radius: 10px; background: var(--wk-white, #fff); }
+    .tr-ov > summary { cursor: pointer; padding: 9px 14px; font-size: var(--fs-body);
+        font-weight: 600; color: var(--wk-ink, #1E293B); user-select: none; }
+    .tr-ov > summary::marker { color: var(--wk-teal, #0D9488); }
+    .tr-ov-body { padding: 2px 14px 14px; }
+    .ov-top { font-size: var(--fs-body); color: var(--wk-stone, #475569); padding: 6px 2px 10px;
+        border-bottom: 1px dashed var(--color-border-light, #E2E8F0); margin-bottom: 10px; }
+    .ov-top b { color: var(--wk-ink, #1E293B); }
+    .ov-top .ov-run { color: var(--wk-amber, #D97706); font-weight: 700; }
+    .ov-top .ov-pass { color: var(--wk-green, #059669); font-weight: 700; }
+    .ov-top .ov-fail { color: var(--wk-red, #DC2626); font-weight: 700; }
+    .ov-lanes { position: relative; display: flex; gap: 10px; min-height: 120px; }
+    .ov-lane { flex: 1 1 0; min-width: 96px; position: relative;
+        display: flex; flex-direction: column; gap: 8px; padding: 24px 4px 0; }
+    .ov-lane-title { position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+        font-size: var(--fs-aux); color: var(--color-muted, #64748B); white-space: nowrap; }
+    .ov-lane.is-extra .ov-lane-title { color: #7C3AED; font-weight: 700;
+        background: repeating-linear-gradient(45deg, rgba(124,58,237,.10) 0 4px, transparent 4px 8px);
+        padding: 1px 5px; border-radius: 4px; }
+    .ov-lane.is-current { background: rgba(13,148,136,.05); border-radius: 8px; }
+    .ov-lane-line { position: absolute; left: 50%; top: 22px; bottom: 0;
+        border-left: 1px dashed #CBD5E1; }
+    .ov-lane.is-extra .ov-lane-line { border-left: 2px dashed rgba(124,58,237,.5); }
+    .ov-card { display: block; border: 1px solid var(--color-border-light, #E2E8F0);
+        border-radius: 8px; background: var(--wk-white, #fff); padding: 6px 9px;
+        text-decoration: none; color: inherit; position: relative; z-index: 2; }
+    .ov-card:hover, .ov-card:focus-visible { border-color: var(--wk-teal, #0D9488); }
+    .ov-card.is-idle { border-style: dashed; color: var(--color-muted, #94A3B8);
+        background: var(--wk-snow, #F8FAFC); }
+    .ov-r1 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-aux);
+        font-weight: 700; color: var(--wk-ink, #1E293B); }
+    .ov-r1 .ov-verdict { font-weight: 500; }
+    .ov-verdict.v-pass { color: #059669; } .ov-verdict.v-fail { color: #DC2626; }
+    .ov-verdict.v-rework, .ov-verdict.v-need_human { color: #D97706; }
+    .ov-verdict.v-pending { color: #94A3B8; }
+    .ov-r2, .ov-r3 { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .ov-r4 { font-size: var(--fs-aux); color: var(--wk-stone, #475569); margin-top: 2px; }
+    svg.ov-links { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+        pointer-events: none; overflow: visible; z-index: 1; }
+    .ov-links polyline { fill: none; stroke: #94A3B8; stroke-width: 1.5; }
+    .ov-links polyline.ov-dev { stroke: #7C3AED; stroke-dasharray: 5 3; }
+    .ov-links polyline.ov-rework { stroke: #DC2626; stroke-dasharray: 5 3; }
+
+    /* 菱形点击后的主对话定位高亮（R1.2/A6：2s 自动消退） */
+    .is-flash { animation: trFlash 2s ease-out 1; }
+    @keyframes trFlash { 0% { background: rgba(124,58,237,.16); }
+        70% { background: rgba(124,58,237,.10); } 100% { background: transparent; } }
+    /* 主对话事件流里的偏离/调度流水（R1.2） */
+    .ev-deviate { border: 1px dashed #7C3AED; color: #7C3AED; border-radius: 8px;
+        text-align: left; padding: 4px 10px; font-size: var(--fs-aux);
+        background: rgba(124,58,237,.04); }
 
     /* 待人工横幅（v1.4.2 R1.3；P4/R4.2 原则6：骨架与样式都由 JS 动态注入，
        健康态页面响应不含告警横幅类名） */
@@ -61,6 +117,13 @@
 
     <!-- 每道工序耗时条（v1.4.2 R4.3，纯前端，无数据则隐藏） -->
     <div class="tr-usage-bar" id="tr-usage" style="display:none"></div>
+
+    <!-- 工单总览（v1.5.2 R1.4）：默认收起；展开为竖泳道卡片 + 顺序连线，
+         数据来自只读聚合接口 /api/traveler/tickets/<id>/summary -->
+    <details class="tr-ov" id="tr-overview">
+        <summary>工单总览</summary>
+        <div class="tr-ov-body" id="tr-ov-body"></div>
+    </details>
 
     <!-- 待人工横幅占位（P3/R3.3 数据 + P4/R4.2 原则6：有 attention 时由
          renderAwaitingBanner 动态注入，健康态页面零告警元素） -->
@@ -209,6 +272,10 @@
             if (!stillValid) pickDefaultChat(); else refreshActiveChat();
             if (stageCode === 'working' || stageCode === 'queued') { startPoll(); } else { stopPoll(); }
         }).catch(function (e) { showToast(e.message); });
+        // v1.5.2 R1.4：工单总览只读聚合（失败静默——总览不阻塞主页面）
+        fetchJSON('/api/traveler/tickets/' + ticketId + '/summary').then(function (res) {
+            renderOverview(res.data || {});
+        }).catch(function () {});
     }
 
     function loadRoles() {
@@ -435,33 +502,232 @@
         return '<span class="verdict ' + cls + '">' + esc(label) + '</span>' + gate;
     }
 
+    // ─── 会话树（v1.5.2 P1 重构：主线 + 泳道双模式）──────────
+    var TREE_MIN = 220, TREE_MAX = 560, TREE_DEFAULT = 340, TREE_DEGRADE = 240;
+    var TREE_ROOT_W = 40, TREE_HEAD_H = 30, TREE_ROW_H = 34;
+
+    function treeWidth() {
+        var w = parseInt(localStorage.getItem('trTreeW') || '', 10);
+        if (isNaN(w) || !w) return TREE_DEFAULT;
+        return Math.max(TREE_MIN, Math.min(TREE_MAX, w));
+    }
+    function setTreeWidth(w, save) {
+        w = Math.round(Math.max(TREE_MIN, Math.min(TREE_MAX, w)));
+        if (save !== false) { try { localStorage.setItem('trTreeW', String(w)); } catch (e) {} }
+        var col = q('#tr-tree-col'), grip = q('#tr-tree-grip');
+        if (col) col.style.width = w + 'px';
+        if (grip) grip.setAttribute('aria-valuenow', String(w));
+        if (ticket) renderTree();
+        return w;
+    }
+
+    function stepChatList() { return chats.filter(function (c) { return c.step; }); }
+    function rootChatOf() { return chats.filter(function (c) { return !c.step; })[0] || null; }
+    function laneOrder() {
+        // 泳道列序 = 计划工序（v5 用 plan，可选工艺不算计划列）+ 跑到的计划外工序
+        var routeSteps = (route && route.plan && route.plan.length)
+            ? route.plan.slice()
+            : (route && route.steps || []).map(function (s) { return s.id; });
+        var extras = [];
+        stepChatList().forEach(function (c) {
+            if (routeSteps.indexOf(c.step) < 0 && extras.indexOf(c.step) < 0) extras.push(c.step);
+        });
+        return { routeSteps: routeSteps, lanes: routeSteps.concat(extras) };
+    }
+    function chatStatusLabel(c) {
+        if (c.verdict === 'pass') return '通过';
+        if (c.verdict === 'fail') return '未通过';
+        if (c.verdict === 'rework') return '退回重做';
+        if (c.verdict === 'need_human') return '需人工';
+        if (c.status === 'running') return '运行中';
+        if (c.status === 'pending') return '未开始';
+        if (c.status === 'interrupted') return '已中断';
+        return c.status || '—';
+    }
+
     function renderTree() {
-        var root = chats.filter(function (c) { return !c.step; })[0];
-        var html = '<div class="tr-tree-title">会话树</div>';
-        if (root) {
-            html += '<div class="tr-tree-node' + (root.id === activeChatId ? ' is-active' : '') + '" onclick="__tr.selectChat(\'' + root.id + '\')">' +
-                '▾ 主对话（调度） <a href="/traveler/chat/' + root.id + '" target="_blank" style="color:var(--wk-teal,#0D9488);font-size: var(--fs-aux)">全文</a></div>';
+        var el = q('#tr-tree');
+        if (!el) return;
+        var root = rootChatOf();
+        var scs = stepChatList();
+        var order = laneOrder();
+        q('#tr-tree-title').textContent = '会话树 · ' + scs.length + ' 个会话 · ' +
+            order.lanes.length + ' 道工序';
+        var full = q('#tr-tree-full');
+        if (full) {
+            full.href = root ? '/traveler/chat/' + root.id : '#';
+            full.style.display = root ? '' : 'none';
         }
-        var steps = (route && route.steps) || [];
-        var DEV_LABEL = { insert: '插入', jump: '跳转', follow: '跟随' };
-        steps.forEach(function (s) {
-            // P1/R1.4：偏离事件单独一类节点（⇢ 插入 补测（理由：…）），挂在目标工序前
+        if (treeWidth() < TREE_DEGRADE) renderTreeList(root, scs, order);
+        else renderTreeLanes(root, scs, order);
+    }
+
+    /* 泳道模式（≥240px）：主线（root 竖线 + 菱形）+ 每工序一道 + 会话点 */
+    function renderTreeLanes(root, scs, order) {
+        var w = treeWidth();
+        var canvasW = Math.max(w - 24, 60);           // aside 内边距 12×2
+        var laneAreaW = Math.max(canvasW - TREE_ROOT_W, 20);
+        var laneW = laneAreaW / Math.max(order.lanes.length, 1);
+        var height = TREE_HEAD_H + scs.length * TREE_ROW_H + 14;
+        var laneX = function (step) {
+            var i = order.lanes.indexOf(step);
+            if (i < 0) i = 0;
+            return TREE_ROOT_W + i * laneW + laneW / 2;
+        };
+        var rowY = function (i) { return TREE_HEAD_H + i * TREE_ROW_H + TREE_ROW_H / 2; };
+        var devSteps = {};
+        deviations.forEach(function (d) { devSteps[d.to] = true; });
+        var html = '';
+        html += '<div class="tr-tree-canvas" style="height:' + height + 'px">';
+        html += '<div class="tr-root-line" style="top:' + TREE_HEAD_H + 'px;bottom:8px"></div>';
+        order.lanes.forEach(function (st) {
+            var pct = laneX(st) / canvasW * 100;
+            var extraCls = order.routeSteps.indexOf(st) < 0 ? ' is-extra' : '';
+            var label = laneW < 64 ? st.charAt(0) : st;
+            html += '<div class="tr-lane-title' + extraCls + '" style="left:' + pct + '%">' + esc(label) + '</div>';
+            html += '<div class="tr-lane-line' + extraCls + '" style="top:' + (TREE_HEAD_H - 6) + 'px;bottom:6px;left:' + pct + '%"></div>';
+        });
+        scs.forEach(function (c, i) {
+            var pct = laneX(c.step) / canvasW * 100;
+            var cls = 'tr-dot v-' + (c.verdict || c.status || 'pending');
+            if (devSteps[c.step]) cls += ' is-dev';
+            if (c.id === activeChatId) cls += ' is-active';
+            var rn = 1;                                  // 工序内轮次（1 起）
+            for (var k = 0; k <= i; k++) if (scs[k].step === c.step) rn = k === i ? rn : rn + 1;
+            var aria = c.step + ' 第' + rn + '轮 ' + chatStatusLabel(c);
+            html += '<button type="button" class="' + cls + '" data-chat="' + esc(c.id) + '" style="left:' + pct + '%;top:' + rowY(i) + 'px" aria-label="' + esc(aria) + '" title="' + esc(aria) + '" onclick="__tr.selectChat(\'' + esc(c.id) + '\')"></button>';
+        });
+        // 菱形（偏离/退回）+ 主线 → 目标点的虚线（A2：端点几何对齐）
+        var marks = computeMarks(scs, rowY);
+        html += '<svg class="tr-links" width="' + canvasW + '" height="' + height + '">';
+        marks.forEach(function (m) {
+            var pct = laneX(m.targetStep) / canvasW * 100;
+            html += '<line class="lk-' + m.kind + '" data-to="' + esc(m.targetChat) + '" x1="27" y1="' + m.y + '" x2="' + pct + '%" y2="' + m.y + '"/>';
+        });
+        html += '</svg>';
+        marks.forEach(function (m) {
+            var title = m.kind === 'dev'
+                ? ('主对话 · 偏离 ' + (DEV_LABEL[m.dev.action] || m.dev.action) + ' ' + m.dev.to + '（理由：' + (m.dev.reason || '未注明') + '）')
+                : ('主对话 · ' + m.source.step + ' ' + m.source.verdict + ' → 重开 ' + m.targetStep);
+            html += '<button type="button" class="tr-mark k-' + m.kind + '" data-kind="' + m.kind + '"' +
+                ' data-dev="' + esc(m.dev ? m.dev.id : '') + '" data-target-chat="' + esc(m.targetChat) + '"' +
+                ' data-source="' + esc(m.source ? (m.source.step + ':' + m.source.verdict) : '') + '"' +
+                ' style="left:20px;top:' + m.y + 'px" aria-label="' + esc(title) + '" title="' + esc(title) + '"' +
+                ' onclick="__tr.markClick(\'' + m.kind + '\',\'' + esc(m.dev ? m.dev.id : '') + '\',\'' + esc(m.targetChat) + '\',\'' + esc(m.source ? m.source.step + ':' + m.source.verdict : '') + '\')"></button>';
+        });
+        html += '</div>';
+        q('#tr-tree').innerHTML = html;
+    }
+
+    var DEV_LABEL = { insert: '插入', jump: '跳转', follow: '跟随' };
+
+    function computeMarks(scs, rowY) {
+        var marks = [];
+        (deviations || []).forEach(function (d) {
+            var tgt = null;
+            scs.forEach(function (c) { if (!tgt && c.step === d.to) tgt = c; });
+            if (!tgt) return;
+            marks.push({ kind: 'dev', dev: d, y: rowY(scs.indexOf(tgt)),
+                targetChat: tgt.id, targetStep: tgt.step, source: null });
+        });
+        scs.forEach(function (c, i) {
+            if (c.verdict !== 'fail' && c.verdict !== 'rework') return;
+            var nxt = null;
+            for (var j = i + 1; j < scs.length; j++) {
+                if (scs[j].step !== c.step) { nxt = scs[j]; break; }
+            }
+            if (!nxt) return;
+            marks.push({ kind: 'rework', dev: null, y: rowY(scs.indexOf(nxt)),
+                targetChat: nxt.id, targetStep: nxt.step, source: c });
+        });
+        return marks;
+    }
+
+    /* 列表降级（<240px）：点一个不少 + 键盘可达（沿用 v1.4.2 结构） */
+    function renderTreeList(root, scs, order) {
+        var html = '<div class="tr-tree-canvas-list">';
+        if (root) {
+            html += '<button type="button" class="tr-tree-node is-root' + (root.id === activeChatId ? ' is-active' : '') + '" data-chat="' + esc(root.id) + '" onclick="__tr.selectChat(\'' + root.id + '\')">' +
+                '▾ 主对话（调度）</button>';
+        }
+        order.lanes.forEach(function (st) {
             deviations.forEach(function (d) {
-                if (d.to !== s.id) return;
-                html += '<div class="tr-tree-node tr-tree-deviate">⇢ ' +
-                    esc(DEV_LABEL[d.action] || d.action) + ' ' + esc(d.to) +
+                if (d.to !== st) return;
+                html += '<div class="tr-tree-deviate">⇢ ' + esc(DEV_LABEL[d.action] || d.action) + ' ' + esc(d.to) +
                     '（理由：' + esc(d.reason || '未注明') + '）</div>';
             });
-            var scs = stepChats(s.id);
-            if (scs.length === 0) return;
-            scs.forEach(function (c, i) {
-                var round = ['①', '②', '③', '④'][i] || ('(' + (i + 1) + ')');
-                html += '<div class="tr-tree-node' + (c.id === activeChatId ? ' is-active' : '') + '" onclick="__tr.selectChat(\'' + c.id + '\')">' +
-                    round + ' ' + esc(s.id) + ' ' + esc(roleName(s.role || s.actor || '')) + ' ' + verdictHtml(c) + '</div>';
+            var round = 0;
+            scs.forEach(function (c) {
+                if (c.step !== st) return;
+                round += 1;
+                var sc = stepChats(st).length;
+                html += '<button type="button" class="tr-tree-node' + (c.id === activeChatId ? ' is-active' : '') + '" data-chat="' + esc(c.id) + '" onclick="__tr.selectChat(\'' + c.id + '\')">' +
+                    '①②③④'.charAt(round - 1) + ' ' + esc(st) + ' ' + esc(roleName((stepDefOf(st) || {}).role || (stepDefOf(st) || {}).actor || '')) + ' ' + verdictHtml(c) + '</button>';
             });
         });
         if (chats.length === 0) html += '<div class="tr-empty">暂无会话</div>';
+        html += '</div>';
         q('#tr-tree').innerHTML = html;
+    }
+
+    /* 菱形点击（R1.2/A6）：打开主对话 → 定位对应流水（偏离/重开）→ 高亮 2s */
+    function markClick(kind, devId, targetChat, sourceKey) {
+        var root = rootChatOf();
+        if (!root) return;
+        selectChat(root.id);
+        var sel = kind === 'dev'
+            ? '[data-dev-id="' + esc(devId) + '"]'
+            : '[data-dispatch="' + esc(sourceKey) + '"]';
+        flashNode(sel, 16);
+    }
+    function flashNode(sel, tries) {
+        var node = q('#tr-center ' + sel);
+        if (node) {
+            node.scrollIntoView({ block: 'center' });
+            node.classList.remove('is-flash');
+            void node.offsetWidth;                      // 重启动画
+            node.classList.add('is-flash');
+            setTimeout(function () { node.classList.remove('is-flash'); }, 2000);
+        } else if (tries > 0) {
+            setTimeout(function () { flashNode(sel, tries - 1); }, 120);
+        }
+    }
+
+    /* 宽度把手（R1.3/A7/A10）：拖拽 220–560 / 方向键 ±10 / 双击复位 / 刷新保持 */
+    function initTreeWidth() {
+        setTreeWidth(treeWidth(), false);
+        var grip = q('#tr-tree-grip');
+        if (!grip) return;
+        var dragging = false;
+        grip.addEventListener('mousedown', function (e) {
+            dragging = true;
+            grip.classList.add('is-dragging');
+            e.preventDefault();
+        });
+        document.addEventListener('mousemove', function (e) {
+            if (!dragging) return;
+            var col = q('#tr-tree-col');
+            var rect = col.getBoundingClientRect();
+            setTreeWidth(rect.right - e.clientX, false);   // 拖拽过程不落盘
+        });
+        document.addEventListener('mouseup', function () {
+            if (!dragging) return;
+            dragging = false;
+            grip.classList.remove('is-dragging');
+            setTreeWidth(treeWidthRaw());                   // 松手才写 localStorage
+        });
+        grip.addEventListener('dblclick', function () { setTreeWidth(TREE_DEFAULT); });
+        grip.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowLeft') { setTreeWidth(treeWidthRaw() + 10); e.preventDefault(); }
+            if (e.key === 'ArrowRight') { setTreeWidth(treeWidthRaw() - 10); e.preventDefault(); }
+        });
+        window.addEventListener('beforeprint', function () {
+            setTreeWidth(Math.max(treeWidthRaw(), 360), false);  // A9：打印 360 全泳道
+        });
+    }
+    function treeWidthRaw() {
+        var col = q('#tr-tree-col');
+        return col ? col.getBoundingClientRect().width : treeWidth();
     }
 
     function pickDefaultChat() {
@@ -646,7 +912,21 @@
         var t = ev.type, p = ev.payload || {};
         if (t === 'text') {
             var role = p.role || 'assistant';
-            return '<div class="ev-text ev-' + esc(role) + '"><span class="ev-role">' + esc(roleLabel(role)) + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
+            // 调度流水（v1.5.2 R1.2）：「工序 结论 → 去向」打 data-dispatch，
+            // 菱形点击据此定位到主对话里的对应句子
+            var dispAttr = '';
+            if (role === 'dispatch' && p.text) {
+                var seg = String(p.text).split(' ');
+                if (seg.length >= 2) dispAttr = ' data-dispatch="' + esc(seg[0] + ':' + seg[1]) + '"';
+            }
+            return '<div class="ev-text ev-' + esc(role) + '"' + dispAttr + '><span class="ev-role">' + esc(roleLabel(role)) + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
+        }
+        if (t === 'plan_deviate') {
+            // 偏离流水（v1.5.1 落库 / v1.5.2 R1.2 展示）：⇢ 插入 补测（理由：…）
+            var act = { insert: '插入', jump: '跳转', follow: '跟随' }[p.action] || p.action || '偏离';
+            return '<div class="ev-deviate" data-dev-id="' + esc(p.deviation_id || p.id || '') + '">⇢ 偏离 ' +
+                esc(act) + ' ' + esc(p.to || '') + '（理由：' + esc(p.reason || '未注明') + '）' +
+                timeHtml(ev.ts) + '</div>';
         }
         if (t === 'final') {
             return '<div class="ev-final"><span class="ev-role">结论' + timeHtml(ev.ts) + '</span><div class="ev-body">' + esc(p.text || '') + '</div></div>';
@@ -842,16 +1122,125 @@
     }
     function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
 
+    // ─── 工单总览（v1.5.2 P1 · R1.4）：竖泳道卡片 + 顺序正交连线 ──
+    var sumData = null;
+
+    function fmtDur(ms) {
+        if (ms == null) return '—';
+        var s = Math.round(ms / 1000);
+        if (s < 60) return s + 's';
+        return Math.floor(s / 60) + 'm' + (s % 60) + 's';
+    }
+    function fmtTime(t) { return t ? String(t).slice(11, 19) : '—'; }
+
+    function renderOverview(data) {
+        sumData = data;
+        var body = q('#tr-ov-body');
+        if (!body) return;
+        var tk = data.ticket || {}, rows = data.chats || [], s = data.summary || {};
+        var routeSteps = (data.steps || []).map(function (x) { return x.id; });
+        var lanes = routeSteps.slice();
+        rows.forEach(function (r) {
+            if (lanes.indexOf(r.step) < 0) lanes.push(r.step);
+        });
+        // 顶条两态（§11.5）：执行中 / 已结束（六要素）
+        var top;
+        if (tk.stage === 'working' || tk.stage === 'queued') {
+            var doneN = rows.filter(function (r) { return r.status === 'done'; }).length;
+            var curRound = 1;
+            rows.forEach(function (r) { if (r.step === tk.current_step) curRound = r.round; });
+            top = '<span class="ov-run">● 执行中</span> ｜ 当前 <b>' + esc(tk.current_step || '—') + '</b>' +
+                '<b> 第' + curRound + '轮</b>' +
+                ' ｜ tokens <b>' + s.tokens_total + '</b> ｜ 工具 <b>' + s.tools_total + '</b>' +
+                ' ｜ 退回 <b>' + s.rework_count + '</b>' +
+                ' ｜ 完成 <b>' + doneN + '/' + rows.length + '</b>';
+        } else {
+            var pass = tk.status === 'verified';
+            top = (pass ? '<span class="ov-pass">✓ 已通过</span>' : '<span class="ov-fail">✗ 未通过</span>') +
+                ' ｜ 总耗时 <b>' + fmtDur(s.total_ms) + '</b>' +
+                ' ｜ tokens <b>' + s.tokens_total + '</b> ｜ 工具 <b>' + s.tools_total + '</b>' +
+                ' ｜ 偏离 <b>' + s.deviations_count + '</b> ｜ 退回 <b>' + s.rework_count + '</b>' +
+                ' ｜ 独立检验 <b>' + esc(s.verifier || '—') + '</b>';
+        }
+        var html = '<div class="ov-top">' + top + '</div>';
+        html += '<div class="ov-lanes" id="ov-lanes"><svg class="ov-links" id="ov-links"></svg>';
+        lanes.forEach(function (st) {
+            var extra = routeSteps.indexOf(st) < 0;
+            var isCur = (tk.stage === 'working' || tk.stage === 'queued')
+                && st === tk.current_step;
+            html += '<div class="ov-lane' + (extra ? ' is-extra' : '') + (isCur ? ' is-current' : '') + '" data-step="' + esc(st) + '">' +
+                '<span class="ov-lane-title">' + esc(st) + '</span><div class="ov-lane-line"></div>';
+            rows.forEach(function (r) {
+                if (r.step !== st) return;
+                var vc = r.verdict || 'pending';
+                var vLabel = { pass: '通过', fail: '未通过', rework: '重做',
+                    need_human: '需人工' }[r.verdict] || chatStatusLabel({ verdict: null, status: r.status });
+                html += '<a class="ov-card' + (r.status === 'pending' ? ' is-idle' : '') +
+                    '" href="/traveler/chat/' + esc(r.id) + '" data-chat="' + esc(r.id) + '">' +
+                    '<div class="ov-r1">' + esc(r.step) + '·第' + r.round + '轮' +
+                    '<span class="ov-verdict v-' + esc(vc) + '">' + esc(vLabel) + '</span></div>' +
+                    '<div class="ov-r2">' + esc(roleName(r.role)) + ' · ' + fmtTime(r.started_at) + ' · ' + fmtDur(r.duration_ms) + '</div>' +
+                    '<div class="ov-r3">tokens ' + r.tokens_total + ' · 工具 ' + r.tools_count + '</div>' +
+                    (r.conclusion ? '<div class="ov-r4">' + esc(r.conclusion) + '</div>' : '') +
+                    '</a>';
+            });
+            html += '</div>';
+        });
+        html += '</div>';
+        body.innerHTML = html;
+        requestAnimationFrame(drawOvLinks);
+    }
+
+    /* 顺序连线（A30）：相邻会话卡之间正交折线；正常灰 / 偏离紫 / 退回红虚线 */
+    function drawOvLinks() {
+        var svg = q('#ov-links'), wrap = q('#ov-lanes');
+        if (!svg || !wrap || !sumData) return;
+        var rows = sumData.chats || [];
+        var routeSteps = (sumData.steps || []).map(function (x) { return x.id; });
+        var wrapRect = wrap.getBoundingClientRect();
+        svg.setAttribute('width', wrapRect.width);
+        svg.setAttribute('height', wrapRect.height);
+        var pts = [];
+        for (var i = 0; i + 1 < rows.length; i++) {
+            var a = wrap.querySelector('.ov-card[data-chat="' + rows[i].id + '"]');
+            var b = wrap.querySelector('.ov-card[data-chat="' + rows[i + 1].id + '"]');
+            if (!a || !b) continue;
+            var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+            var ax = ra.left + ra.width / 2 - wrapRect.left, ay = ra.bottom - wrapRect.top;
+            var bx = rb.left + rb.width / 2 - wrapRect.left, by = rb.top - wrapRect.top;
+            var midY = Math.max(ay, by) + 8;
+            var cls = 'ov-ok';
+            if (routeSteps.indexOf(rows[i + 1].step) < 0) cls = 'ov-dev';
+            else if (rows[i].verdict === 'fail' || rows[i].verdict === 'rework') cls = 'ov-rework';
+            pts.push('<polyline class="' + cls + '" data-from="' + esc(rows[i].id) +
+                '" data-to="' + esc(rows[i + 1].id) + '" points="' +
+                ax + ',' + ay + ' ' + ax + ',' + midY + ' ' + bx + ',' + midY + ' ' + bx + ',' + by + '"/>');
+        }
+        svg.innerHTML = pts.join('');
+    }
+
     window.__tr = {
         start: start, resume: resume, cancel: cancel, skip: skip, closeSkip: closeSkip, submitSkip: submitSkip,
         selectChat: selectChat, toggleTech: toggleTech,
         decidePass: decidePass, decideOption: decideOption, openFail: openFail, closeFail: closeFail, submitFail: submitFail,
         openResume: openResume, closeResume: closeResume, submitResume: submitResume,
-        sendMessage: sendMessage, msgKey: msgKey
+        sendMessage: sendMessage, msgKey: msgKey,
+        markClick: markClick, setTreeWidth: setTreeWidth, drawOvLinks: drawOvLinks
     };
 
     loadRoles();
     loadAll();
+    // v1.5.2 R1.3/R1.4：右栏宽度把手 + 总览展开重画连线 + 窗口缩放重画
+    initTreeWidth();
+    var ovEl = q('#tr-overview');
+    if (ovEl) ovEl.addEventListener('toggle', function () {
+        if (ovEl.open) requestAnimationFrame(drawOvLinks);
+    });
+    var ovResizeTimer = null;
+    window.addEventListener('resize', function () {
+        if (ovResizeTimer) clearTimeout(ovResizeTimer);
+        ovResizeTimer = setTimeout(drawOvLinks, 150);
+    });
 })();
 </script>
 {% endblock %}
