@@ -441,6 +441,117 @@ def ticket_detail(ticket_id):
     })
 
 
+def _first_sentence(text, limit=120):
+    """结论首句（工单总览卡片用，§11.2：≤120 字）。"""
+    if not text:
+        return ''
+    for sep in ('。', '！', '？', '\n'):
+        if sep in text:
+            text = text.split(sep)[0]
+            break
+    text = text.strip()
+    return text[:limit] + ('…' if len(text) > limit else '')
+
+
+def _chat_rows_for_summary(chats):
+    """工单总览 / 打印会话泳道共用取数（v1.5.2 R1.4 · §11.2 数据契约）。
+
+    只读聚合：不落任何写路径；round 按工序内先后 1 起；conclusion 取
+    final 首句；evidence 取 final.payload.evidence（缺省回落 verdict_raw）。
+    """
+    step_chats = [c for c in chats if c.get('step')]
+    rows = []
+    rounds = {}
+    for c in step_chats:
+        step = c.get('step') or ''
+        rounds[step] = rounds.get(step, 0) + 1
+        evs = session_driver.list_events(c['id'], limit=10000)
+        final_ev = next((e for e in reversed(evs)
+                         if e.get('type') == 'final'
+                         and isinstance(e.get('payload'), dict)), None)
+        conclusion, evidence = '', []
+        if final_ev:
+            conclusion = _first_sentence(final_ev['payload'].get('text') or '')
+            ev = final_ev['payload'].get('evidence')
+            if isinstance(ev, list):
+                evidence = [str(x) for x in ev][:2]
+        if not evidence and c.get('verdict_raw'):
+            try:
+                parsed = json.loads(c['verdict_raw'])
+                ev = parsed.get('evidence')
+                if isinstance(ev, list):
+                    evidence = [str(x) for x in ev][:2]
+            except (ValueError, TypeError):
+                pass
+        started, finished = c.get('started_at') or '', c.get('finished_at') or ''
+        duration_ms = None
+        try:
+            if started and finished:
+                duration_ms = int((datetime.fromisoformat(finished)
+                                   - datetime.fromisoformat(started))
+                                  .total_seconds() * 1000)
+        except ValueError:
+            duration_ms = None
+        rows.append({
+            'id': c['id'], 'step': step, 'round': rounds[step],
+            'status': c.get('status'), 'verdict': c.get('verdict'),
+            'role': c.get('role_id') or '',
+            'started_at': started, 'finished_at': finished,
+            'duration_ms': duration_ms,
+            'tokens_in': c.get('tokens_in') or 0,
+            'tokens_out': c.get('tokens_out') or 0,
+            'tokens_total': (c.get('tokens_in') or 0) + (c.get('tokens_out') or 0),
+            'tools_count': sum(1 for e in evs if e.get('type') == 'tool_call'),
+            'conclusion': conclusion, 'evidence': evidence,
+        })
+    return rows, sum(r['tools_count'] for r in rows)
+
+
+@traveler_bp.route('/api/traveler/tickets/<ticket_id>/summary')
+def ticket_summary(ticket_id):
+    """工单总览只读聚合（v1.5.2 · §11.2）。零写入，任何失败不产生副作用。"""
+    ticket = store.load_ticket(ticket_id)
+    if ticket is None:
+        return error_response('[TICKET_NOT_FOUND] 工单 %s 不存在' % ticket_id, 404)
+    route = store.load_route(ticket['route']) or {}
+    chats = session_driver.list_ticket_chats(ticket_id)
+    rows, tools_total = _chat_rows_for_summary(chats)
+    role_names = {r['id']: r['name'] for r in store.list_roles()}
+    verifier = ''
+    for s in (route.get('steps') or []):
+        if s.get('type') == '检验':
+            verifier = role_names.get(s.get('role') or '', s.get('role') or '')
+            break
+    code, label, since = calc_stage(ticket, chats=chats)
+    total_ms = None
+    if rows and all(r['duration_ms'] is not None for r in rows):
+        total_ms = sum(r['duration_ms'] for r in rows)
+    # 泳道列序 = 计划工序（v5 取 plan；v3/v4 归一化后 plan=全部 steps）。
+    # 可选工艺（allowed，steps 里 optional:true）不算计划列——跑到了才是计划外泳道。
+    step_types = {s['id']: (s.get('type') or '') for s in (route.get('steps') or [])}
+    plan_ids = route.get('plan') or list(step_types.keys())
+    return success_response({
+        'ticket': {
+            'id': ticket['id'], 'status': ticket.get('status'),
+            'stage': code, 'stage_label': label, 'stage_since': since,
+            'current_step': ticket.get('current_step'),
+            'route': ticket.get('route'), 'route_version': route.get('version'),
+            'workspace': ticket.get('workspace'),
+        },
+        'steps': [{'id': sid, 'type': step_types.get(sid, '')} for sid in plan_ids],
+        'chats': rows,
+        'summary': {
+            'total_ms': total_ms,
+            'tokens_total': sum(r['tokens_total'] for r in rows),
+            'tools_total': tools_total,
+            'deviations_count': len(ticket.get('deviations') or []),
+            'rework_count': sum(1 for r in rows
+                                if r['verdict'] in ('fail', 'rework')),
+            'verifier': verifier,
+        },
+    })
+
+
 @traveler_bp.route('/api/traveler/tickets/<ticket_id>/propose', methods=['POST'])
 def propose_ticket(ticket_id):
     """计划漂移提议的 HTTP 镜像（v1.5.1 P1 · R1.2；与 MCP 同一实现）。
@@ -647,8 +758,11 @@ def print_ticket(ticket_id):
     role_names = {r['id']: r['name'] for r in store.list_roles()}
     # R3.6（A7）：打印状态行取 stage_label（C2：打印不带按钮）
     _code, stage_label, _since = calc_stage(ticket, chats=chats)
+    # v1.5.2 P1（R1.5）：会话泳道节共用 summary 取数（轮次/结论首句/证据）
+    chat_rows, _tools_total = _chat_rows_for_summary(chats)
     return render_template('ticket_print.html', ticket=ticket, route=route,
-                           demand=demand, chats=chats, role_names=role_names,
+                           demand=demand, chats=chats, chat_rows=chat_rows,
+                           role_names=role_names,
                            stage_label=stage_label,
                            now=datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
 

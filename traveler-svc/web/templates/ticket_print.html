@@ -128,6 +128,33 @@
             </tbody>
         </table>
 
+        {# v1.5.2 P1（R1.5）：会话泳道——每会话一行（含计划外工序），未开始工序灰字一行 #}
+        {% set run_steps = chat_rows | map(attribute='step') | list %}
+        <h2>会话泳道</h2>
+        <table>
+            <thead>
+                <tr><th style="width:14%">工序</th><th style="width:10%">轮次</th><th style="width:12%">角色</th><th style="width:10%">结论</th><th style="width:30%">结论首句</th><th style="width:12%">开始</th><th style="width:12%">耗时</th></tr>
+            </thead>
+            <tbody>
+                {% for r in chat_rows %}
+                <tr{% if r.step not in (route.steps | map(attribute='id') | list) %} class="deviate-row"{% endif %}>
+                    <td>{{ r.step }}</td>
+                    <td>第 {{ r.round }} 轮</td>
+                    <td>{{ role_names.get(r.role, r.role) }}</td>
+                    <td>{{ {'pass': '通过', 'fail': '未通过', 'rework': '重做', 'need_human': '需人工'}.get(r.verdict, r.status or '—') }}</td>
+                    <td>{{ r.conclusion or '—' }}</td>
+                    <td>{{ (r.started_at or '—')[11:19] }}</td>
+                    <td>{{ ((r.duration_ms or 0) / 1000) | round(0) | int }}s</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7">暂无会话</td></tr>
+                {% endfor %}
+                {% for s in route.steps if s.id not in run_steps %}
+                <tr><td class="pending">{{ s.id }}</td><td>—</td><td>{{ role_names.get(s.role or s.actor or '', s.role or s.actor or '') }}</td><td class="pending">未开始</td><td>—</td><td>—</td><td>—</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
         {% if demand and demand.body %}
         <h2>需求描述</h2>
         <div class="body">{{ demand.body }}</div>
