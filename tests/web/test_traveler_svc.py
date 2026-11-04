@@ -46,6 +46,8 @@ def _setup(tmp_path, monkeypatch, spawner, svc_dir=None, create_dir=True):
     monkeypatch.setattr(svc, 'svc_alive', spawner.alive)
     monkeypatch.setattr(svc, 'Popen', spawner.popen)
     monkeypatch.setattr(svc, 'spawn_wait', lambda: 8.0)
+    # v1.5.3：本文件只测拉起/复用机制，版本核对由 test_svc_version.py 覆盖
+    monkeypatch.setattr(svc, '_check_version_once', lambda: None)
     d = svc_dir or str(tmp_path / 'svcdir')
     if create_dir:
         os.makedirs(d, exist_ok=True)

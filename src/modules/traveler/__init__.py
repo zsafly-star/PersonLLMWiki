@@ -12,10 +12,10 @@ traveler 子系统已独立为 traveler-svc（本仓 traveler-svc/ 目录，自�
 历史数据不迁移删除：PLW 库 traveler_chat/traveler_event/traveler_run 三张旧表
 保留不动，数据迁出用 traveler-svc/tools/import_from_plw.py。
 """
-from flask import Blueprint, redirect, request
+from flask import Blueprint, jsonify, redirect, request
 
 from config import Config
-from modules.traveler.svc import ensure_svc
+from modules.traveler.svc import ensure_svc, pending_hint
 
 traveler_bp = Blueprint('traveler', __name__)
 
@@ -72,6 +72,12 @@ def forward_ops_status():
 @traveler_bp.route('/api/ops/attention')
 def forward_ops_attention():
     return redirect(_svc_url('/api/ops/attention'), code=302)
+
+
+@traveler_bp.route('/api/traveler/svc_hint')
+def svc_hint():
+    """版本一致性提示（v1.5.3）：只读当前提示，**不触发拉起**。"""
+    return jsonify({'code': 200, 'data': {'hint': pending_hint()}})
 
 
 __all__ = ['traveler_bp']
