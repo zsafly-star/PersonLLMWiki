@@ -46,6 +46,17 @@
     .win-btn:hover { background: #f3f4f6; }
     .win-btn.win-close:hover { background: #e81123; color: #fff; }
 
+    /* 版本提示条（v1.5.3：traveler-svc 版本不一致时的可关闭横幅） */
+    #svc-hint {
+        display: none; align-items: center; gap: 10px; flex-shrink: 0;
+        background: #FFFBEB; color: #92400E; border-bottom: 1px solid #FDE68A;
+        font-size: 13px; line-height: 1.5; padding: 8px 16px;
+    }
+    #svc-hint.show { display: flex; }
+    #svc-hint-text { flex: 1; }
+    #svc-hint-close { margin-left: auto; background: none; border: none; cursor: pointer; color: #92400E; font-size: 18px; line-height: 1; padding: 0 4px; }
+    #svc-hint-close:hover { color: #78350F; }
+
     /* 边缘缩放命中带（透明，z-index 高于 iframe）：命中拾取与光标提示，
        mousedown 触发 Python 后台线程按方向拖边/角（R0 恢复 JS 驱动）；
        最大化时隐藏 */
@@ -121,6 +132,10 @@
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 0l10 10M10 0L0 10"/></svg>
             </button>
         </div>
+    </div>
+    <div id="svc-hint">
+        <span id="svc-hint-text"></span>
+        <button id="svc-hint-close" type="button" aria-label="关闭">×</button>
     </div>
     <div class="shell-stage">
         <!-- R2.5/D4：wiki 段入口固定字面 /wiki（不能是 `/`，会 iframe 自我嵌套） -->

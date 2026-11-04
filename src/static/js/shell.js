@@ -30,6 +30,8 @@
     var maximized = false;
     // R2.1 作业段懒加载：切过去才把 data-src 写入 src（照抄 dshLoadedUrl 那套）
     var opsLoaded = false;
+    // v1.5.3 版本提示：只拉一次，找到提示后不再重复请求
+    var svcHintChecked = false;
 
     var els = {
         shellBar: document.getElementById('shell-bar'),
@@ -47,6 +49,9 @@
         segOps: document.getElementById('seg-ops'),
         statusBadge: document.getElementById('dsh-status-badge'),
         opsBadge: document.getElementById('ops-status-badge'),
+        svcHint: document.getElementById('svc-hint'),
+        svcHintText: document.getElementById('svc-hint-text'),
+        svcHintClose: document.getElementById('svc-hint-close'),
         winMin: document.getElementById('win-min'),
         winMax: document.getElementById('win-max'),
         winClose: document.getElementById('win-close'),
@@ -260,6 +265,24 @@
             .catch(function () { if (els.opsBadge) els.opsBadge.style.display = 'none'; });
     }
 
+    // v1.5.3：traveler-svc 版本不一致提示条（可关闭，只出一次）
+    function showSvcHint(msg) {
+        if (!els.svcHint || !els.svcHintText) return;
+        els.svcHintText.textContent = msg;
+        els.svcHint.classList.add('show');
+    }
+
+    function refreshSvcHint() {
+        if (svcHintChecked) return;
+        fetch('/api/traveler/svc_hint')
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                var d = (res && res.data) || {};
+                if (d.hint) { svcHintChecked = true; showSvcHint(d.hint); }
+            })
+            .catch(function () {});
+    }
+
     function refreshStatus() {
         fetch('/api/agent/status')
             .then(function (r) { return r.json(); })
@@ -283,6 +306,8 @@
         var delay = pollCount < 3 ? 2000 : 10000;
         // R2.6：作业状态复用同一轮询节奏，不另起一套打点
         refreshOpsStatus();
+        // v1.5.3：随轮询拉一次版本提示（找到即止，见 svcHintChecked）
+        refreshSvcHint();
         setTimeout(refreshStatus, delay);
     }
 
@@ -375,6 +400,13 @@
     els.segWiki.addEventListener('click', function () { switchMode('wiki'); });
     els.segDsh.addEventListener('click', function () { switchMode('dsh'); });
     els.segOps.addEventListener('click', function () { switchMode('ops'); });
+
+    // v1.5.3 版本提示条：关闭后本次进程不再弹
+    if (els.svcHintClose) {
+        els.svcHintClose.addEventListener('click', function () {
+            if (els.svcHint) els.svcHint.classList.remove('show');
+        });
+    }
 
     // 托盘/外部调用入口：Wiki↔DSH 两态轮换（D11：不进作业段；
     // 当前处于作业段时按下回 Wiki 段）
