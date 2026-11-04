@@ -162,7 +162,7 @@ python tests/ui_smoke.py --keep     # 排障：保留临时数据根与浏览器
 
 ```bash
 cd traveler-svc
-python tools/build_zip.py        # 产出 dist/traveler-svc-<VERSION>.zip（当前 0.4.0）
+python tools/build_zip.py        # 产出 dist/traveler-svc-<VERSION>.zip（当前 0.5.0）
 python tests/check_release.py    # A19 zip 机检：顶层 traveler-svc/、无缓存/日志/本地库、VERSION 无 BOM
 ```
 

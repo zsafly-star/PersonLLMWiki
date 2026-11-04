@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from settings import Config
+from settings import APP_VERSION, Config
 
 EIGHT_TOOLS = [
     'traveler_context', 'traveler_verdict', 'traveler_ask_human',
@@ -57,7 +57,7 @@ class TestInitialize:
         assert body['result']['protocolVersion'] == '2025-06-18'
         assert body['result']['capabilities']['tools']['listChanged'] is True
         assert body['result']['serverInfo']['name'] == 'traveler'
-        assert body['result']['serverInfo']['version'] == '0.4.0'  # P1：0.3.0→0.4.0
+        assert body['result']['serverInfo']['version'] == APP_VERSION  # 动态读 VERSION（0.4.0→0.5.0 不硬编码）
 
     def test_ping(self, client_full):
         sid = _init(client_full)
@@ -170,7 +170,7 @@ class TestServiceJson:
         assert data['path'] == '/mcp'
         assert data['url'] == 'http://%s:%s/mcp' % (
             Config.TRAVELER_SVC_HOST, Config.TRAVELER_SVC_PORT)
-        assert data['version'] == '0.4.0'   # v1.5.1 P1：0.3.0 → 0.4.0（能力批）
+        assert data['version'] == APP_VERSION  # 动态读 VERSION，避免每版改一次
         assert data['tools'] == 8           # D11 明账：7 → 8（+traveler_propose）
 
         with open(path, 'r', encoding='utf-8') as f:
