@@ -670,7 +670,7 @@ def main():
     ap.add_argument('--port', type=int, default=int(os.environ.get('UI_SMOKE_PORT', 18095)))
     ap.add_argument('--cdp-port', type=int, default=int(os.environ.get('UI_SMOKE_CDP_PORT', 9333)))
     ap.add_argument('--keep', action='store_true', help='保留临时数据根/浏览器 profile（排障用）')
-    ap.add_argument('--shots', metavar='DIR', help='另存交付截图（P1 树/总览 5 + P2 会话详情页 4 + P3 会话总览 3 张）')
+    ap.add_argument('--shots', metavar='DIR', help='另存交付截图（P1 5 + P2 4 + P3 3 + P4 卡片墙 5 张）')
     args = ap.parse_args()
     PORT, CDP_PORT = args.port, args.cdp_port
     BASE = 'http://127.0.0.1:%d' % PORT
@@ -1343,7 +1343,7 @@ def main():
                          "if(cnt!==exp){treeOk=false;det.push(key+'='+cnt+'/'+exp);}});"
                          "return {lanes:lanes,cards:cards.length,visible:document.querySelectorAll('.pool-card:not(.hidden)').length,colSum:colSum,treeOk:treeOk,det:det.join(';')};"
                          "})()")
-        rec('pool-a33-tree-lanes',
+        rec('a33',
             isinstance(a33, dict) and a33['lanes'] == 3 and a33['treeOk']
             and a33['colSum'] == a33['visible'] == a33['cards'],
             'lanes=%s cards=%s colSum=%s treeOk=%s det=%s'
@@ -1357,15 +1357,15 @@ def main():
         a35 = pp.eval_js("(function(){return {lanes:document.querySelectorAll('.pool-lane').length,"
                          "visible:document.querySelectorAll('.pool-card:not(.hidden)').length,"
                          "node:new URL(location.href).searchParams.get('node')};})()")
-        rec('pool-a35-filter', isinstance(a35, dict) and a35['lanes'] == 3 and a35['visible'] == 2
-            and a35['node'] == 'project:项目A',
-            'lanes=%s visible=%s node=%s' % (a35 and a35.get('lanes'), a35 and a35.get('visible'), a35 and a35.get('node')))
         pp.eval_js("(function(){var n=document.querySelector('#pool-tree .pool-tree-node[data-node=\"all\"]');if(n)n.click();return !!n;})()")
         time.sleep(0.4)
         a35r = pp.eval_js("(function(){return {visible:document.querySelectorAll('.pool-card:not(.hidden)').length,"
                           "node:new URL(location.href).searchParams.get('node')};})()")
-        rec('pool-a35-restore', isinstance(a35r, dict) and a35r['visible'] == total_pool_cards and not a35r['node'],
-            'visible=%s total=%s node=%s' % (a35r and a35r.get('visible'), total_pool_cards, a35r and a35r.get('node')))
+        rec('a35', isinstance(a35, dict) and a35['lanes'] == 3 and a35['visible'] == 2
+            and a35['node'] == 'project:项目A'
+            and isinstance(a35r, dict) and a35r['visible'] == total_pool_cards and not a35r['node'],
+            'lanes=%s visible=%s/%s node=%s' % (a35 and a35.get('lanes'), a35 and a35.get('visible'),
+                                                a35r and a35r.get('visible'), a35 and a35.get('node')))
 
         # A36 点需求卡开抽屉（不跳页）；键盘 Enter 同效（原生 button/a）
         click(pp, '.pool-card[data-id="%s"]' % sd['dA1']['id'])
@@ -1373,9 +1373,7 @@ def main():
         a36d = pp.eval_js("(function(){var d=document.getElementById('pool-drawer');"
                           "var c=document.querySelector('.pool-card[data-id=\"%s\"]');"
                           "return {drawer:d?d.textContent:'',tag:c?c.tagName.toLowerCase():'x'};})()" % sd['dA1']['id'])
-        rec('pool-a36-demand-card', isinstance(a36d, dict) and (sd['dA1']['id'] in (a36d.get('drawer') or ''))
-            and a36d.get('tag') == 'button',
-            'drawerHasId=%s tag=%s' % (a36d and (sd['dA1']['id'] in (a36d.get('drawer') or '')), a36d and a36d.get('tag')))
+        a36_drawer_ok = isinstance(a36d, dict) and (sd['dA1']['id'] in (a36d.get('drawer') or '')) and a36d.get('tag') == 'button'
 
         # A37 抽屉改标题+项目保存 → PATCH 200；左树/卡片/项目徽标三处同步
         pp.eval_js("window.__pool.openEdit()")
@@ -1390,7 +1388,7 @@ def main():
                          "return {cardTitle:c?c.querySelector('.pool-card-title').textContent:'',"
                          "cardProj:c?c.getAttribute('data-project'):'',treeX:!!t,"
                          "drawer:document.getElementById('pool-drawer').textContent};})()" % sd['dA1']['id'])
-        rec('pool-a37-edit-sync',
+        rec('a37',
             isinstance(a37, dict) and a37['cardTitle'] == 'A-待排-改' and a37['cardProj'] == '项目X'
             and a37['treeX'] and 'A-待排-改' in (a37.get('drawer') or ''),
             'cardTitle=%s cardProj=%s treeX=%s' % (a37 and a37.get('cardTitle'), a37 and a37.get('cardProj'), a37 and a37.get('treeX')))
@@ -1402,7 +1400,7 @@ def main():
         pp.eval_js("window.__pool.toggleStatus()")
         time.sleep(0.7)
         a38b = pp.eval_js("(function(){var c=document.querySelector('.pool-card[data-id=\"%s\"]');return c?c.getAttribute('data-status'):null;})()" % sd['dA1']['id'])
-        rec('pool-a38-close-reopen', a38a == 'closed' and a38b == 'pool',
+        rec('a38', a38a == 'closed' and a38b == 'pool',
             'closed=%s reopen=%s' % (a38a, a38b))
 
         # A41 关联文件夹保存：树节点出 📁+路径；projects.yaml 多一条；刷新保持
@@ -1414,13 +1412,12 @@ def main():
         time.sleep(0.7)
         a41 = pp.eval_js("(function(){var h=%s;return Array.from(document.querySelectorAll('#pool-tree .pool-tree-folder')).some(function(f){return f.getAttribute('title')===h;});})()" % J(HOME))
         projs41 = http_json(BASE + '/api/traveler/projects')['data']
-        rec('pool-a41-link-folder', bool(a41) and any(p['name'] == '项目A' and p['path'] == HOME for p in projs41),
-            'treeFolder=%s projects=%d' % (bool(a41), len(projs41)))
         pp2 = Page(BASE + '/traveler?tab=pool')
         wait_js(pp2, "document.querySelectorAll('.pool-card').length >= 5")
         a41r = pp2.eval_js("(function(){var h=%s;return Array.from(document.querySelectorAll('#pool-tree .pool-tree-folder')).some(function(f){return f.getAttribute('title')===h;});})()" % J(HOME))
-        rec('pool-a41-persist', bool(a41r), 'refreshFolder=%s' % bool(a41r))
         pp2.close()
+        rec('a41', bool(a41) and any(p['name'] == '项目A' and p['path'] == HOME for p in projs41) and bool(a41r),
+            'treeFolder=%s projects=%d refresh=%s' % (bool(a41), len(projs41), bool(a41r)))
 
         # A42 非法路径（相对）拒且不写文件；校验按钮红灯原因
         pp.eval_js("window.__pool.openLinkFolder()")
@@ -1434,7 +1431,7 @@ def main():
         pp.eval_js("window.__pool.submitFolder()")
         time.sleep(0.5)
         after42 = http_json(BASE + '/api/traveler/projects')['data']
-        rec('pool-a42-invalid-path',
+        rec('a42',
             isinstance(a42h, dict) and 'red' in (a42h.get('cls') or '') and '绝对路径' in (a42h.get('text') or '')
             and len(after42) == len(before42) and not any(p['name'] == '项目B' for p in after42),
             'hint=%s/%s before=%d after=%d' % (a42h and a42h.get('cls'), a42h and a42h.get('text'),
@@ -1450,7 +1447,7 @@ def main():
         click(pp, '.pool-card[data-id="%s"]' % sd['dA2']['id'])
         time.sleep(0.4)
         a43after = pp.eval_js("(function(){var w=document.getElementById('pool-d-workspace');return w?w.value:'';})()")
-        rec('pool-a43-workspace-prefill', a43pre == HOME and a43after == '',
+        rec('a43', a43pre == HOME and a43after == '',
             'prefill=%r after=%r' % (a43pre, a43after))
         pp.close()
 
@@ -1466,18 +1463,13 @@ def main():
                          "var exp=cards.filter(function(c){return c.getAttribute('data-project')===p;}).length;"
                          "if(cnt!==exp){treeOk=false;det.push(p+'='+cnt+'/'+exp);}});"
                          "return {lanes:lanes,cards:cards.length,treeOk:treeOk,det:det.join(';')};})()")
-        rec('tk-a34-lanes-tree', isinstance(a34, dict) and a34['lanes'] == 6 and a34['treeOk'] and a34['cards'] >= 2,
-            'lanes=%s cards=%s treeOk=%s det=%s' % (a34 and a34.get('lanes'), a34 and a34.get('cards'),
-                                                    a34 and a34.get('treeOk'), a34 and a34.get('det')))
 
         # A36 工单卡进工单页；Enter 同效（原生 a）
         a36t = tp.eval_js("(function(){var c=document.querySelector('.tk-row[data-id=\"%s\"]');return {tag:c?c.tagName.toLowerCase():'x',href:c?c.getAttribute('href'):''};})()" % sd['tA2']['id'])
         click(tp, '.tk-row[data-id="%s"]' % sd['tA2']['id'])
         time.sleep(0.9)
         a36loc = tp.eval_js('location.pathname')
-        rec('tk-a36-ticket-card', isinstance(a36t, dict) and a36t['tag'] == 'a'
-            and a36loc == '/traveler/ticket/' + sd['tA2']['id'],
-            'tag=%s path=%s' % (a36t and a36t.get('tag'), a36loc))
+        a36_ticket_ok = isinstance(a36t, dict) and a36t['tag'] == 'a' and a36loc == '/traveler/ticket/' + sd['tA2']['id']
         tp.close()
 
         # A34 继承：改 dA2 需求 project → 工单树分类跟随
@@ -1486,8 +1478,12 @@ def main():
         tp2 = Page(BASE + '/traveler?tab=run&stage=all')
         wait_js(tp2, "document.querySelectorAll('.tk-row').length >= 2")
         follow = tp2.eval_js("(function(){var n=document.querySelector('#tk-tree .tk-tree-node[data-project=\"项目C\"]');return n?n.getAttribute('data-count'):null;})()")
-        rec('tk-a34-inherit', follow == '1', '项目C 工单数=%s（期待 1）' % follow)
         tp2.close()
+        rec('a34', isinstance(a34, dict) and a34['lanes'] == 6 and a34['treeOk'] and a34['cards'] >= 2 and follow == '1',
+            'lanes=%s cards=%s treeOk=%s follow=%s det=%s' % (a34 and a34.get('lanes'), a34 and a34.get('cards'),
+                                                              a34 and a34.get('treeOk'), follow, a34 and a34.get('det')))
+        rec('a36', a36_drawer_ok and a36_ticket_ok,
+            'drawerTag=%s ticketTag=%s path=%s' % ('button' if a36_drawer_ok else '?', a36t and a36t.get('tag'), a36loc))
 
         # A39 全站无「删除」按钮 + 实体 DELETE 405 + projects DELETE 200（仅删映射）
         def del_code(url):
@@ -1510,7 +1506,7 @@ def main():
             codes[ent] = del_code(BASE + '/api/traveler/' + ent)
         http_json(BASE + '/api/traveler/projects', {'name': '临时项目', 'path': HOME}, method='POST')
         proj_del = del_code(BASE + '/api/traveler/projects/' + urllib.parse.quote('临时项目'))
-        rec('pool-a39-no-delete',
+        rec('a39',
             bool(no_del_pool) and bool(no_del_run) and all(v == 405 for v in codes.values()) and proj_del == 200,
             'noDelPool=%s noDelRun=%s codes=%s projDel=%s' % (no_del_pool, no_del_run, codes, proj_del))
 
@@ -1524,10 +1520,65 @@ def main():
         inv_resp = http_json(BASE + '/api/traveler/roles/' + urllib.parse.quote('非法'),
                              {'name': 'x'}, method='PUT')
         inv_code = inv_resp.get('code') if isinstance(inv_resp, dict) else None
-        rec('pool-a40-role-put', put_ok and put_ok.get('code') == 200
+        rec('a40', put_ok and put_ok.get('code') == 200
             and len(roles_after) == len(roles_before) and inv_code == 400,
             'put=%s roles=%d/%d invalid=%s' % (put_ok and put_ok.get('code'),
                                                len(roles_before), len(roles_after), inv_code))
+
+        # ── 交付截图（P4 卡片墙 5 张：§14.9 第 3 条）──
+        # 上面 A37/A41/A43 已把 sd 改乱（dA1→项目X、项目A 映射删除），截图用干净造数 sd2
+        if args.shots:
+            os.makedirs(args.shots, exist_ok=True)
+            sd2 = seed_pool_data()
+
+            def open_wide(url, wait_expr):
+                s = Page(url)
+                s.send('Emulation.setDeviceMetricsOverride',
+                       width=1440, height=960, deviceScaleFactor=1, mobile=False)
+                time.sleep(0.4)
+                wait_js(s, wait_expr, timeout=8)
+                return s
+
+            # 13：需求池（按项目分组，左树 + 3 泳道）
+            s = open_wide(BASE + '/traveler?tab=pool',
+                          "document.querySelectorAll('.pool-card').length >= 5")
+            s.shot(os.path.join(args.shots, '13-pool-grouped.png'))
+            # 14：点「项目A」过滤后（列数不变，只滤卡片）
+            s.eval_js("(function(){var n=document.querySelector('#pool-tree .pool-tree-node[data-node=\"project:项目A\"]');"
+                      "if(n)n.click();return !!n;})()")
+            time.sleep(0.5)
+            s.shot(os.path.join(args.shots, '14-pool-filtered.png'))
+            s.close()
+
+            # 15：关联文件夹弹窗（项目A + 合法路径）
+            s = open_wide(BASE + '/traveler?tab=pool',
+                          "document.querySelectorAll('.pool-card').length >= 5")
+            s.eval_js("window.__pool.openLinkFolder()")
+            time.sleep(0.3)
+            s.eval_js("(function(){document.getElementById('pool-link-project').value='项目A';"
+                      "document.getElementById('pool-link-path').value=%s;})()" % J(HOME))
+            time.sleep(0.2)
+            s.shot(os.path.join(args.shots, '15-pool-link-folder.png'))
+            s.close()
+
+            # 16：需求抽屉编辑态（点卡开抽屉 → openEdit）
+            s = open_wide(BASE + '/traveler?tab=pool',
+                          "document.querySelectorAll('.pool-card').length >= 5")
+            s.eval_js("(function(){var c=document.querySelector('.pool-card[data-id=\"%s\"]');"
+                      "if(c)c.click();return !!c;})()" % sd2['dA1']['id'])
+            time.sleep(0.5)
+            s.eval_js("window.__pool.openEdit()")
+            time.sleep(0.4)
+            s.shot(os.path.join(args.shots, '16-pool-drawer-edit.png'))
+            s.close()
+
+            # 17：工单卡片墙（6 列泳道）
+            s = open_wide(BASE + '/traveler?tab=run&stage=all',
+                          "document.querySelectorAll('.tk-row').length >= 2")
+            s.shot(os.path.join(args.shots, '17-run-6lane.png'))
+            s.close()
+
+            print('[shots] P4 %s' % args.shots)
 
         dev2.close()
         clean.close()
