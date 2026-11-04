@@ -415,6 +415,82 @@ def seed_detail_data():
     return run_tid, done_tid
 
 
+def seed_chats_data():
+    """v1.5.2 P3 造数（§13.6 A25–A28）：一个工单挂 7 个会话，覆盖各状态筛选。
+
+    结束态 final 文本带明确「首句」（句号收尾），A26 抽查结论 == final 首句；
+    无 final 的运行/中断会话用于「状态描述」与 A27。会话/事件直插 sqlite
+    （与 P1/P2 造数同法，不碰写入路径语义）。
+    """
+    d = http_json(BASE + '/api/traveler/demands',
+                  {'title': '会话总览造数', 'body': 'v1.5.2 P3'})['data']
+    ch_tid = http_json(BASE + '/api/traveler/tickets',
+                       {'demand_id': d['id'], 'route': 'bugfix_v5',
+                        'workspace': HOME})['data']['id']
+
+    con = sqlite3.connect(os.path.join(HOME, 'traveler.db'), timeout=10)
+
+    def ins_chat(cid, step, role, status, verdict, started, finished, tin=100, tout=60):
+        con.execute('INSERT OR REPLACE INTO traveler_chat'
+                    ' (id, ticket_id, step, role_id, status, verdict, started_at,'
+                    '  finished_at, tokens_in, tokens_out)'
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    (cid, ch_tid, step, role, status, verdict, started, finished, tin, tout))
+
+    def ins_evt(cid, seq, etype, payload, ts):
+        con.execute('INSERT OR REPLACE INTO traveler_event'
+                    ' (chat_id, seq, type, payload, ts) VALUES (?,?,?,?,?)',
+                    (cid, seq, etype, json.dumps(payload, ensure_ascii=False), ts))
+
+    for cid, step, role, verdict, fin in [
+        ('csP1', '制作', 'developer', 'pass', '修复登录超时完成。回归全部通过。'),
+        ('csP2', '自检', 'developer', 'pass', '自检用例全绿。准备送专检。'),
+        ('csP3', '专检', 'inspector', 'pass', '专检验证通过。可收口。'),
+        ('csNH', '制作', 'developer', 'need_human', '需要人工确认部署配置。请尽快处理。'),
+        ('csFL', '制作', 'developer', 'fail', '单元测试未通过。需要修复。'),
+    ]:
+        ins_chat(cid, step, role, 'done', verdict,
+                 '2026-11-03T11:00:00', '2026-11-03T11:01:00')
+        ins_evt(cid, 1, 'text', {'role': 'user', 'text': '执行 ' + step}, '2026-11-03T11:00:00')
+        ins_evt(cid, 2, 'final', {'text': fin}, '2026-11-03T11:01:00')
+    # 中断（无 final → 结论兜底「—」）
+    ins_chat('csIT', '制作', 'developer', 'interrupted', None,
+             '2026-11-03T11:02:00', '2026-11-03T11:03:00')
+    ins_evt('csIT', 1, 'text', {'role': 'user', 'text': '执行 制作'}, '2026-11-03T11:02:00')
+    # 运行中（无 final → 「进行中：制作」）
+    ins_chat('csRN', '制作', 'developer', 'running', None,
+             '2026-11-03T11:04:00', '')
+    ins_evt('csRN', 1, 'text', {'role': 'user', 'text': '执行 制作'}, '2026-11-03T11:04:00')
+    con.commit()
+    con.close()
+    return ch_tid
+
+
+def seed_chats_bulk():
+    """P3「加载更多」截图造数：55 个 done/pass 会话，让「全部」总数 > 50 触发分页。"""
+    d = http_json(BASE + '/api/traveler/demands',
+                  {'title': '会话总览分页造数', 'body': 'v1.5.2 P3'})['data']
+    tid = http_json(BASE + '/api/traveler/tickets',
+                    {'demand_id': d['id'], 'route': 'bugfix_v5',
+                     'workspace': HOME})['data']['id']
+    con = sqlite3.connect(os.path.join(HOME, 'traveler.db'), timeout=10)
+    for i in range(55):
+        cid = 'csB%02d' % i
+        con.execute('INSERT OR REPLACE INTO traveler_chat'
+                    ' (id, ticket_id, step, role_id, status, verdict, started_at,'
+                    '  finished_at, tokens_in, tokens_out) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                    (cid, tid, '制作', 'developer', 'done', 'pass',
+                     '2026-11-03T12:%02d:00' % (i % 60),
+                     '2026-11-03T12:%02d:30' % (i % 60), 100, 60))
+        con.execute('INSERT OR REPLACE INTO traveler_event'
+                    ' (chat_id, seq, type, payload, ts) VALUES (?,?,?,?,?)',
+                    (cid, 1, 'final',
+                     json.dumps({'text': '批量会话 %d 完成。' % i}, ensure_ascii=False),
+                     '2026-11-03T12:%02d:30' % (i % 60)))
+    con.commit()
+    con.close()
+
+
 def ins_events_now(cid, items):
     """断言运行中向 cid 直插事件（items: [(type, payload, sec_ago)]）。
 
@@ -567,7 +643,7 @@ def main():
     ap.add_argument('--port', type=int, default=int(os.environ.get('UI_SMOKE_PORT', 18095)))
     ap.add_argument('--cdp-port', type=int, default=int(os.environ.get('UI_SMOKE_CDP_PORT', 9333)))
     ap.add_argument('--keep', action='store_true', help='保留临时数据根/浏览器 profile（排障用）')
-    ap.add_argument('--shots', metavar='DIR', help='另存交付截图（P1 树/总览 5 张 + P2 会话详情页 4 张）')
+    ap.add_argument('--shots', metavar='DIR', help='另存交付截图（P1 树/总览 5 + P2 会话详情页 4 + P3 会话总览 3 张）')
     args = ap.parse_args()
     PORT, CDP_PORT = args.port, args.cdp_port
     BASE = 'http://127.0.0.1:%d' % PORT
@@ -1110,6 +1186,109 @@ def main():
             and f2[0] == dom2 and f1 != f2,
             'csDONE %s==%s(dom %s)；csDONE2 %s==%s(dom %s)'
             % (f1, real1, dom1, f2, real2, dom2))
+
+        # ─── P3 会话总览（A25–A28） ─────────────────────────
+        seed_chats_data()
+
+        def chats_rows_and_chip(p):
+            rows = p.eval_js("document.querySelectorAll('.chats-row').length")
+            chip = p.eval_js("(function(){var b=document.querySelector('.chats-chip.is-active b');"
+                             "return b?b.textContent.trim():null;})()")
+            return rows, chip
+
+        # A25 行数 == API total == chips 当前筛选计数（切筛选后仍相等）
+        a25_ok, a25_det = True, []
+        for st in ('all', 'attention', 'running', 'failed', 'done'):
+            p = Page(BASE + '/traveler?tab=chats&status=' + st)
+            rows, chip = chats_rows_and_chip(p)
+            p.close()
+            api_total = http_json(BASE + '/api/traveler/chats?status=' + st)['data']['total']
+            ok = chip is not None and int(chip) == api_total == rows
+            a25_ok = a25_ok and ok
+            a25_det.append('%s=%s/%s/%s' % (st, rows, chip, api_total))
+        rec('chat-a25-counts', a25_ok, ' '.join(a25_det))
+
+        # A26 结论 == final 首句；无 final 显示状态描述（不空白、不出现乱码）
+        p = Page(BASE + '/traveler?tab=chats')
+        concl = p.eval_js("(function(){return Array.from(document.querySelectorAll('.chats-conclusion-text'))"
+                          ".map(function(e){return e.textContent.trim();});})()")
+        desc = p.eval_js("(function(){return Array.from(document.querySelectorAll('.chats-conclusion-desc'))"
+                         ".map(function(e){return e.textContent.trim();});})()")
+        p.close()
+        has_concl = all(x in concl for x in ('修复登录超时完成', '自检用例全绿', '专检验证通过'))
+        ok_desc = all(d and (d.startswith('进行中') or d.startswith('排队中') or d == '—')
+                      for d in desc)
+        rec('chat-a26-conclusion', has_concl and ok_desc,
+            'concl样本=%s desc=%s' % (has_concl, desc))
+
+        # A27 点「待我处理」：无已完成/运行中/排队中混入；全为 need_human/fail/interrupted
+        p = Page(BASE + '/traveler?tab=chats&status=attention')
+        info = p.eval_js("(function(){return Array.from(document.querySelectorAll('.chats-row')).map(function(r){"
+                         "var st=r.querySelector('.chats-cell [class*=st-]');"
+                         "var v=r.querySelector('.chats-cell [class*=v-]');"
+                         "return {st: st?st.className:'', v: v?v.className:''};});})()")
+        p.close()
+        a27_ok = len(info) >= 1 and all(
+            ('st-done' not in i['st'] and 'st-run' not in i['st'] and 'st-wait' not in i['st'])
+            and ('v-need_human' in i['v'] or 'v-fail' in i['v'] or 'st-alert' in i['st'])
+            for i in info)
+        rec('chat-a27-attention', a27_ok, 'info=%s' % info)
+
+        # A28 行链接 + 详情页面包屑「会话」回跳（带 from/status/offset；无 query 兜底）
+        lp = Page(BASE + '/traveler?tab=chats&status=attention&offset=0')
+        link = lp.eval_js("(function(){var a=document.querySelector('.chats-row-link');"
+                          "return a?a.getAttribute('href'):null;})()")
+        lp.close()
+        ok_link = bool(link) and link.startswith('/traveler/chat/') \
+            and 'from=chats&status=attention&offset=0' in link
+        crumb = back_active = back_off = crumb2 = None
+        if link:
+            dp = Page(BASE + link)
+            wait_js(dp, "document.querySelector('.cl-crumbs a[href*=\"tab=chats\"]')")
+            crumb = dp.eval_js("(function(){var a=document.querySelector('.cl-crumbs a[href*=\"tab=chats\"]');"
+                               "return a?a.getAttribute('href'):null;})()")
+            dp.close()
+            bp = Page(BASE + crumb)
+            back_active = bp.eval_js("(function(){var a=document.querySelector('.chats-chip.is-active');"
+                                     "return a?a.textContent.trim():'';})()")
+            back_off = bp.eval_js("window.__chats ? window.__chats.offset : -1")
+            bp.close()
+        dp2 = Page(BASE + '/traveler/chat/csP1')
+        crumb2 = dp2.eval_js("(function(){var a=document.querySelector('.cl-crumbs a[href*=\"tab=chats\"]');"
+                             "return a?a.getAttribute('href'):null;})()")
+        dp2.close()
+        a28_ok = ok_link and crumb == '/traveler?tab=chats&status=attention&offset=0' \
+            and bool(back_active) and '待我处理' in back_active and back_off == 0 \
+            and crumb2 == '/traveler?tab=chats'
+        rec('chat-a28-backlink', a28_ok,
+            'link=%s crumb=%s back=%r/off=%s fallback=%s'
+            % (link, crumb, back_active, back_off, crumb2))
+
+        # 截图（P3 全部 / 待我处理 / 加载更多）
+        if args.shots:
+            os.makedirs(args.shots, exist_ok=True)
+            seed_chats_bulk()
+
+            def chat_shot(url, path, wait_expr):
+                sp = Page(url)
+                sp.send('Emulation.setDeviceMetricsOverride', width=1440, height=960,
+                        deviceScaleFactor=1, mobile=False)
+                time.sleep(0.4)
+                if wait_expr:
+                    wait_js(sp, wait_expr, timeout=8)
+                sp.shot(path)
+                sp.close()
+
+            chat_shot(BASE + '/traveler?tab=chats',
+                      os.path.join(args.shots, '10-chats-all.png'),
+                      "document.querySelectorAll('.chats-row').length >= 50")
+            chat_shot(BASE + '/traveler?tab=chats&status=attention',
+                      os.path.join(args.shots, '11-chats-attention.png'),
+                      "document.querySelectorAll('.chats-row').length >= 1")
+            chat_shot(BASE + '/traveler?tab=chats&status=all&offset=50',
+                      os.path.join(args.shots, '12-chats-more.png'),
+                      "document.querySelectorAll('.chats-row').length >= 1")
+            print('[shots] P3 %s' % args.shots)
 
         dev2.close()
         clean.close()

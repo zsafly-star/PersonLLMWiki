@@ -121,7 +121,9 @@
         <span>/</span>
         <a href="/traveler?tab=run&ticket={{ chat.ticket_id }}">{{ chat.ticket_id }}</a>
         <span>/</span>
-        <span class="cl-crumb-here">会话 {{ chat.id }}</span>
+        <a href="{{ chats_back_url }}">会话</a>
+        <span>/</span>
+        <span class="cl-crumb-here">{{ chat.id }}</span>
     </nav>
     <header class="cl-top">
         <div class="cl-top-left">
