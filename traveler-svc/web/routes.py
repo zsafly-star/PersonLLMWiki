@@ -24,7 +24,7 @@ traveler_bp = Blueprint('traveler', __name__, template_folder='templates')
 
 
 # v1.4.1 四选项卡（D1/D2/D3）：tab 白名单 + 工单状态白名单
-TAB_KEYS = ('pool', 'run', 'routes', 'roles')
+TAB_KEYS = ('pool', 'run', 'routes', 'roles', 'chats')
 VALID_TICKET_STATUS = ('all', 'running', 'confirmed', 'paused', 'verified', 'cancelled')
 # P3（R3.6/D24）：列表页过滤切 stage；status 过滤保留给 API 一版（下一版删）
 VALID_STAGES = ('all',) + tuple(STAGE_LABELS)
@@ -129,6 +129,8 @@ def _render_tab(tab):
                                role_names=role_names, **ctx)
     if tab == 'roles':
         return render_template('roles.html', roles=store.list_roles(), **ctx)
+    if tab == 'chats':
+        return _render_chats_list(ctx)
     return render_template('pool.html', **ctx)  # 不可达（白名单已过滤）
 
 
@@ -161,7 +163,19 @@ def chat_page(chat_id):
     if chat.get('role_id'):
         role = store.load_role(chat.get('role_id'))
         role_name = role['name'] if role else chat.get('role_id')
-    return render_template('chat_log.html', active_view='traveler', chat=chat, role_name=role_name)
+    # P3（§13.2 回跳参数）：详情页面包屑「会话」读 from/status/offset 还原筛选
+    # 来源只有会话总览行链接会带 from=chats；缺参数兜底到不带筛选的列表。
+    chats_back_url = '/traveler?tab=chats'
+    if request.args.get('from') == 'chats':
+        parts = []
+        for key in ('status', 'offset'):
+            val = request.args.get(key)
+            if val not in (None, ''):
+                parts.append('%s=%s' % (key, val))
+        if parts:
+            chats_back_url = '/traveler?tab=chats&' + '&'.join(parts)
+    return render_template('chat_log.html', active_view='traveler', chat=chat,
+                           role_name=role_name, chats_back_url=chats_back_url)
 
 
 @traveler_bp.route('/traveler/routes')
@@ -676,6 +690,220 @@ def chat_events(chat_id):
     if events is None:
         return error_response('[CHAT_NOT_FOUND] 会话 %s 不存在' % chat_id, 404)
     return success_response(events)
+
+
+# ─── 会话总览（P3 · 只读；§13.2） ─────────────────────
+
+CHAT_STATUS_FILTERS = ('all', 'attention', 'running', 'failed', 'done')
+
+_VERDICT_LABELS = {'pass': '通过', 'fail': '失败', 'rework': '退回', 'need_human': '待人工'}
+_VERDICT_CLS = {'pass': 'pass', 'fail': 'fail', 'rework': 'rework', 'need_human': 'need_human'}
+
+
+def _fmt_chat_dur(ms):
+    if ms is None:
+        return '—'
+    s = max(0, int(ms) // 1000)
+    if s < 60:
+        return '%ds' % s
+    m, s = divmod(s, 60)
+    if m < 60:
+        return '%dm%02ds' % (m, s)
+    h, m = divmod(m, 60)
+    return '%dh%02dm' % (h, m)
+
+
+def _fmt_chat_tokens(n):
+    n = n or 0
+    if n >= 1000:
+        return '%.1fk' % (n / 1000.0)
+    return str(n)
+
+
+def _fmt_chat_ts(ts):
+    if not ts:
+        return '—'
+    return ts[5:16].replace('T', ' ')
+
+
+def _chat_status_label(row):
+    s, v = row['status'], row['verdict']
+    if s == 'running':
+        return '运行中'
+    if s == 'pending':
+        return '排队中'
+    if s == 'interrupted':
+        return '中断'
+    if s == 'lost':
+        return '失败'
+    if s == 'done':
+        return _VERDICT_LABELS.get(v, '完成')
+    return s or '—'
+
+
+def _chat_status_cls(row):
+    s, v = row['status'], row['verdict']
+    if s == 'running':
+        return 'run'
+    if s == 'pending':
+        return 'wait'
+    if s in ('interrupted', 'lost'):
+        return 'alert'
+    if s == 'done':
+        return {'pass': 'done', 'fail': 'alert', 'rework': 'alert',
+                'need_human': 'attention'}.get(v, 'done')
+    return 'wait'
+
+
+def _chat_status_desc(row):
+    """无 final 时的结论列兜底（§13.3：进行中：<工序> / 排队中 / —）。"""
+    s = row['status']
+    if s == 'running':
+        return '进行中：%s' % row['step'] if row['step'] else '进行中'
+    if s == 'pending':
+        return '排队中'
+    return '—'
+
+
+def _chat_status_matches(row, status):
+    """§13.2 状态筛选语义（attention/failed 用 verdict 或 status 合成）。"""
+    if not status or status == 'all':
+        return True
+    s, v = row['status'], row['verdict']
+    if status == 'attention':
+        return v == 'need_human'
+    if status == 'running':
+        return s == 'running'
+    if status == 'failed':
+        return s in ('interrupted', 'lost') or v == 'fail'
+    if status == 'done':
+        return s == 'done' and v not in ('fail', 'need_human')
+    return True
+
+
+def _all_chat_rows():
+    """只读聚合全部会话行（P3 会话总览）。round 按 (工单, 工序) 内先后 1 起；
+    conclusion 取最后一条 final 的 text 首句（≤80 字，无则 None）。"""
+    from domain.models import TravelerChat
+    chats = TravelerChat.query.order_by(TravelerChat.id.asc()).all()
+    role_names = {r['id']: r['name'] for r in store.list_roles()}
+    rounds = {}
+    rows = []
+    for c in chats:
+        cd = c.to_dict()
+        key = (cd['ticket_id'], cd.get('step') or '')
+        rounds[key] = rounds.get(key, 0) + 1
+        evs = session_driver.list_events(cd['id'], limit=10000)
+        final_ev = next((e for e in reversed(evs)
+                         if e.get('type') == 'final'
+                         and isinstance(e.get('payload'), dict)), None)
+        conclusion = None
+        if final_ev:
+            conclusion = _first_sentence(final_ev['payload'].get('text') or '', 80) or None
+        started, finished = cd.get('started_at') or '', cd.get('finished_at') or ''
+        duration_ms = None
+        if started and finished:
+            try:
+                duration_ms = int((datetime.fromisoformat(finished)
+                                   - datetime.fromisoformat(started)).total_seconds() * 1000)
+            except ValueError:
+                duration_ms = None
+        role_id = cd.get('role_id') or ''
+        row = {
+            'id': cd['id'], 'ticket_id': cd['ticket_id'],
+            'step': cd.get('step') or '', 'round': rounds[key],
+            'role_id': role_id, 'role_name': role_names.get(role_id, role_id),
+            'status': cd.get('status'), 'verdict': cd.get('verdict'),
+            'conclusion': conclusion,
+            'tokens_total': (cd.get('tokens_in') or 0) + (cd.get('tokens_out') or 0),
+            'duration_ms': duration_ms,
+            'started_at': started, 'finished_at': finished,
+            'attention': cd.get('verdict') == 'need_human',
+        }
+        row['status_label'] = _chat_status_label(row)
+        row['status_cls'] = _chat_status_cls(row)
+        row['status_desc'] = _chat_status_desc(row)
+        row['verdict_label'] = _VERDICT_LABELS.get(row['verdict'], '')
+        row['verdict_cls'] = _VERDICT_CLS.get(row['verdict'], 'none')
+        row['duration_label'] = _fmt_chat_dur(duration_ms)
+        row['tokens_label'] = _fmt_chat_tokens(row['tokens_total'])
+        row['finished_label'] = _fmt_chat_ts(finished)
+        rows.append(row)
+    # 排序：finished_at desc（null 排最后，started_at 兜底）
+    finished_rows = [r for r in rows if r['finished_at']]
+    open_rows = [r for r in rows if not r['finished_at']]
+    finished_rows.sort(key=lambda r: r['finished_at'], reverse=True)
+    open_rows.sort(key=lambda r: r['started_at'] or '', reverse=True)
+    return finished_rows + open_rows
+
+
+def _chat_status_counts(rows):
+    """各状态筛选的计数（供 chips 徽标；与行同源，09 原则 5）。"""
+    counts = {'all': len(rows)}
+    for key in ('attention', 'running', 'failed', 'done'):
+        counts[key] = sum(1 for r in rows if _chat_status_matches(r, key))
+    return counts
+
+
+def _chat_row_contract(r):
+    """收敛到 §13.2 数据契约字段（不泄漏展示专用字段）。"""
+    return {
+        'id': r['id'], 'ticket_id': r['ticket_id'], 'step': r['step'],
+        'round': r['round'], 'role_id': r['role_id'], 'role_name': r['role_name'],
+        'status': r['status'], 'verdict': r['verdict'],
+        'conclusion': r['conclusion'], 'tokens_total': r['tokens_total'],
+        'duration_ms': r['duration_ms'], 'started_at': r['started_at'],
+        'finished_at': r['finished_at'], 'attention': r['attention'],
+    }
+
+
+@traveler_bp.route('/api/traveler/chats')
+def list_chats():
+    """只读会话列表（P3 · §13.2）。DELETE/POST/PUT 由蓝图 405 兜底。"""
+    status = request.args.get('status', 'all')
+    if status not in CHAT_STATUS_FILTERS:
+        status = 'all'
+    step = (request.args.get('step') or '').strip()
+    role = (request.args.get('role') or '').strip()
+    limit = min(max(request.args.get('limit', default=50, type=int) or 50, 1), 100)
+    offset = max(request.args.get('offset', default=0, type=int) or 0, 0)
+
+    all_rows = _all_chat_rows()
+    counts = _chat_status_counts(all_rows)
+    rows = all_rows
+    if step:
+        rows = [r for r in rows if r['step'] == step]
+    if role:
+        rows = [r for r in rows if r['role_id'] == role]
+    filtered = [r for r in rows if _chat_status_matches(r, status)]
+    total = len(filtered)
+    page = filtered[offset:offset + limit]
+    return success_response({
+        'total': total,
+        'counts': counts,
+        'rows': [_chat_row_contract(r) for r in page],
+    })
+
+
+def _render_chats_list(ctx):
+    """?tab=chats 渲染分支：chips 计数 / 首屏行 / 分页都由只读聚合同源给出。"""
+    status = request.args.get('status', 'all')
+    if status not in CHAT_STATUS_FILTERS:
+        status = 'all'
+    offset = max(request.args.get('offset', default=0, type=int) or 0, 0)
+    limit = 50
+    all_rows = _all_chat_rows()
+    counts = _chat_status_counts(all_rows)
+    filtered = [r for r in all_rows if _chat_status_matches(r, status)]
+    total = len(filtered)
+    page = filtered[offset:offset + limit]
+    today = datetime.now().strftime('%Y-%m-%d')
+    today_count = sum(1 for r in filtered
+                      if (r['finished_at'] or r['started_at'] or '').startswith(today))
+    ctx.update(chats=page, total=total, counts=counts, status=status,
+               offset=offset, has_more=(offset + len(page) < total),
+               today_count=today_count)
+    return render_template('chats_list.html', **ctx)
 
 
 # ─── 执行（D14 异步） ────────────────────────────────
