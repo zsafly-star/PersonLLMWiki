@@ -88,8 +88,11 @@
     /* 待人工横幅（v1.4.2 R1.3；P4/R4.2 原则6：骨架与样式都由 JS 动态注入，
        健康态页面响应不含告警横幅类名） */
 
-    /* 每道工序耗时条（v1.4.2 R4.3） */
-    .tr-usage-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 20px 0; }
+    /* 每道工序耗时条（v1.4.2 R4.3；P4/R5 留项①：默认折叠 + 记住展开状态） */
+    .tr-usage { padding: 4px 20px 0; }
+    .tr-usage-toggle { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer; font-size: var(--fs-aux); color: var(--color-muted, #64748B); padding: 2px 0; }
+    .tr-usage-toggle:hover { color: var(--wk-teal, #0D9488); }
+    .tr-usage-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 0; }
     .tr-usage-step { display: flex; align-items: center; gap: 8px; font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
     .tr-usage-label { min-width: 120px; }
     .tr-usage-track { flex: 1; height: 6px; border-radius: 3px; background: var(--color-border-light, #E2E8F0); overflow: hidden; }
@@ -115,8 +118,13 @@
         <div class="tr-top-right" id="tr-actions"></div>
     </header>
 
-    <!-- 每道工序耗时条（v1.4.2 R4.3，纯前端，无数据则隐藏） -->
-    <div class="tr-usage-bar" id="tr-usage" style="display:none"></div>
+    <!-- 每道工序耗时条（v1.4.2 R4.3；P4/R5 留项①：默认折叠，展开才渲染条形） -->
+    <div class="tr-usage" id="tr-usage" style="display:none">
+        <button type="button" class="tr-usage-toggle" id="tr-usage-toggle" onclick="__tr.toggleUsage()" aria-expanded="false">
+            <span id="tr-usage-toggle-label">工序耗时</span>
+        </button>
+        <div class="tr-usage-bar" id="tr-usage-bar" style="display:none"></div>
+    </div>
 
     <!-- 工单总览（v1.5.2 R1.4）：默认收起；展开为竖泳道卡片 + 顺序连线，
          数据来自只读聚合接口 /api/traveler/tickets/<id>/summary -->
@@ -323,7 +331,18 @@
         if (!el) return;
         var dur = stepDurations();
         var steps = Object.keys(dur);
-        if (steps.length === 0) { el.style.display = 'none'; el.innerHTML = ''; return; }
+        var open = localStorage.getItem('tr_usage_open') === '1';
+        if (steps.length === 0) {
+            el.style.display = 'none';
+            var emptyBar = q('#tr-usage-bar');
+            if (emptyBar) { emptyBar.style.display = 'none'; emptyBar.innerHTML = ''; }
+            return;
+        }
+        el.style.display = 'block';
+        q('#tr-usage-toggle-label').textContent = '工序耗时（' + steps.length + ' 道）';
+        q('#tr-usage-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+        var bar = q('#tr-usage-bar');
+        if (!open) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
         var max = 0;
         steps.forEach(function (s) { max = Math.max(max, dur[s]); });
         var html = '';
@@ -332,8 +351,14 @@
             html += '<div class="tr-usage-step"><span class="tr-usage-label">' + esc(s) + ' ' +
                 esc(TRE.fmtDurMs(dur[s])) + '</span><span class="tr-usage-track"><span class="tr-usage-fill" style="width:' + pct + '%"></span></span></div>';
         });
-        el.innerHTML = html;
-        el.style.display = 'flex';
+        bar.innerHTML = html;
+        bar.style.display = 'flex';
+    }
+
+    function toggleUsage() {
+        var open = localStorage.getItem('tr_usage_open') === '1';
+        localStorage.setItem('tr_usage_open', open ? '0' : '1');
+        renderUsageBar();
     }
 
     function renderHeader() {
@@ -1137,7 +1162,8 @@
         decidePass: decidePass, decideOption: decideOption, openFail: openFail, closeFail: closeFail, submitFail: submitFail,
         openResume: openResume, closeResume: closeResume, submitResume: submitResume,
         sendMessage: sendMessage, msgKey: msgKey,
-        markClick: markClick, setTreeWidth: setTreeWidth, drawOvLinks: drawOvLinks
+        markClick: markClick, setTreeWidth: setTreeWidth, drawOvLinks: drawOvLinks,
+        toggleUsage: toggleUsage
     };
 
     loadRoles();
