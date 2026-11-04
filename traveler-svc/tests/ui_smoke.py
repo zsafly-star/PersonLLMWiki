@@ -416,10 +416,11 @@ def seed_detail_data():
 
 
 def seed_chats_data():
-    """v1.5.2 P3 造数（§13.6 A25–A28）：一个工单挂 7 个会话，覆盖各状态筛选。
+    """v1.5.2 P3 造数（§13.6 A25–A28）：一个工单挂 8 个会话，覆盖各状态筛选。
 
     结束态 final 文本带明确「首句」（句号收尾），A26 抽查结论 == final 首句；
-    无 final 的运行/中断会话用于「状态描述」与 A27。会话/事件直插 sqlite
+    无 final 的运行/排队/中断会话用于「状态描述」与 A27。含一条 pending（排队中）
+    专门验证 R3.1 修复后的全覆盖（sum(四类)==全部）。会话/事件直插 sqlite
     （与 P1/P2 造数同法，不碰写入路径语义）。
     """
     d = http_json(BASE + '/api/traveler/demands',
@@ -461,6 +462,10 @@ def seed_chats_data():
     ins_chat('csRN', '制作', 'developer', 'running', None,
              '2026-11-03T11:04:00', '')
     ins_evt('csRN', 1, 'text', {'role': 'user', 'text': '执行 制作'}, '2026-11-03T11:04:00')
+    # 排队中（无 final → 「排队中」；R3.1 修复后并入「进行中」筛选，验证全覆盖）
+    ins_chat('csPD', '制作', 'developer', 'pending', None,
+             '2026-11-03T11:05:00', '')
+    ins_evt('csPD', 1, 'text', {'role': 'user', 'text': '执行 制作'}, '2026-11-03T11:05:00')
     con.commit()
     con.close()
     return ch_tid
@@ -1197,7 +1202,9 @@ def main():
             return rows, chip
 
         # A25 行数 == API total == chips 当前筛选计数（切筛选后仍相等）
+        # R3.1 全覆盖校验：sum(四个筛选计数) == 全部计数（互斥且不重不漏，09 原则 2）
         a25_ok, a25_det = True, []
+        api_counts = http_json(BASE + '/api/traveler/chats?status=all')['data']['counts']
         for st in ('all', 'attention', 'running', 'failed', 'done'):
             p = Page(BASE + '/traveler?tab=chats&status=' + st)
             rows, chip = chats_rows_and_chip(p)
@@ -1206,6 +1213,9 @@ def main():
             ok = chip is not None and int(chip) == api_total == rows
             a25_ok = a25_ok and ok
             a25_det.append('%s=%s/%s/%s' % (st, rows, chip, api_total))
+        sum_four = sum(api_counts.get(k, 0) for k in ('attention', 'running', 'failed', 'done'))
+        a25_ok = a25_ok and (sum_four == api_counts.get('all', 0))
+        a25_det.append('sum=%s/all=%s' % (sum_four, api_counts.get('all', 0)))
         rec('chat-a25-counts', a25_ok, ' '.join(a25_det))
 
         # A26 结论 == final 首句；无 final 显示状态描述（不空白、不出现乱码）

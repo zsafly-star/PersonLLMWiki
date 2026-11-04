@@ -773,7 +773,9 @@ def _chat_status_matches(row, status):
     if status == 'attention':
         return v == 'need_human'
     if status == 'running':
-        return s == 'running'
+        # R3.1 修复：排队中（pending）也是"没结束"，并入"进行中"，
+        # 保证四个筛选互斥且全覆盖（sum(四类) == 全部，09 原则 2）。
+        return s in ('running', 'pending')
     if status == 'failed':
         return s in ('interrupted', 'lost') or v == 'fail'
     if status == 'done':
