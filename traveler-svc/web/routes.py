@@ -13,7 +13,7 @@ from datetime import datetime
 from flask import Blueprint, render_template, request, redirect
 
 from extensions import db
-from domain import plan, store
+from domain import plan, projects, store
 from domain.stage import stage as calc_stage, STAGE_LABELS
 from runtime import dispatch
 from runtime import session_driver
@@ -48,21 +48,33 @@ def _norm_stage(raw, default='working'):
     return default
 
 
+def _stage_counts(tickets):
+    """各 stage 工单计数（单一来源，供 tab 徽标与列表 chips/泳道列头同源，D6/R5）。"""
+    counts = {s: 0 for s in STAGE_LABELS}
+    total = 0
+    for t in tickets:
+        code = calc_stage(t)[0]
+        counts[code] = counts.get(code, 0) + 1
+        total += 1
+    counts['all'] = total
+    return counts
+
+
 def _traveler_context(tab):
     """四 tab 共用的渲染上下文（tab 选中态 + 徽标数，D6）。
 
     P3：徽标口径换 stage（变量名保留）——「运行中」=working、
-    「待人工」=person_answer。
+    「待人工」=person_answer。P4：stage_counts 只算一次，徽标与列表同源（R5 留项②）。
     """
     tickets = store.list_tickets()
-    running_count = sum(1 for t in tickets if calc_stage(t)[0] == 'working')
-    need_human_count = sum(1 for t in tickets if calc_stage(t)[0] == 'person_answer')
+    stage_counts = _stage_counts(tickets)
     return {
         'active_view': 'traveler',
         'tab': tab,
         'pool_pending': len(store.list_demands(status='pool')),
-        'running_count': running_count,
-        'need_human_count': need_human_count,
+        'running_count': stage_counts.get('working', 0),
+        'need_human_count': stage_counts.get('person_answer', 0),
+        'stage_counts': stage_counts,
     }
 
 
@@ -80,6 +92,7 @@ def _ticket_rows(status=None, stage=None, limit=200):
         rows.append({
             'id': t['id'], 'demand': t['demand'],
             'title': (d or {}).get('title', ''),
+            'project': (d or {}).get('project', ''),  # P4：project 从所属需求继承
             'route': t['route'], 'route_version': t['route_version'],
             'status': t['status'], 'current_step': t['current_step'],
             'workspace': t['workspace'], 'created_at': t['created_at'],
@@ -91,16 +104,81 @@ def _ticket_rows(status=None, stage=None, limit=200):
     return rows
 
 
-def _ticket_stage_counts():
-    """各 stage 工单计数（供列表页 chips 徽标；all = 全量）。"""
-    counts = {s: 0 for s in STAGE_LABELS}
-    total = 0
-    for t in store.list_tickets():
-        code = calc_stage(t)[0]
-        counts[code] = counts.get(code, 0) + 1
-        total += 1
-    counts['all'] = total
-    return counts
+def _ticket_conclusion(row):
+    """工单卡「结论一句话」（P4 · R13/§14.5）。
+
+    取最后一个带 final 的会话结论首句；无则按 stage 兜底（不空白）。
+    """
+    best = ''
+    for c in session_driver.list_ticket_chats(row['id']):
+        if not c.get('step'):
+            continue
+        evs = session_driver.list_events(c['id'], limit=10000)
+        final_ev = next((e for e in reversed(evs)
+                         if e.get('type') == 'final'
+                         and isinstance(e.get('payload'), dict)), None)
+        if final_ev:
+            best = _first_sentence(final_ev['payload'].get('text') or '', 80)
+    if best:
+        return best
+    return {
+        'working': '执行中', 'queued': '排队中', 'person_answer': '待人工判断',
+        'person_review': '待验收', 'closed': '已收口',
+        'person_blocked': '阻塞 · 失败', 'person_delivery': '投递失败',
+        'idle': '等待触发',
+    }.get(row.get('stage'), '—')
+
+
+# P4（R4.2 原则4）：stage 码 → 语义桶类名（内部码只进映射，不进响应标签）
+_STAGE_BUCKET = {
+    'working': 'run', 'queued': 'wait', 'idle': 'idle', 'closed': 'done',
+    'person_review': 'review', 'person_answer': 'attention',
+    'person_delivery': 'alert', 'person_blocked': 'alert',
+}
+
+
+def _ticket_cards(stage=None):
+    """列表页工单卡（含 project 继承 + 结论一句话 + 状态徽标桶）。"""
+    rows = _ticket_rows(stage=stage)
+    for r in rows:
+        r['conclusion'] = _ticket_conclusion(r)
+        r['bucket'] = _STAGE_BUCKET.get(r.get('stage'), 'wait')
+    return rows
+
+
+def _ticket_tree(tickets):
+    """工单页左树：全部项目 → 项目 → 需求（含计数，P4/R13）。"""
+    by_project = {}
+    project_order = []
+    uncat = {}
+    for t in tickets:
+        p = (t['project'] or '').strip()
+        did = t['demand'] or ''
+        if p:
+            if p not in by_project:
+                by_project[p] = {}
+                project_order.append(p)
+            by_project[p].setdefault(did, []).append(t)
+        else:
+            uncat.setdefault(did, []).append(t)
+
+    def dem_nodes(dmap):
+        out = []
+        for did, ts in dmap.items():
+            out.append({'demand': did, 'title': ts[0]['title'] or did,
+                        'tickets': ts, 'count': len(ts)})
+        return out
+
+    nodes = []
+    for p in project_order:
+        dm = dem_nodes(by_project[p])
+        nodes.append({'project': p, 'demands': dm,
+                      'count': sum(d['count'] for d in dm)})
+    if uncat:
+        dm = dem_nodes(uncat)
+        nodes.append({'project': '', 'demands': dm,
+                      'count': sum(d['count'] for d in dm)})
+    return nodes
 
 
 def _render_tab(tab):
@@ -118,10 +196,17 @@ def _render_tab(tab):
             return render_template('traveler.html', ticket_id=ticket_id,
                                    stage=STAGE_LABELS.get(raw, raw), **ctx)
         stage = _norm_stage(request.args.get('stage', 'working'))
+        tickets = _ticket_cards(stage=stage)
+        chips = [{'code': c, 'label': l, 'count': ctx['stage_counts'].get(c, 0)}
+                 for c, l in STAGE_LABELS.items()]
+        chips.append({'code': 'all', 'label': '全部',
+                      'count': ctx['stage_counts'].get('all', 0)})
         return render_template('tickets_list.html',
                                stage=stage,
-                               stage_counts=_ticket_stage_counts(),
-                               tickets=_ticket_rows(stage=stage),
+                               tickets=tickets,
+                               ticket_tree=_ticket_tree(tickets),
+                               chips=chips,
+                               projects=projects.list_projects(),
                                **ctx)
     if tab == 'routes':
         role_names = {r['id']: r['name'] for r in store.list_roles()}
@@ -306,6 +391,35 @@ def update_demand(demand_id):
             demand[field] = val.strip() if isinstance(val, str) else val
     store.save_demand(demand)
     return success_response(store.load_demand(demand_id), '需求已更新')
+
+
+# ─── 项目 → 本地文件夹映射（P4 · D22 / §14.4.3） ──
+
+@traveler_bp.route('/api/traveler/projects')
+def list_projects():
+    return success_response(projects.list_projects())
+
+
+@traveler_bp.route('/api/traveler/projects', methods=['POST'])
+def upsert_project():
+    data = request.get_json(silent=True) or {}
+    ok, result, code = projects.save_project(data.get('name'), data.get('path'))
+    if not ok:
+        return error_response('[%s] %s' % (code, result), 400)
+    return success_response(result, '项目映射已保存')
+
+
+@traveler_bp.route('/api/traveler/projects/check', methods=['POST'])
+def check_project():
+    data = request.get_json(silent=True) or {}
+    return success_response(projects.check_path(data.get('path')))
+
+
+@traveler_bp.route('/api/traveler/projects/<name>', methods=['DELETE'])
+def delete_project(name):
+    if projects.delete_project(name):
+        return success_response(None, '项目映射已解除')
+    return error_response('[PROJECT_NOT_FOUND] 项目 %s 无映射' % name, 404)
 
 
 # ─── 确认执行 / 工单（R1.4，demand × route → ticket） ──
