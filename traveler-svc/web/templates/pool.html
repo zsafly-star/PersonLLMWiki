@@ -35,6 +35,8 @@
     .tree-dot { color: #81858c; }
     .pool-tree-folder { display: block; font-size: var(--fs-aux); color: #adb2b8; padding: 0 0 2px 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .pool-tree-group.is-collapsed { display: none; }
+    .tree-section { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 8px; font-size: var(--fs-aux); color: #81858c; }
+    .tree-section-count { font-size: var(--fs-aux); color: #81858c; }
 
     .pool-lanes { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; display: flex; gap: 12px; padding: 14px; align-items: stretch; }
     .pool-lane { flex: 1; min-width: 200px; display: flex; flex-direction: column; background: var(--wk-snow, #F8FAFC); border-radius: var(--wk-radius, 10px); border: 1px solid var(--color-border-light, #E2E8F0); overflow: hidden; }
@@ -238,10 +240,11 @@
 
     function renderTree() {
         var m = treeModel();
-        var SVG_FOLDER = '<svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+        var SVG_FOLDER = '<svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
         var SVG_CHEVRON = '<svg class="tree-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
         var SVG_DOT = '<svg class="tree-dot" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="4"/></svg>';
         var html = '';
+        html += '<div class="tree-section"><span>项目</span><span class="tree-section-count">' + m.projs.length + '</span></div>';
         html += '<button type="button" class="pool-tree-node' + (currentNode === 'all' ? ' is-active' : '') + '" data-node="all" data-count="' + demands.length + '" style="--depth:0">' +
             '<span class="tree-slot">' + SVG_FOLDER + '</span>' +
             '<span class="nm">全部项目</span><span class="pool-tree-count">' + demands.length + '</span></button>';

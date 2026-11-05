@@ -1474,6 +1474,51 @@ def main():
             % (a4 and a4['lanes'], a4 and a4['node'], a4 and a4['visible'],
                a4 and a4['collapsed'], a4 and a4['open']))
 
+        # ─── v1.5.4 P2（O1 段头 + O2 线稿图标）───
+        # A5 段头：两页各恰 1 个 .tree-section；文本含「项目」；数字==项目行数；高 36±1、字号 12px
+        tp5 = Page(BASE + '/traveler?tab=run&stage=all')
+        wait_js(tp5, "document.querySelector('#tk-tree .tree-section') !== null")
+
+        def sec_state(page, tree_sel, node_sel):
+            return page.eval_js("(function(){var s=document.querySelector(%r+' .tree-section');"
+                                "if(!s) return null; var c=getComputedStyle(s);"
+                                "var cnt=s.querySelector('.tree-section-count');"
+                                "return {n:document.querySelectorAll(%r+' .tree-section').length,"
+                                "txt:s.textContent, cnt:cnt?cnt.textContent:'',"
+                                "rows:document.querySelectorAll(%r).length,"
+                                "h:Math.round(parseFloat(c.height)), fs:c.fontSize};})()"
+                                % (tree_sel, tree_sel, node_sel))
+
+        def a5_ok(r):
+            return (isinstance(r, dict) and r['n'] == 1 and '项目' in r['txt']
+                    and r['cnt'] == str(r['rows'])
+                    and 35 <= r['h'] <= 37 and r['fs'] == '12px')
+
+        a5p = sec_state(pp, '#pool-tree', '#pool-tree .pool-tree-node[data-project]')
+        a5t = sec_state(tp5, '#tk-tree', '#tk-tree .tk-tree-node[data-project]')
+        rec('tree-a5-section', a5_ok(a5p) and a5_ok(a5t),
+            'pool n=%s txt=%s cnt=%s/%s h=%s fs=%s | tk n=%s txt=%s cnt=%s/%s h=%s fs=%s'
+            % (a5p and a5p['n'], a5p and a5p['txt'].strip(), a5p and a5p['cnt'], a5p and a5p['rows'],
+               a5p and a5p['h'], a5p and a5p['fs'],
+               a5t and a5t['n'], a5t and a5t['txt'].strip(), a5t and a5t['cnt'], a5t and a5t['rows'],
+               a5t and a5t['h'], a5t and a5t['fs']))
+
+        # A6 线稿图标：.tree-folder-icon 的 fill=none 且 stroke≠none（两页）
+        a6p = pp.eval_js("(function(){var i=document.querySelector('#pool-tree .tree-folder-icon');"
+                         "if(!i) return null; var c=getComputedStyle(i);"
+                         "return {f:c.fill, s:c.stroke};})()")
+        a6t = tp5.eval_js("(function(){var i=document.querySelector('#tk-tree .tree-folder-icon');"
+                          "if(!i) return null; var c=getComputedStyle(i);"
+                          "return {f:c.fill, s:c.stroke};})()")
+        tp5.close()
+
+        def a6_ok(r):
+            return isinstance(r, dict) and r['f'] == 'none' and r['s'] != 'none'
+
+        rec('tree-a6-outline', a6_ok(a6p) and a6_ok(a6t),
+            'pool fill=%s stroke=%s | tk fill=%s stroke=%s'
+            % (a6p and a6p['f'], a6p and a6p['s'], a6t and a6t['f'], a6t and a6t['s']))
+
         # A36 点需求卡开抽屉（不跳页）；键盘 Enter 同效（原生 button/a）
         click(pp, '.pool-card[data-id="%s"]' % sd['dA1']['id'])
         time.sleep(0.4)

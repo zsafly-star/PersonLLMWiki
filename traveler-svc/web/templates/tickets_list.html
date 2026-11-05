@@ -33,6 +33,8 @@
     .tree-dot { color: #81858c; }
     .tk-tree-folder { display: block; font-size: var(--fs-aux); color: #adb2b8; padding: 0 0 2px 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .tk-tree-group.is-collapsed { display: none; }
+    .tree-section { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 8px; font-size: var(--fs-aux); color: #81858c; }
+    .tree-section-count { font-size: var(--fs-aux); color: #81858c; }
 
     .tk-lanes { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; display: flex; gap: 10px; padding: 12px; align-items: stretch; }
     .tk-lane { flex: 1; min-width: 170px; display: flex; flex-direction: column; background: var(--wk-snow, #F8FAFC); border-radius: var(--wk-radius, 10px); border: 1px solid var(--color-border-light, #E2E8F0); overflow: hidden; }
@@ -75,14 +77,15 @@
 
     <div class="tk-board">
         <aside class="tk-tree" id="tk-tree">
+            <div class="tree-section"><span>项目</span><span class="tree-section-count">{{ ticket_tree|length }}</span></div>
             <button type="button" class="tk-tree-node is-active" data-node="all" data-count="{{ tickets|length }}" style="--depth:0">
-                <span class="tree-slot"><svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg></span>
+                <span class="tree-slot"><svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
                 <span class="nm">全部项目</span><span class="tk-tree-count">{{ tickets|length }}</span>
             </button>
             {% for node in ticket_tree %}
                 <button type="button" class="tk-tree-node tree-proj is-open" data-node="project:{{ node.project }}" data-count="{{ node.count }}" data-project="{{ node.project }}" style="--depth:1" aria-expanded="true">
                     <span class="tree-slot">
-                        <svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>
+                        <svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
                         <svg class="tree-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                     </span>
                     <span class="nm">{{ node.project or '未分类' }}</span><span class="tk-tree-count">{{ node.count }}</span>
