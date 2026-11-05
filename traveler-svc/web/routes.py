@@ -30,7 +30,7 @@ VALID_TICKET_STATUS = ('all', 'running', 'confirmed', 'paused', 'verified', 'can
 VALID_STAGES = ('all',) + tuple(STAGE_LABELS)
 
 
-def _norm_stage(raw, default='working'):
+def _norm_stage(raw, default='all'):
     """P4（R4.2 原则4）：页面 URL 的 stage 参数接受中文标签或码（领域词优先）。
 
     标签反查 STAGE_LABELS；非法值回落 default（与 P3 行为一致）。
@@ -195,14 +195,19 @@ def _render_tab(tab):
             raw = request.args.get('stage', '')
             return render_template('traveler.html', ticket_id=ticket_id,
                                    stage=STAGE_LABELS.get(raw, raw), **ctx)
-        stage = _norm_stage(request.args.get('stage', 'working'))
+        # P4 卡片墙（14）：看板 6 泳道默认展示全部工单，分类交给左树、状态交给泳道；
+        # 不再以「执行中」为默认筛选，避免「已收口」等泳道首屏为空。
+        stage = _norm_stage(request.args.get('stage', 'all'))
         tickets = _ticket_cards(stage=stage)
+        # P4/R4.2：工单卡详情链接保留当前筛选（领域词标签），返回列表不丢泳道
+        stage_label = '全部' if stage == 'all' else STAGE_LABELS.get(stage, '')
         chips = [{'code': c, 'label': l, 'count': ctx['stage_counts'].get(c, 0)}
                  for c, l in STAGE_LABELS.items()]
         chips.append({'code': 'all', 'label': '全部',
                       'count': ctx['stage_counts'].get('all', 0)})
         return render_template('tickets_list.html',
                                stage=stage,
+                               stage_label=stage_label,
                                tickets=tickets,
                                ticket_tree=_ticket_tree(tickets),
                                chips=chips,
@@ -235,7 +240,9 @@ def ticket_page(ticket_id):
         return '工单不存在', 404
     ctx = _traveler_context('run')
     ctx['ticket_id'] = ticket_id
-    ctx['stage'] = ''
+    # P4/R4.2：直达详情也保留筛选（领域词标签），返回列表不丢泳道
+    raw = request.args.get('stage', '')
+    ctx['stage'] = STAGE_LABELS.get(raw, raw)
     return render_template('traveler.html', **ctx)
 
 

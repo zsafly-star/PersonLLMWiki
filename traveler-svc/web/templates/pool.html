@@ -16,16 +16,25 @@
     .pool-btn-ghost { border-color: transparent; color: var(--wk-teal, #0D9488); }
 
     .pool-board { display: flex; flex: 1; min-height: 0; }
-    .pool-tree { width: 220px; min-width: 180px; flex: 0 0 auto; border-right: 1px solid var(--color-border-light, #E2E8F0); overflow-y: auto; padding: 10px 8px 20px; }
+    .pool-tree { width: 220px; min-width: 180px; flex: 0 0 auto; border-right: 1px solid var(--color-border-light, #E2E8F0); overflow-y: auto; padding: 12px; scrollbar-gutter: stable; }
     .pool-tree-link { display: block; width: 100%; text-align: left; font-size: var(--fs-body); color: var(--wk-teal, #0D9488); border: none; background: transparent; cursor: pointer; padding: 6px 8px; border-radius: 6px; margin-bottom: 6px; }
     .pool-tree-link:hover { background: var(--wk-snow, #F8FAFC); }
-    .pool-tree-node { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 6px 8px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-size: var(--fs-body); color: var(--wk-ink, #1E293B); }
-    .pool-tree-node:hover { background: var(--wk-snow, #F8FAFC); }
-    .pool-tree-node.is-active { background: var(--wk-snow, #F8FAFC); box-shadow: inset 3px 0 0 var(--wk-teal, #0D9488); font-weight: 600; }
+    .pool-tree-node { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; height: 32px; padding: 0 8px; padding-inline-start: calc(8px + var(--depth, 0) * 12px); border: none; background: transparent; border-radius: 6px; cursor: pointer; font-size: var(--fs-body); color: #0F1115; }
+    .pool-tree-node:hover, .pool-tree-node.is-active { background: rgba(15,17,21,.06); }
+    .pool-tree-node.is-active .nm { font-weight: 600; }
+    .pool-tree-node:focus-visible { outline: 2px solid var(--wk-teal, #0D9488); outline-offset: -2px; }
     .pool-tree-node .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pool-tree-count { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 9px; font-size: var(--fs-aux); font-weight: 700; line-height: 16px; text-align: center; background: var(--wk-snow, #F1F5F9); color: var(--wk-stone, #475569); }
-    .pool-tree-folder { display: block; font-size: var(--fs-aux); color: var(--color-muted, #64748B); padding: 0 0 0 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-    .pool-tree-sub { margin-left: 14px; }
+    .pool-tree-node.tree-proj { height: 34px; border-radius: 12px; }
+    .pool-tree-count { flex: 0 0 auto; font-size: var(--fs-aux); color: #81858c; }
+    .tree-slot { width: 16px; height: 20px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+    .tree-folder-icon { display: inline-flex; color: #81858c; }
+    .tree-chevron { display: none; color: #81858c; transition: transform .15s ease; }
+    .pool-tree-node:hover .tree-chevron { display: inline-flex; }
+    .pool-tree-node:hover .tree-folder-icon { display: none; }
+    .pool-tree-node.is-open .tree-chevron { transform: rotate(90deg); }
+    .tree-dot { color: #81858c; }
+    .pool-tree-folder { display: block; font-size: var(--fs-aux); color: #adb2b8; padding: 0 0 2px 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .pool-tree-group.is-collapsed { display: none; }
 
     .pool-lanes { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; display: flex; gap: 12px; padding: 14px; align-items: stretch; }
     .pool-lane { flex: 1; min-width: 200px; display: flex; flex-direction: column; background: var(--wk-snow, #F8FAFC); border-radius: var(--wk-radius, 10px); border: 1px solid var(--color-border-light, #E2E8F0); overflow: hidden; }
@@ -168,6 +177,15 @@
     var editing = false;
     var workspaceDirty = false;
 
+    var LS_KEY = 'plw_tree_collapsed';
+    var collapsed = (function () {
+        try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch (e) { return []; }
+    })().filter(function (k) { return typeof k === 'string'; });
+
+    function persistCollapsed() {
+        try { localStorage.setItem(LS_KEY, JSON.stringify(collapsed)); } catch (e) {}
+    }
+
     function q(sel) { return document.querySelector(sel); }
     function esc(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -220,30 +238,50 @@
 
     function renderTree() {
         var m = treeModel();
+        var SVG_FOLDER = '<svg class="tree-folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+        var SVG_CHEVRON = '<svg class="tree-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+        var SVG_DOT = '<svg class="tree-dot" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="4"/></svg>';
         var html = '';
-        html += '<button type="button" class="pool-tree-node' + (currentNode === 'all' ? ' is-active' : '') + '" data-node="all" data-count="' + demands.length + '">' +
+        html += '<button type="button" class="pool-tree-node' + (currentNode === 'all' ? ' is-active' : '') + '" data-node="all" data-count="' + demands.length + '" style="--depth:0">' +
+            '<span class="tree-slot">' + SVG_FOLDER + '</span>' +
             '<span class="nm">全部项目</span><span class="pool-tree-count">' + demands.length + '</span></button>';
         m.projs.forEach(function (p) {
             var items = p ? m.byProject[p] : m.uncat;
             var label = p ? p : '未分类';
             var key = 'project:' + p;
-            html += '<button type="button" class="pool-tree-node' + (currentNode === key ? ' is-active' : '') + '" data-node="' + esc(key) + '" data-count="' + items.length + '" data-project="' + esc(p) + '">' +
+            var isCollapsed = collapsed.indexOf(key) >= 0;
+            html += '<button type="button" class="pool-tree-node tree-proj' + (currentNode === key ? ' is-active' : '') + (isCollapsed ? '' : ' is-open') + '" data-node="' + esc(key) + '" data-count="' + items.length + '" data-project="' + esc(p) + '" style="--depth:1" aria-expanded="' + (isCollapsed ? 'false' : 'true') + '">' +
+                '<span class="tree-slot">' + SVG_FOLDER + SVG_CHEVRON + '</span>' +
                 '<span class="nm">' + esc(label) + '</span><span class="pool-tree-count">' + items.length + '</span></button>';
+            html += '<div class="pool-tree-group' + (isCollapsed ? ' is-collapsed' : '') + '">';
             var path = p ? projectPath(p) : '';
             if (path) {
-                html += '<span class="pool-tree-folder" title="' + esc(path) + '">📁 ' + esc(path) + '</span>';
+                html += '<div class="pool-tree-folder" title="' + esc(path) + '">' + esc(path) + '</div>';
             }
             html += '<div class="pool-tree-sub">';
             items.forEach(function (d) {
                 var dkey = 'demand:' + d.id;
-                html += '<button type="button" class="pool-tree-node' + (currentNode === dkey ? ' is-active' : '') + '" data-node="' + esc(dkey) + '" data-count="1" data-demand="' + esc(d.id) + '">' +
-                    '<span class="nm">' + esc(d.title) + '</span><span class="pool-tree-count">1</span></button>';
+                html += '<button type="button" class="pool-tree-node' + (currentNode === dkey ? ' is-active' : '') + '" data-node="' + esc(dkey) + '" data-count="1" data-demand="' + esc(d.id) + '" style="--depth:2">' +
+                    '<span class="tree-slot">' + SVG_DOT + '</span>' +
+                    '<span class="nm">' + esc(d.title) + '</span></button>';
             });
-            html += '</div>';
+            html += '</div></div>';
         });
         q('#pool-tree').innerHTML = html;
         q('#pool-tree').querySelectorAll('.pool-tree-node').forEach(function (n) {
             n.addEventListener('click', function () { filterNode(n.getAttribute('data-node')); });
+        });
+        q('#pool-tree').querySelectorAll('.tree-proj .tree-slot').forEach(function (slot) {
+            slot.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var btn = slot.closest('.tree-proj');
+                var key = btn.getAttribute('data-node');
+                var idx = collapsed.indexOf(key);
+                if (idx >= 0) { collapsed.splice(idx, 1); }
+                else { collapsed.push(key); }
+                persistCollapsed();
+                renderTree();
+            });
         });
     }
 

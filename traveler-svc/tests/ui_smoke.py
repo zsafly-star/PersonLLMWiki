@@ -645,6 +645,23 @@ def click(page, sel):
                         "if(!e) return 'MISSING'; e.click(); return 'OK';})()" % sel)
 
 
+def hover(page, sel):
+    """真悬浮：把鼠标移到元素中心（触发 :hover；JS .click() 触发不了 hover）。"""
+    r = page.eval_js("(function(){var e=document.querySelector(%r);"
+                     "if(!e) return null; var r=e.getBoundingClientRect();"
+                     "return {x:r.left+r.width/2, y:r.top+r.height/2};})()" % sel)
+    if not isinstance(r, dict) or r.get('x') is None:
+        return 'MISSING'
+    page.send('Input.dispatchMouseEvent', type='mouseMoved', x=r['x'], y=r['y'])
+    return 'OK'
+
+
+def hover_away(page):
+    """把鼠标移到视口左上角（离开任何树行）。"""
+    page.send('Input.dispatchMouseEvent', type='mouseMoved', x=2, y=2)
+    return 'OK'
+
+
 def modal_cycle(page, name, open_expr, close_sel, overlay_sel):
     """开 → 可见；点 X → 隐藏；再开 → 点遮罩 → 隐藏。"""
     page.eval_js(open_expr)
@@ -1367,6 +1384,96 @@ def main():
             'lanes=%s visible=%s/%s node=%s' % (a35 and a35.get('lanes'), a35 and a35.get('visible'),
                                                 a35r and a35r.get('visible'), a35 and a35.get('node')))
 
+        # ─── v1.5.4 左树改版（A1–A4）───
+        # A1 量计算样式：项目行 height 34±1 / radius 12；depth1 padding-left 20 / depth2 32
+        a1 = pp.eval_js("(function(){"
+                        "var p=document.querySelector('#pool-tree .tree-proj');"
+                        "var l=document.querySelector('#pool-tree .pool-tree-node[data-demand]');"
+                        "if(!p||!l) return null;"
+                        "var pc=getComputedStyle(p), lc=getComputedStyle(l);"
+                        "return {ph:Math.round(parseFloat(pc.height)), pr:pc.borderRadius, ppl:pc.paddingLeft,"
+                        "lpl:lc.paddingLeft, lh:Math.round(parseFloat(lc.height))};})()")
+        rec('tree-a1-geometry',
+            a1 and 33 <= a1['ph'] <= 35 and a1['pr'] == '12px' and a1['ppl'] == '20px'
+            and a1['lpl'] == '32px' and a1['lh'] == 32,
+            'proj h=%s r=%s pl=%s leaf pl=%s h=%s'
+            % (a1 and a1['ph'], a1 and a1['pr'], a1 and a1['ppl'], a1 and a1['lpl'], a1 and a1['lh']))
+
+        # A2 悬浮：项目行 folder 隐去、chevron 出现；移开恢复
+        hover(pp, '#pool-tree .tree-proj')
+        time.sleep(0.25)
+        a2h = pp.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                         "return {f:getComputedStyle(p.querySelector('.tree-folder-icon')).display,"
+                         "c:getComputedStyle(p.querySelector('.tree-chevron')).display};})()")
+        hover_away(pp)
+        time.sleep(0.25)
+        a2r = pp.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                         "return {f:getComputedStyle(p.querySelector('.tree-folder-icon')).display,"
+                         "c:getComputedStyle(p.querySelector('.tree-chevron')).display};})()")
+        rec('tree-a2-hover',
+            a2h and a2h['f'] == 'none' and a2h['c'] != 'none'
+            and a2r and a2r['f'] != 'none' and a2r['c'] == 'none',
+            'hover folder=%s chevron=%s leave folder=%s chevron=%s'
+            % (a2h and a2h['f'], a2h and a2h['c'], a2r and a2r['f'], a2r and a2r['c']))
+
+        # A3 点图标槽：折叠→子级 display:none、箭头不转；再点恢复→箭头转 90°；刷新持久化
+        def tree_disp(page):
+            return page.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                                "var g=p.nextElementSibling;"
+                                "return {disp:getComputedStyle(g).display, open:p.classList.contains('is-open')};})()")
+
+        def tree_rotated(page):
+            hover(page, '#pool-tree .tree-proj')
+            time.sleep(0.15)
+            r = page.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                             "var t=getComputedStyle(p.querySelector('.tree-chevron')).transform;"
+                             "return (t!=='none'&&t.indexOf('1, -1')>=0);})()")
+            hover_away(page)
+            return r
+
+        pp.eval_js("(function(){var s=document.querySelector('#pool-tree .tree-proj .tree-slot');if(s)s.click();return !!s;})()")
+        time.sleep(0.35)
+        a3c = tree_disp(pp)
+        a3cr = tree_rotated(pp)
+        pp.eval_js("(function(){var s=document.querySelector('#pool-tree .tree-proj .tree-slot');if(s)s.click();return !!s;})()")
+        time.sleep(0.35)
+        a3e = tree_disp(pp)
+        a3er = tree_rotated(pp)
+        pp.eval_js("(function(){var s=document.querySelector('#pool-tree .tree-proj .tree-slot');if(s)s.click();return !!s;})()")
+        time.sleep(0.35)
+        pp2 = Page(BASE + '/traveler?tab=pool')
+        wait_js(pp2, "document.querySelectorAll('.pool-card').length >= 5")
+        a3p = tree_disp(pp2)
+        pp2.close()
+        rec('tree-a3-collapse',
+            a3c and a3c['disp'] == 'none' and not a3c['open'] and not a3cr
+            and a3e and a3e['disp'] != 'none' and a3e['open'] and a3er
+            and a3p and a3p['disp'] == 'none' and not a3p['open'],
+            'collapse disp=%s open=%s rot=%s | expand disp=%s open=%s rot=%s | reload disp=%s open=%s'
+            % (a3c and a3c['disp'], a3c and a3c['open'], a3cr,
+               a3e and a3e['disp'], a3e and a3e['open'], a3er,
+               a3p and a3p['disp'], a3p and a3p['open']))
+
+        # A4 点项目行行体：过滤生效、URL node=、列数不变；且不折叠（点行体≠折叠）
+        pp.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                   "if(p.nextElementSibling.classList.contains('is-collapsed')){p.querySelector('.tree-slot').click();} return 1;})()")
+        time.sleep(0.35)
+        pp.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');p.click();return !!p;})()")
+        time.sleep(0.4)
+        a4 = pp.eval_js("(function(){var p=document.querySelector('#pool-tree .tree-proj');"
+                        "var g=p.nextElementSibling;"
+                        "return {lanes:document.querySelectorAll('.pool-lane').length,"
+                        "visible:document.querySelectorAll('.pool-card:not(.hidden)').length,"
+                        "node:new URL(location.href).searchParams.get('node'),"
+                        "collapsed:g.classList.contains('is-collapsed'),"
+                        "open:p.classList.contains('is-open')};})()")
+        rec('tree-a4-filter',
+            a4 and a4['lanes'] == 3 and a4['node'] == 'project:项目A'
+            and a4['visible'] == 2 and not a4['collapsed'] and a4['open'],
+            'lanes=%s node=%s visible=%s collapsed=%s open=%s'
+            % (a4 and a4['lanes'], a4 and a4['node'], a4 and a4['visible'],
+               a4 and a4['collapsed'], a4 and a4['open']))
+
         # A36 点需求卡开抽屉（不跳页）；键盘 Enter 同效（原生 button/a）
         click(pp, '.pool-card[data-id="%s"]' % sd['dA1']['id'])
         time.sleep(0.4)
@@ -1403,7 +1510,7 @@ def main():
         rec('a38', a38a == 'closed' and a38b == 'pool',
             'closed=%s reopen=%s' % (a38a, a38b))
 
-        # A41 关联文件夹保存：树节点出 📁+路径；projects.yaml 多一条；刷新保持
+        # A41 关联文件夹保存：树节点出文件夹图标+路径；projects.yaml 多一条；刷新保持
         pp.eval_js("window.__pool.openLinkFolder()")
         time.sleep(0.2)
         pp.eval_js("(function(){document.getElementById('pool-link-project').value='项目A';"

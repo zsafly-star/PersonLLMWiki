@@ -441,7 +441,7 @@ class TestTabs:
             assert resp2.status_code == 200
 
     def test_tickets_list_stage_filter(self, client_full):
-        """A2（P3 口径）：默认 chips=working；stage=closed 能列出；stage=all 全列。"""
+        """A2：默认（无 stage）看板列出全部泳道（P4 卡片墙）；stage=closed 仍可聚焦。"""
         _seed()
         d1 = _create_demand(client_full, title='已收口需求')
         t1 = _create_ticket(client_full, d1['id'])
@@ -450,19 +450,23 @@ class TestTabs:
         t2 = _create_ticket(client_full, d2['id'])
         _set_ticket_assignment(t2['id'], 'running')
 
-        # 默认（无 stage）= working：只有执行中工单
+        # 默认（无 stage）= 全部：已收口 + 执行中都在（首屏不丢泳道）
         html = client_full.get('/traveler?tab=run').data.decode('utf-8')
+        assert t1['id'] in html
         assert t2['id'] in html
-        assert t1['id'] not in html
+        assert '/traveler/ticket/%s?stage=全部' % t1['id'] in html
 
-        # 已收口：只有 closed 工单（反向判据：不能只有执行中可见）
+        # 已收口：聚焦只有 closed 工单（反向判据：不能只有执行中可见）
         html = client_full.get('/traveler?tab=run&stage=closed').data.decode('utf-8')
         assert t1['id'] in html
         assert t2['id'] not in html
+        # 工单卡详情链接保留当前筛选，返回列表不丢泳道（P4/R4.2 领域词标签）
+        assert '/traveler/ticket/%s?stage=已收口' % t1['id'] in html
 
-        # 全部：都列出
+        # 显式全部：都列出
         html = client_full.get('/traveler?tab=run&stage=all').data.decode('utf-8')
         assert t1['id'] in html and t2['id'] in html
+        assert '/traveler/ticket/%s?stage=全部' % t1['id'] in html
 
     def test_ticket_detail_inline_has_tabs_and_back(self, client_full):
         """A3：?tab=run&ticket=TNNN 渲染执行页，tab bar 仍在，返回列表保留
@@ -476,6 +480,19 @@ class TestTabs:
         assert t['id'] in html
         assert 'tr-tabs' in html  # tab bar 仍在
         assert '/traveler?tab=run&stage=已收口' in html  # 返回列表保留筛选态（标签）
+
+    def test_ticket_page_preserves_stage(self, client_full):
+        """直达详情（/traveler/ticket/T?stage=Y）返回链接保留筛选泳道（P4/R4.2）。"""
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        resp = client_full.get('/traveler/ticket/%s?stage=已收口' % t['id'])
+        assert resp.status_code == 200
+        html = resp.data.decode('utf-8')
+        assert '/traveler?tab=run&stage=已收口' in html
+        # 不带 stage 时返回默认列表，不携带 stage 参数
+        html2 = client_full.get('/traveler/ticket/%s' % t['id']).data.decode('utf-8')
+        assert '/traveler?tab=run&stage=' not in html2
 
     def test_print_has_no_tabs(self, client_full):
         """A4：打印页无 tablist/tr-tabs/?tab= 链接，无按钮。"""
