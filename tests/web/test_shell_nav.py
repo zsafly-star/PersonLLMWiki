@@ -2,8 +2,10 @@
 
 - A1：/shell 左栏 6 入口 + 项目/分组/平铺 文本顺序
 - A3：frag/非 frag 分侧标记（PLW 侧；svc 侧见 traveler-svc/tests/test_pages.py）
-- R1.1：同源代理（URL/method/body/Content-Type/SSE 流式/502/兜底）
+- R1.1：同源代理（URL/method/body/Content-Type/SSE 流式/502/兜底/超时分流 O6）
 - R1.4/R1.5：shell-nav.js 源级检查（frag=1、/shell?page= pushState、popstate、滚动、报错捕获）
+- A14（复核新增）：customConfirm/customAlert/showToast 单一实现 dialog.js，
+  壳与非 frag 整页都引；frag 片段不带（由壳文档作用域提供）
 """
 import re
 
@@ -158,6 +160,63 @@ class TestProxySemantics:
         resp = client_full.get('/api/traveler/svc_hint')
         assert resp.status_code == 200
         assert resp.get_json()['code'] == 200
+
+    def test_read_timeout_split_sse_vs_fast(self, client_full, monkeypatch):
+        """O6：SSE 候选（/events 端点、Accept: text/event-stream）读不限时；
+        其余请求读超时 30s——上游僵死不永久挂住。"""
+        import modules.traveler as tv
+        seen = {}
+
+        def fake_request(method, url, headers=None, data=None, timeout=None, **kw):
+            seen['timeout'] = timeout
+            return _FakeUpstream(headers={'Content-Type': 'application/json'},
+                                 content=b'{"code":200}')
+
+        monkeypatch.setattr(tv, 'ensure_svc', lambda: (True, False, 'running'))
+        monkeypatch.setattr(tv.requests, 'request', fake_request)
+
+        client_full.get('/api/traveler/tickets')
+        assert seen['timeout'] == (5.0, 30.0), '普通 API 应给 30s 读超时'
+        client_full.get('/api/traveler/chats/T007/events')
+        assert seen['timeout'] == (5.0, None), '/events 端点读不限时'
+        client_full.get('/api/traveler/tickets',
+                        headers={'Accept': 'text/event-stream'})
+        assert seen['timeout'] == (5.0, None), 'EventSource 的 Accept 应读不限时'
+
+
+class TestDialogGlobals:
+    """A14（复核新增，R1.1 退回修复）：全局对话框进壳。
+
+    单一实现 static/js/dialog.js（配套 css/dialog.css），base.html（非 frag
+    整页）与 shell.html（壳）都引同一份；frag 片段只保留调用点、不带定义
+    ——注入后脚本在壳文档作用域执行，定义必须来自壳。
+    """
+
+    def test_dialog_assets_define_everything(self, client_full):
+        resp = client_full.get('/static/js/dialog.js')
+        assert resp.status_code == 200
+        js = resp.get_data(as_text=True)
+        for fn in ('function customConfirm(', 'function customAlert(',
+                   'function showToast('):
+            assert fn in js, f'dialog.js 缺少 {fn}'
+        css = client_full.get('/static/css/dialog.css').get_data(as_text=True)
+        assert 'custom-confirm-overlay' in css and 'toast-tip' in css
+
+    def test_shell_and_base_share_single_copy(self, client_full):
+        """壳与整页引同一份 dialog.js；两侧都不再内联定义（消两处拷贝）。"""
+        shell = client_full.get('/shell').get_data(as_text=True)
+        full = client_full.get('/wiki').get_data(as_text=True)
+        for html, name in ((shell, '壳'), (full, '整页')):
+            assert 'js/dialog.js' in html, f'{name} 未引 dialog.js'
+            assert 'css/dialog.css' in html, f'{name} 未引 dialog.css'
+            assert 'function customConfirm(' not in html, f'{name} 仍有内联定义'
+
+    def test_frag_fragment_keeps_calls_without_definition(self, client_full):
+        """frag 片段：调用点仍在（wiki 拒绝候选知识等 9+ 处），定义不进片段。"""
+        html = client_full.get('/wiki?frag=1').get_data(as_text=True)
+        assert 'customConfirm(' in html, 'wiki frag 丢失调用点'
+        assert 'function customConfirm(' not in html, 'frag 不该带定义'
+        assert 'js/dialog.js' not in html, 'frag 不该引 dialog.js（壳已提供）'
 
 
 class TestShellNavSource:

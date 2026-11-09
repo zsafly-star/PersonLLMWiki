@@ -38,8 +38,20 @@ _PROXY_RESP_HEADERS = ('Content-Disposition',)
 
 _API_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 
-# 连接/发起超时；读超时禁用（SSE 长连接不能被掐）
-_PROXY_TIMEOUT = (5.0, None)
+# 连接/发起超时 5s；读超时分流（§10 复核 O6）：
+# - SSE 候选（Accept 含 text/event-stream，或 /events 端点）读不限时
+#   （长连接不能掐；EventSource 必发该 Accept，代理原样转发）；
+# - 其余（普通 API/页面/静态）读超时 30s——上游僵死时不许永久挂住。
+# 响应侧的流式分流仍按 Content-Type 判（D2），此处只影响超时。
+_TIMEOUT_SSE = (5.0, None)
+_TIMEOUT_FAST = (5.0, 30.0)
+
+
+def _read_timeout():
+    accept = request.headers.get('Accept', '')
+    if 'text/event-stream' in accept or request.path.endswith('/events'):
+        return _TIMEOUT_SSE
+    return _TIMEOUT_FAST
 
 
 def _svc_alive():
@@ -89,7 +101,7 @@ def _proxy(target=None):
     try:
         upstream = requests.request(
             method=request.method, url=url, headers=headers, data=body,
-            stream=True, allow_redirects=False, timeout=_PROXY_TIMEOUT)
+            stream=True, allow_redirects=False, timeout=_read_timeout())
     except requests.RequestException:
         return jsonify({'code': 502,
                         'msg': 'traveler-svc 不可达（代理连接失败）'}), 502

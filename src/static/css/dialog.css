@@ -1,0 +1,32 @@
+/* 全局对话框样式（v1.6.0 P1 复核 R1.1：自 base.html 内联抽出，单一实现）。
+   与 js/dialog.js 配套；base.html（整页）与 shell.html（壳）同时引用。 */
+.custom-confirm-overlay {
+    position: fixed; inset: 0; z-index: 100000;
+    background: rgba(0,0,0,0.35);
+    display: none; align-items: center; justify-content: center;
+}
+.custom-confirm-overlay.open { display: flex; }
+
+.toast-tip {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(10px);
+    background: rgba(33,33,33,0.92); color: #fff; padding: 8px 18px; border-radius: 8px;
+    font-size: 13px; z-index: 100001; opacity: 0; transition: opacity 200ms ease, transform 200ms ease;
+    pointer-events: none; white-space: nowrap;
+}
+.toast-tip.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.custom-confirm-box {
+    background: #fff; border-radius: 12px; padding: 24px;
+    max-width: 360px; width: 90%; box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+    animation: cc-in 200ms ease-out;
+}
+@keyframes cc-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+.custom-confirm-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #1a1a1a; }
+.custom-confirm-msg { font-size: 14px; color: #6B7280; line-height: 1.5; margin-bottom: 20px; }
+.custom-confirm-btns { display: flex; gap: 10px; justify-content: flex-end; }
+.cc-btn { padding: 7px 18px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; transition: all 150ms ease; }
+.cc-btn-cancel { background: #F3F4F6; color: #6B7280; }
+.cc-btn-cancel:hover { background: #E5E7EB; }
+.cc-btn-ok { background: #EF4444; color: #fff; }
+.cc-btn-ok:hover { background: #DC2626; }
+.cc-btn-ok.cc-btn-primary { background: #0d9488; }
+.cc-btn-ok.cc-btn-primary:hover { background: #0f766e; }
