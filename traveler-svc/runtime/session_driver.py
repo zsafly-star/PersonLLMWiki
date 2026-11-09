@@ -40,12 +40,17 @@ def next_chat_id():
     return 'cs%03d' % (max_n + 1)
 
 
-def create_chat(ticket_id, parent_id=None, step='', role_id='', status='pending'):
-    """建 chat 行，返回 chat dict。"""
+def create_chat(ticket_id=None, parent_id=None, step='', role_id='', status='pending',
+                project=None):
+    """建 chat 行，返回 chat dict。
+
+    P2（D10）：`ticket_id` 可空（手工会话）；`project` 为手工会话所属项目名。
+    工单会话仍走 `ticket_id` 非空（project 读时反查，D11，不落列）。
+    """
     from domain.models import TravelerChat
     chat = TravelerChat(
-        id=next_chat_id(), ticket_id=ticket_id, parent_id=parent_id,
-        step=step, role_id=role_id, status=status,
+        id=next_chat_id(), ticket_id=ticket_id, project=project,
+        parent_id=parent_id, step=step, role_id=role_id, status=status,
     )
     db.session.add(chat)
     db.session.commit()
@@ -97,6 +102,23 @@ def list_ticket_chats(ticket_id):
              .order_by(TravelerChat.id.asc())
              .all())
     return [c.to_dict() for c in chats]
+
+
+def list_chats(project=None, include_manual=True):
+    """列出会话（默认含手工与工单会话，按 id 升序）。
+
+    P2（D10/D11）：
+    - `project`：只过滤手工行的 `project` 列（工单行的 project 读时反查、不落列，
+      故不受此过滤影响）；
+    - `include_manual=False`：只返回工单会话（`ticket_id IS NOT NULL`）。
+    """
+    from domain.models import TravelerChat
+    q = TravelerChat.query
+    if project is not None:
+        q = q.filter(TravelerChat.project == project)
+    if not include_manual:
+        q = q.filter(TravelerChat.ticket_id.isnot(None))
+    return [c.to_dict() for c in q.order_by(TravelerChat.id.asc()).all()]
 
 
 def find_running_chat(ticket_id, step):

@@ -113,7 +113,8 @@ class TravelerChat(db.Model):
     __tablename__ = 'traveler_chat'
 
     id = db.Column(db.String(20), primary_key=True)
-    ticket_id = db.Column(db.String(20), nullable=False)
+    ticket_id = db.Column(db.String(20), nullable=True)  # 手工会话可空（P2 D10）
+    project = db.Column(db.String(100), nullable=True)  # 手工会话所属项目名（P2 D10）
     parent_id = db.Column(db.String(20), nullable=True)
     step = db.Column(db.String(50), nullable=False, default='')  # 主对话为空串
     role_id = db.Column(db.String(50), nullable=False, default='')
@@ -131,6 +132,7 @@ class TravelerChat(db.Model):
         return {
             'id': self.id,
             'ticket_id': self.ticket_id,
+            'project': self.project,
             'parent_id': self.parent_id,
             'step': self.step,
             'role_id': self.role_id,

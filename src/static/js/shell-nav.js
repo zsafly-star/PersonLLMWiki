@@ -15,6 +15,7 @@
     var projList = document.getElementById('proj-list');
     var projAdd = document.getElementById('proj-add');
     var projViewSeg = document.getElementById('proj-view-seg');
+    var projNewChat = document.getElementById('proj-new-chat');
 
     var LAST_KEY = 'shell:last';
     var VIEW_KEY = 'shell:projview';
@@ -384,6 +385,8 @@
                 if (c.ticket_id) {
                     var t = projCache.ticketsById[c.ticket_id];
                     projName = (t && t.project) || '';
+                } else {
+                    projName = c.project || '';  // 手工会话读 project 列（A19，D11）
                 }
                 var g = byName[projName] || unassigned;
                 g.chats.push(c);
@@ -403,10 +406,19 @@
         projList.innerHTML = html || '<div class="empty">暂无会话</div>';
     }
 
-    function fetchJson(url) {
-        return fetch(url).then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
+    function fetchJson(url, opts) {
+        opts = opts || {};
+        return fetch(url, {
+            method: opts.method || 'GET',
+            headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+            body: opts.body
+        }).then(function (r) {
+            return r.json().then(function (body) {
+                if (!r.ok || (body && body.code && body.code !== 200)) {
+                    throw new Error((body && body.message) || ('HTTP ' + r.status));
+                }
+                return body;
+            });
         });
     }
 
@@ -452,6 +464,68 @@
                 }
             });
         });
+    }
+
+    /* ── 新建会话（P2 D12/Q17）：弹窗选项目 + 输 prompt → POST /api/traveler/chats ── */
+    function openNewChat() {
+        var overlay = document.getElementById('nc-overlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'nc-overlay';
+            overlay.className = 'custom-confirm-overlay';
+            overlay.innerHTML =
+                '<div class="custom-confirm-box nc-box">' +
+                '<div class="custom-confirm-title">新建会话</div>' +
+                '<select id="nc-project"><option value="">不选项目（未归属）</option></select>' +
+                '<textarea id="nc-prompt" placeholder="输入你要交给智能体的任务…"></textarea>' +
+                '<div class="custom-confirm-btns">' +
+                '<button class="cc-btn cc-btn-cancel" id="nc-cancel" type="button">取消</button>' +
+                '<button class="cc-btn cc-btn-ok cc-btn-primary" id="nc-ok" type="button">开始</button>' +
+                '</div></div>';
+            document.body.appendChild(overlay);
+            overlay.addEventListener('click', function (e) { if (e.target === overlay) closeNewChat(); });
+            overlay.querySelector('#nc-cancel').onclick = closeNewChat;
+            overlay.querySelector('#nc-ok').onclick = submitNewChat;
+        }
+        var sel = overlay.querySelector('#nc-project');
+        sel.innerHTML = '<option value="">不选项目（未归属）</option>';
+        (projCache.projects || []).forEach(function (p) {
+            var o = document.createElement('option');
+            o.value = p.name;
+            o.textContent = p.name;
+            sel.appendChild(o);
+        });
+        overlay.querySelector('#nc-prompt').value = '';
+        overlay.classList.add('open');
+        overlay.querySelector('#nc-prompt').focus();
+    }
+
+    function closeNewChat() {
+        var overlay = document.getElementById('nc-overlay');
+        if (overlay) overlay.classList.remove('open');
+    }
+
+    function submitNewChat() {
+        var overlay = document.getElementById('nc-overlay');
+        var project = (overlay.querySelector('#nc-project').value || '').trim() || null;
+        var prompt = (overlay.querySelector('#nc-prompt').value || '').trim();
+        if (!prompt) { toast('请先输入任务描述'); return; }  // Q17：无项目可提交，无 prompt 禁提交
+        fetchJson('/api/traveler/chats', {
+            method: 'POST',
+            body: JSON.stringify({ project: project, prompt: prompt })
+        }).then(function (res) {
+            closeNewChat();
+            toast('会话已创建');
+            refreshProjects();  // Q17：成功后只刷新项目区，不整体 reload
+            var cid = res && res.data && res.data.chat_id;
+            if (cid) navigate('/traveler/chat/' + cid);
+        }).catch(function (e) {
+            toast(e.message || '创建失败');
+        });
+    }
+
+    if (projNewChat) {
+        projNewChat.addEventListener('click', openNewChat);
     }
 
     /* ── 页面脚本报错捕获（R1.8）：不限频会刷屏，10s 一条 ── */

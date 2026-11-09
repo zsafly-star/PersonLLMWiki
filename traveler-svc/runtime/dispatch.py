@@ -310,6 +310,85 @@ def run_adhoc(prompt, cwd=None, role=''):
     }
 
 
+# ─── 手工会话（P2 D12，线程统一） ──────────────────────────
+
+def _manual_executable(cwd):
+    """手工会话可执行性检查（Q12 裁决）：is_installed + version_ok + cwd 存在。"""
+    from runtime import dsh
+    if not dsh.is_installed():
+        return False, 'DSH_NOT_FOUND', 'DSH 未安装'
+    if not dsh.version_ok(dsh.get_version()):
+        return False, 'DSH_VERSION', 'DSH 版本过低'
+    if cwd and not os.path.isdir(cwd):
+        return False, 'CWD_NOT_FOUND', '项目目录不存在：%s' % cwd
+    return True, '', ''
+
+
+def _manual_thread(app, chat_id, prompt, cwd, session_id):
+    """后台线程：手工会话运行。终态保证（A28）：成功收 done，异常兜底 interrupted。"""
+    with app.app_context():
+        try:
+            res = session_driver.run_sub_session(chat_id, prompt, cwd,
+                                                 session_id=session_id)
+            if res.get('ok'):
+                # 手工会话无 gate/verdict（D12）：成功即收口 done
+                session_driver.mark_chat(chat_id, 'done',
+                                         finished_at=session_driver.now_iso())
+        except Exception:
+            # run_sub_session 内部已 mark interrupted/lost；异常逃逸则兜底收口，
+            # 绝不停 running（A28）
+            session_driver.mark_chat(chat_id, 'interrupted', code='EXEC_ERROR',
+                                     finished_at=session_driver.now_iso())
+
+
+def _spawn_manual(chat_id, prompt, cwd, session_id):
+    from flask import current_app
+    app = current_app._get_current_object()
+    threading.Thread(
+        target=_manual_thread, args=(app, chat_id, prompt, cwd, session_id),
+        daemon=True,
+    ).start()
+
+
+def run_manual(prompt, project):
+    """手工会话首跑（P2 D12）：建行(ticket_id NULL, project) + 起线程；dsh 不可用当场报错。
+
+    不进 traveler_job（空 ticket_id 会撞幂等键）；cwd 从 projects.yaml 反查（A18）。
+    """
+    from domain import projects as projects_domain
+    cwd = None
+    if project:
+        p = projects_domain.load_project(project)
+        if p is None:
+            return {'ok': False, 'code': 'PROJECT_NOT_FOUND',
+                    'detail': '项目不存在：%s' % project}
+        cwd = p.get('path')
+    ok, code, detail = _manual_executable(cwd)
+    if not ok:
+        return {'ok': False, 'code': code, 'detail': detail}
+
+    chat = session_driver.create_chat(ticket_id=None, project=project, status='running')
+    _spawn_manual(chat['id'], prompt, cwd, session_id=None)
+    return {'ok': True, 'chat_id': chat['id'], 'code': '', 'detail': ''}
+
+
+def resume_manual(chat_id, text):
+    """手工会话续话（P2 D12/A21）：复用 dsh_session_id，不新增行；dsh 不可用当场报错。"""
+    from domain import projects as projects_domain
+    chat = session_driver.get_chat(chat_id)
+    if chat is None:
+        return {'ok': False, 'code': 'CHAT_NOT_FOUND', 'detail': '会话不存在'}
+    cwd = None
+    if chat.get('project'):
+        p = projects_domain.load_project(chat['project'])
+        cwd = p.get('path') if p else None
+    ok, code, detail = _manual_executable(cwd)
+    if not ok:
+        return {'ok': False, 'code': code, 'detail': detail}
+    _spawn_manual(chat_id, text, cwd, session_id=chat.get('dsh_session_id'))
+    return {'ok': True, 'chat_id': chat_id, 'code': '', 'detail': ''}
+
+
 # ─── 僵死收口 / 状态 ──────────────────────────────────
 
 def reap_interrupted():
@@ -986,8 +1065,10 @@ def reap_chats():
         chat.finished_at = session_driver.now_iso()
         if not chat.code:
             chat.code = 'INTERRUPTED'
-        tickets_touched.add(chat.ticket_id)
-        _release(_lock_path(chat.ticket_id, chat.step))
+        # 手工会话（P2 D12）ticket_id 为空、无租约/工单文件，跳过锁释放与工单收口（A28）
+        if chat.ticket_id is not None:
+            tickets_touched.add(chat.ticket_id)
+            _release(_lock_path(chat.ticket_id, chat.step))
     db.session.commit()
     for tid in tickets_touched:
         ticket = store.load_ticket(tid)

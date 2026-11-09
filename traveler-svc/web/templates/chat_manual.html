@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{# 手工会话详情（P2 D12）：无工单详情页，不含执行轨/闸口（A20 无 tr-track/gate-action）。
+   复用 _chat_stream.html（中栏事件流 CSS + #tr-center 容器）与 tr-events.js（事件渲染）。
+   续话走 POST /api/traveler/chat/<id>/message（复用 dsh_session_id，不新增行，A21）。 #}
+
+{% block content %}
+<style>
+    .cm-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .cm-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--color-border-light, #E2E8F0); gap: 12px; }
+    .cm-h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; color: var(--wk-ink, #1E293B); }
+    .cm-meta { font-size: var(--fs-aux); color: var(--color-muted, #64748B); }
+    .cm-composer { display: flex; gap: 8px; padding: 10px 20px 14px; border-top: 1px solid var(--color-border-light, #E2E8F0); align-items: flex-end; }
+    .cm-composer textarea { flex: 1; resize: vertical; min-height: 40px; max-height: 140px; padding: 8px 10px; border: 1px solid var(--color-border, #334155); border-radius: 8px; font: inherit; font-size: var(--fs-body); background: var(--wk-snow, #F8FAFC); color: var(--wk-ink, #1E293B); }
+    .cm-composer textarea:disabled { opacity: .5; }
+    .cm-composer button { padding: 8px 16px; border-radius: 8px; border: none; background: var(--wk-teal, #0D9488); color: #fff; font-size: var(--fs-body); cursor: pointer; }
+    .cm-composer button:disabled { opacity: .45; cursor: not-allowed; }
+</style>
+
+<div class="cm-page">
+    <header class="cm-top">
+        <h1 class="cm-h1">会话 · {{ chat.id }}</h1>
+        <span class="cm-meta">{{ chat.project or '未归属' }} · {{ chat.status }}</span>
+    </header>
+    {% include '_chat_stream.html' %}
+    <div class="cm-composer" id="cm-composer">
+        <textarea id="cm-msg" rows="2" placeholder="输入消息（Ctrl+Enter 发送）"></textarea>
+        <button type="button" id="cm-send">发送</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/tr-events.js') }}"></script>
+<script>
+(function () {
+    var TRE = window.TREvents;
+    var chat = {{ chat | tojson }};
+    var chatId = chat.id;
+    var running = chat.status === 'running' || chat.status === 'pending';
+
+    function q(sel) { return document.querySelector(sel); }
+    function fetchJSON(url, opts) {
+        opts = opts || {};
+        return fetch(url, {
+            method: opts.method || 'GET',
+            headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+            body: opts.body
+        }).then(function (r) {
+            return r.json().then(function (body) {
+                if (!r.ok || (body && body.code && body.code !== 200)) {
+                    throw new Error((body && body.message) || ('HTTP ' + r.status));
+                }
+                return body;
+            });
+        });
+    }
+
+    var state = { lastSeq: 0, stream: null, pollTimer: null };
+
+    function setComposer(isRunning) {
+        var ta = q('#cm-msg'), btn = q('#cm-send');
+        ta.disabled = isRunning;
+        btn.disabled = isRunning;
+        ta.placeholder = isRunning ? '正在运行，请稍候…' : '输入消息（Ctrl+Enter 发送）';
+    }
+
+    function ensureEvents() {
+        // #tr-center 由 _chat_stream.html 提供；在此填充事件容器
+        q('#tr-center').innerHTML = '<div class="tr-events" id="tr-events"></div>';
+        state.stream = new TRE.Stream(q('#tr-events'), {
+            isRunning: function () { return running; }
+        });
+    }
+
+    function scrollBottom() {
+        var c = q('#tr-center');
+        c.scrollTop = c.scrollHeight;
+    }
+
+    function checkStatus() {
+        // 检测 running → 终态：停轮询 + 启用 composer
+        fetchJSON('/api/traveler/chat/' + chatId).then(function (res) {
+            var c = res.data || {};
+            if (c.status && c.status !== 'running' && c.status !== 'pending') {
+                running = false;
+                if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+                setComposer(false);
+            }
+        }).catch(function () { });
+    }
+
+    function pollTick() {
+        if (!running) return;
+        fetchJSON('/api/traveler/chats/' + chatId + '/events?after_seq=' + state.lastSeq + '&limit=100')
+            .then(function (res) {
+                var evs = res.data || [];
+                evs.forEach(function (ev) { if (ev.seq != null && ev.seq > state.lastSeq) state.lastSeq = ev.seq; });
+                if (evs.length) state.stream.append(evs);
+                scrollBottom();
+            }).catch(function () { });
+        checkStatus();
+    }
+
+    function loadInitial() {
+        fetchJSON('/api/traveler/chats/' + chatId + '/events?limit=200').then(function (res) {
+            var evs = res.data || [];
+            ensureEvents();
+            state.stream.reset(evs);
+            evs.forEach(function (ev) { if (ev.seq != null && ev.seq > state.lastSeq) state.lastSeq = ev.seq; });
+            if (!evs.length) q('#tr-events').innerHTML = '<div class="tr-empty">暂无事件</div>';
+            scrollBottom();
+            if (running) {
+                state.pollTimer = setInterval(pollTick, 2000);
+                setComposer(true);
+            } else {
+                setComposer(false);
+            }
+        }).catch(function () {
+            q('#tr-center').innerHTML = '<div class="tr-empty">事件加载失败</div>';
+        });
+    }
+
+    function sendMsg() {
+        var ta = q('#cm-msg');
+        var text = ta.value.trim();
+        if (!text) { showToast('消息不能为空'); return; }
+        fetchJSON('/api/traveler/chat/' + chatId + '/message', {
+            method: 'POST', body: JSON.stringify({ text: text })
+        }).then(function () {
+            ta.value = '';
+            running = true;
+            setComposer(true);
+            if (!state.pollTimer) state.pollTimer = setInterval(pollTick, 2000);
+        }).catch(function (e) { showToast(e.message); });
+    }
+
+    q('#cm-send').onclick = sendMsg;
+    q('#cm-msg').onkeydown = function (e) {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendMsg();
+    };
+
+    // 测试/排障钩子（A20/A21）：lastSeq 只增；running 态可读
+    window.__cm = {
+        get lastSeq() { return state.lastSeq; },
+        get running() { return running; }
+    };
+
+    setComposer(running);
+    loadInitial();
+})();
+</script>
+{% endblock %}

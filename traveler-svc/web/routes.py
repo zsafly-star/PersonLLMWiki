@@ -251,6 +251,9 @@ def chat_page(chat_id):
     chat = session_driver.get_chat(chat_id)
     if chat is None:
         return '会话不存在', 404
+    if chat.get('ticket_id') is None:
+        # 手工会话（P2 D12）：无工单详情页，不含执行轨/闸口（A20）
+        return render_template('chat_manual.html', active_view='traveler', chat=chat)
     role_name = ''
     if chat.get('role_id'):
         role = store.load_role(chat.get('role_id'))
@@ -905,17 +908,31 @@ def _chat_status_matches(row, status):
 
 
 def _all_chat_rows():
-    """只读聚合全部会话行（P3 会话总览）。round 按 (工单, 工序) 内先后 1 起；
+    """只读聚合全部会话行（P3 会话总览 + P2 手工会话）。round：工单按 (工单, 工序)
+    内先后 1 起、手工会话恒 1（A27 不串号）；project：手工读列、工单读时反查（D11）；
     conclusion 取最后一条 final 的 text 首句（≤80 字，无则 None）。"""
     from domain.models import TravelerChat
     chats = TravelerChat.query.order_by(TravelerChat.id.asc()).all()
     role_names = {r['id']: r['name'] for r in store.list_roles()}
+    # 工单 project 反查（D11）：ticket_id -> ticket -> demand -> project（读时不写回）
+    demand_project = {}
+    for t in store.list_tickets(limit=None):
+        d = store.load_demand(t.get('demand'))
+        demand_project[t['id']] = (d or {}).get('project') or ''
     rounds = {}
     rows = []
     for c in chats:
         cd = c.to_dict()
-        key = (cd['ticket_id'], cd.get('step') or '')
-        rounds[key] = rounds.get(key, 0) + 1
+        is_manual = cd.get('ticket_id') is None
+        # round：手工恒 1；工单按 (ticket_id, step) 内先后 1 起（A27）
+        if is_manual:
+            round_n = 1
+        else:
+            key = (cd['ticket_id'], cd.get('step') or '')
+            rounds[key] = rounds.get(key, 0) + 1
+            round_n = rounds[key]
+        # project：手工读 project 列；工单读时反查（D11 不写回）
+        project = (cd.get('project') or '') if is_manual else demand_project.get(cd['ticket_id'], '')
         evs = session_driver.list_events(cd['id'], limit=10000)
         final_ev = next((e for e in reversed(evs)
                          if e.get('type') == 'final'
@@ -934,7 +951,8 @@ def _all_chat_rows():
         role_id = cd.get('role_id') or ''
         row = {
             'id': cd['id'], 'ticket_id': cd['ticket_id'],
-            'step': cd.get('step') or '', 'round': rounds[key],
+            'project': project or None,
+            'step': cd.get('step') or '', 'round': round_n,
             'role_id': role_id, 'role_name': role_names.get(role_id, role_id),
             'status': cd.get('status'), 'verdict': cd.get('verdict'),
             'conclusion': conclusion,
@@ -971,7 +989,8 @@ def _chat_status_counts(rows):
 def _chat_row_contract(r):
     """收敛到 §13.2 数据契约字段（不泄漏展示专用字段）。"""
     return {
-        'id': r['id'], 'ticket_id': r['ticket_id'], 'step': r['step'],
+        'id': r['id'], 'ticket_id': r['ticket_id'], 'project': r.get('project'),
+        'step': r['step'],
         'round': r['round'], 'role_id': r['role_id'], 'role_name': r['role_name'],
         'status': r['status'], 'verdict': r['verdict'],
         'conclusion': r['conclusion'], 'tokens_total': r['tokens_total'],
@@ -1006,6 +1025,47 @@ def list_chats():
         'counts': counts,
         'rows': [_chat_row_contract(r) for r in page],
     })
+
+
+@traveler_bp.route('/api/traveler/chats', methods=['POST'])
+def create_manual_chat():
+    """建手工会话（P2 D12/A18）：{project, prompt} → run_manual；dsh 不可用当场报错。"""
+    data = request.get_json(silent=True) or {}
+    prompt = (data.get('prompt') or '').strip()
+    project = (data.get('project') or '').strip() or None
+    if not prompt:
+        return error_response('[PROMPT_REQUIRED] prompt 不能为空', 400)
+    res = dispatch.run_manual(prompt, project)
+    if not res.get('ok'):
+        return error_response('[%s] %s' % (res.get('code'), res.get('detail')), 400)
+    return success_response({'chat_id': res['chat_id']})
+
+
+@traveler_bp.route('/api/traveler/chat/<chat_id>')
+def get_chat_api(chat_id):
+    """会话详情数据（P2 §14.1 GET /api/traveler/chat/<id>；手工/工单同源）。"""
+    chat = session_driver.get_chat(chat_id)
+    if chat is None:
+        return error_response('[CHAT_NOT_FOUND] 会话 %s 不存在' % chat_id, 404)
+    return success_response(chat)
+
+
+@traveler_bp.route('/api/traveler/chat/<chat_id>/message', methods=['POST'])
+def manual_chat_message(chat_id):
+    """手工会话续话（P2 D12/A21）：{text} → resume_manual 复用 dsh_session_id。"""
+    chat = session_driver.get_chat(chat_id)
+    if chat is None:
+        return error_response('[CHAT_NOT_FOUND] 会话 %s 不存在' % chat_id, 404)
+    if chat.get('ticket_id') is not None:
+        return error_response('[NOT_MANUAL] 非手工会话，续话走工单消息端点', 400)
+    data = request.get_json(silent=True) or {}
+    text = (data.get('text') or data.get('message') or '').strip()
+    if not text:
+        return error_response('[PROMPT_REQUIRED] 消息不能为空', 400)
+    res = dispatch.resume_manual(chat_id, text)
+    if not res.get('ok'):
+        return error_response('[%s] %s' % (res.get('code'), res.get('detail')), 400)
+    return success_response({'chat_id': chat_id})
 
 
 def _render_chats_list(ctx):

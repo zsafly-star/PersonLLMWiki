@@ -48,6 +48,9 @@
     {% block content %}{% endblock %}
 
     <script>
+    /* v1.6.0 P2 Q16：以下 customConfirm / customAlert / showToast 与 PLW 的
+       src/static/js/dialog.js 同源（评审裁定：接受两份拷贝并存），
+       仅 traveler-svc 直连外壳使用；PLW 壳注入走 dialog.js，互不影响。 */
     /**
      * 全局自定义确认弹窗（替代原生 confirm）
      * 用法: if (await customConfirm('确定删除？')) { ... }
