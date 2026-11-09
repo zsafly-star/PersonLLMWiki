@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>作业段壳合并示意</title>
+<style>
+:root{
+  --ink:#1E293B; --muted:#64748B; --aux:#81858C; --border:#E2E8F0; --line:#EDF1F5;
+  --bg:#F7F8FA; --white:#fff; --teal:#0D9488; --green:#059669; --red:#DC2626;
+  --amber:#D97706; --violet:#7C3AED; --ghost:#CBD5E1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;color:var(--ink);padding:20px 22px 28px;width:1560px}
+.cap{display:flex;align-items:baseline;gap:10px;margin:14px 2px 8px}
+.cap b{font-size:15px}
+.cap span{font-size:12px;color:var(--muted)}
+.cap i{font-style:normal;font-size:12px;color:var(--teal);font-weight:700}
+.screen{display:flex;background:var(--white);border:1px solid var(--border);border-radius:12px;overflow:hidden;height:790px}
+/* left nav */
+.nav{width:236px;flex:0 0 236px;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.brand{height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--border)}
+.brand .dot{width:9px;height:9px;border-radius:3px;background:var(--teal)}
+.brand b{font-size:13.5px;letter-spacing:.2px}
+.ng{padding:10px 8px 4px}
+.ng .h{font-size:11px;color:var(--aux);padding:4px 10px 6px;letter-spacing:.4px}
+.ni{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink);font-size:13.5px}
+.ni .ic{width:16px;text-align:center;color:var(--muted);font-size:12px}
+.ni .n{margin-left:auto;font-size:11.5px;color:var(--aux)}
+.ni.on{background:#E6F4F1;color:#0B7A70;font-weight:600}
+.ni.on .ic{color:var(--teal)}
+.sep{margin:6px 14px;border-top:1px solid var(--border)}
+.tlist{flex:1;overflow:hidden;padding:6px 8px 0}
+.tlist .h{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--aux);padding:2px 10px 6px}
+.tlist .h .q{margin-left:auto;border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:10.5px;background:#fff}
+.ti{display:flex;gap:8px;padding:7px 10px;border-radius:8px;height:46px;align-items:flex-start}
+.ti.act{background:#fff;border:1px solid var(--border)}
+.ti .tt{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.ti .tm{font-size:11px;color:var(--aux);margin-top:1px}
+.tag{display:inline-block;font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;line-height:14px;vertical-align:1px}
+.tag.tk{background:#E6F4F1;color:#0B7A70}
+.tag.nt{background:#F1F5F9;color:#64748B}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:#fff}
+.head{padding:12px 18px 10px;border-bottom:1px solid var(--border)}
+.hrow{display:flex;align-items:center;gap:9px}
+.hrow .bk{color:var(--muted);font-size:13px}
+.title{font-size:17px;font-weight:700;letter-spacing:.2px}
+.badge{font-size:11.5px;font-weight:700;border-radius:20px;padding:2px 9px}
+.badge.run{background:#E6F4F1;color:#0B7A70}
+.badge.free{background:#F1F5F9;color:#475569}
+.meta{font-size:11.5px;color:var(--aux);margin-top:5px;display:flex;gap:10px;align-items:center}
+.meta .k{color:var(--muted)}
+.seg{margin-left:auto;display:flex;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px}
+.seg div{font-size:12px;padding:3px 11px;border-radius:6px;color:var(--muted)}
+.seg div.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.ghost{font-size:12px;border:1px solid var(--border);border-radius:8px;padding:3px 10px;color:var(--muted);background:#fff}
+/* track */
+.wrap{padding:12px 18px 0}
+.lab{font-size:11px;color:var(--aux);letter-spacing:.4px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.lab .ln{flex:1;height:1px;background:var(--line)}
+.track{display:flex;gap:6px}
+.stp{min-width:0}
+.tn{font-size:11.5px;color:var(--muted);margin-bottom:5px;white-space:nowrap}
+.tn b{color:var(--ink);font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--ghost)}
+.stp.done .bar{background:var(--green)}
+.stp.cur .bar{background:var(--teal)}
+.stp.wait .bar{background:repeating-linear-gradient(90deg,var(--ghost) 0 4px,transparent 4px 8px)}
+.ts{font-size:10.5px;color:var(--aux);margin-top:5px;white-space:nowrap}
+.stp.done .ts{color:var(--green)}
+.stp.cur .ts{color:var(--teal);font-weight:600}
+.note{margin-top:9px;font-size:11.5px;color:var(--muted);display:flex;gap:14px}
+.note em{font-style:normal;color:var(--red)}
+.note s{text-decoration:none;color:var(--teal);font-weight:700}
+/* chat */
+.chat{flex:1;overflow:hidden;padding:6px 18px 0}
+.msg{margin:12px 0;display:flex;gap:9px}
+.av{width:22px;height:22px;border-radius:7px;flex:0 0 22px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.av.a{background:#E6F4F1;color:#0B7A70}
+.av.u{background:#EEF2F7;color:#475569}
+.bd{flex:1;min-width:0}
+.who{font-size:11.5px;color:var(--aux);margin-bottom:3px}
+.txt{font-size:13px;line-height:1.72}
+.tool{margin:7px 0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.tool .th{display:flex;align-items:center;gap:7px;height:28px;padding:0 9px;background:var(--bg);font-size:11.5px;color:var(--muted)}
+.tool .th .g{margin-left:auto;color:var(--aux)}
+.tool .tb{padding:7px 9px;font:11.5px/1.6 ui-monospace,Consolas,monospace;color:#334155;white-space:pre-wrap}
+.sbar{display:flex;align-items:center;gap:7px;height:30px;margin:10px 0 2px;padding:0 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:11.5px;color:var(--muted)}
+.sbar b{color:var(--ink);font-size:12px}
+.sbar .sw{margin-left:auto;color:var(--aux);font-size:11px}
+.sbar .sw u{text-decoration:none;color:var(--teal)}
+.think{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--violet);margin:10px 0}
+.think .bl{width:3px;height:14px;background:var(--violet);border-radius:2px}
+/* dock */
+.dock{margin:0 18px 14px;border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dock .l1{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{font-size:11px;border:1px solid var(--border);border-radius:20px;padding:2px 9px;color:var(--muted);background:var(--bg)}
+.pill.k{background:#E6F4F1;border-color:#CDEAE4;color:#0B7A70;font-weight:600}
+.dock .l2{display:flex;align-items:center;gap:8px;margin-top:9px}
+.input{flex:1;height:34px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;padding:0 10px;font-size:12px;color:#9AA0A6}
+.btn{height:34px;border-radius:8px;padding:0 14px;display:flex;align-items:center;font-size:12.5px;font-weight:600}
+.btn.p{background:var(--teal);color:#fff}
+.btn.s{border:1px solid var(--border);color:var(--muted);background:#fff}
+/* right stage */
+.stage{width:372px;flex:0 0 372px;border-left:1px solid var(--border);background:var(--bg);display:flex;flex-direction:column}
+.stabs{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--border)}
+.stabs div{font-size:12px;padding:5px 10px;border-radius:7px 7px 0 0;color:var(--aux)}
+.stabs div.on{background:#fff;border:1px solid var(--border);border-bottom-color:#fff;margin-bottom:-1px;color:var(--ink);font-weight:600}
+.goal{margin:12px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:10px 11px}
+.goal .t{font-size:11px;color:var(--aux)}
+.goal .v{font-size:12.5px;margin-top:4px;line-height:1.6}
+.pb{height:4px;border-radius:3px;background:#EDF1F5;margin-top:9px;overflow:hidden}
+.pb i{display:block;height:100%;width:50%;background:linear-gradient(90deg,#0D9488,#3BC0B0);border-radius:3px}
+.canvas{margin:0 12px;flex:1;border:1px solid var(--border);border-radius:10px;background:#fff;padding:12px 10px;position:relative;overflow:hidden}
+.cn{border:1px solid var(--border);border-radius:9px;padding:8px 9px;background:#fff;position:relative}
+.cn .g{font-size:10px;color:var(--aux)}
+.cn .n{font-size:12px;font-weight:600;margin-top:2px}
+.cn .m{font-size:10.5px;color:var(--aux);margin-top:3px}
+.cn.done{border-color:#A7D8B8;background:#F7FCF9}
+.cn.cur{border-color:#0D9488;box-shadow:0 0 0 3px rgba(13,148,136,.10)}
+.cn.wait{border-style:dashed;background:#FAFBFC}
+.vl{width:1px;height:14px;background:var(--border);margin:0 auto}
+.diff{font-size:10.5px;color:var(--aux);text-align:center;margin:2px 0}
+/* annotations */
+.pin{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:#0D9488;color:#fff;font-size:10.5px;font-weight:700;flex:0 0 17px}
+.legend{display:flex;gap:26px;padding:9px 4px 0;font-size:11.5px;color:var(--muted)}
+.legend span{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+
+<div class="cap"><i>屏 A</i><b>工单会话（作业）—— 同一个详情页，多了三条带</b><span>头条下方「计划/执行/收口」+ 执行轨 + 底部闸口</span></div>
+<div class="screen">
+  <div class="nav">
+    <div class="brand"><div class="dot"></div><b>PersonLLMWiki</b></div>
+    <div class="ng">
+      <div class="ni"><span class="ic">▤</span>知识库</div>
+      <div class="ni on"><span class="ic">◍</span>线程<span class="n">12</span></div>
+      <div class="ni"><span class="ic">▥</span>工单<span class="n">6</span></div>
+      <div class="ni"><span class="ic">▦</span>需求池<span class="n">2</span></div>
+    </div>
+    <div class="sep"></div>
+    <div class="ng" style="padding-top:2px">
+      <div class="ni"><span class="ic">⇢</span>工艺路线</div>
+      <div class="ni"><span class="ic">◎</span>角色</div>
+    </div>
+    <div class="tlist">
+      <div class="h">线程<span class="q">筛选</span></div>
+      <div class="ti act"><div><div class="tt"><span class="tag tk">T007</span> A-待排-改</div><div class="tm">执行中 · 2 分钟前</div></div></div>
+      <div class="ti"><div><div class="tt">随手问：pytest 参数怎么传</div><div class="tm">手工会话 · 32 分钟前</div></div></div>
+      <div class="ti"><div><div class="tt"><span class="tag tk">T006</span> 修复登录失败</div><div class="tm">待验收 · 1 小时前</div></div></div>
+      <div class="ti"><div><div class="tt">调研 EvoFlow 的 Plan 流程</div><div class="tm">已收口 · 3 小时前</div></div></div>
+      <div class="ti"><div><div class="tt"><span class="tag tk">T005</span> 左树改版</div><div class="tm">已收口 · 昨天</div></div></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="head">
+      <div class="hrow">
+        <span class="bk">←</span>
+        <span class="title">A-待排-改</span>
+        <span class="badge run">执行中</span>
+        <span class="pin">1</span>
+        <div class="seg"><div>计划</div><div class="on">执行</div><div>收口</div></div>
+      </div>
+      <div class="meta">
+        <span class="k">工单</span> T007 · 路线 bugfix_v5 · 第 3/6 道 · 12m04s · Σ8.2k tok · 角色 实现
+        <span style="margin-left:auto" class="ghost">⋯</span>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="lab">执行轨<span class="ln"></span><span class="pin">2</span> 长度 ∝ 耗时</div>
+      <div class="track">
+        <div class="stp done" style="flex:5"><div class="tn">① <b>提出</b></div><div class="bar"></div><div class="ts">✓ pass · 5m</div></div>
+        <div class="stp done" style="flex:3"><div class="tn">② <b>制作</b></div><div class="bar"></div><div class="ts">✓ pass · 3m</div></div>
+        <div class="stp cur" style="flex:12"><div class="tn">③ <b>自检</b></div><div class="bar"></div><div class="ts">◐ 进行中 · 12m</div></div>
+        <div class="stp wait" style="flex:4"><div class="tn">④ <b>专检</b></div><div class="bar"></div><div class="ts">未开始</div></div>
+        <div class="stp wait" style="flex:2"><div class="tn">⑤ <b>收口</b></div><div class="bar"></div><div class="ts">未开始</div></div>
+      </div>
+      <div class="note"><span><em>⤺ ② 被退回 1 次</em>（10:31 · 理由首行）</span><span><s>⇢ 偏离</s>：③ 后插入「补测」</span><span>此刻：调用 edit_file(lib/x.py) · 第 3 步 · 18s</span></div>
+    </div>
+
+    <div class="chat">
+      <div class="sbar"><span class="pin">5</span><b>③ 自检</b>·工序会话<span class="sw">切换：① 提出　② 制作　<u>③ 自检</u>　④ 专检　⑤ 收口</span></div>
+      <div class="msg"><div class="av u">王</div><div class="bd"><div class="who">王工 · 10:21</div><div class="txt">这条就按 bugfix_v5 走，别加范围；只补 0.5 那个边界。</div></div></div>
+      <div class="msg"><div class="av a">A</div><div class="bd"><div class="who">实现 · 10:22</div>
+        <div class="txt">收到。先读现有测试再动手。</div>
+        <div class="tool"><div class="th"><span>▸ read_file</span><span>tests/test_a.py</span><span class="g">0.1s</span></div></div>
+        <div class="tool"><div class="th"><span>▸ grep</span><span>"0\.5" · tests/</span><span class="g">0.2s</span></div><div class="tb">tests/test_a.py:41    assert clamp(0.5) == 0.5</div></div>
+      </div></div>
+      <div class="msg"><div class="av u">王</div><div class="bd"><div class="who">王工 · 10:28</div><div class="txt">自检跑一遍，注意 0.5 那个边界用例。</div></div></div>
+      <div class="msg"><div class="av a">A</div><div class="bd"><div class="who">实现 · 10:29</div>
+        <div class="txt">收到，先补边界用例再跑全量。</div>
+        <div class="tool"><div class="th"><span>▸ edit_file</span><span>lib/x.py · +18 −4</span><span class="g">0.9s</span></div></div>
+        <div class="tool"><div class="th"><span>▸ run</span><span>pytest -q</span><span class="g">41s</span></div><div class="tb">250 passed in 38.42s</div></div>
+      </div></div>
+      <div class="think"><div class="bl"></div>正在思考 ⋯</div>
+    </div>
+
+    <div class="dock">
+      <div class="l1"><span class="pin">3</span> 当前工序「自检」在跑 · 补充要求会并入本轮之后<em style="font-style:normal;color:var(--aux)"></em>
+        <span class="pill k">执行中</span><span class="pill">6 道工序</span></div>
+      <div class="l2">
+        <div class="input">输入消息；Ctrl+Enter 发送 —— 与手工会话用的是同一个输入框</div>
+        <div class="btn s">暂停</div><div class="btn p">发送</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stabs"><div class="on">流程</div><div>会话</div><div>产物</div><div>结论</div><div>打印</div></div>
+    <div class="goal"><div class="t">目标</div><div class="v">按 bugfix_v5 把 A 改成可验收</div><div class="pb"><i></i></div></div>
+    <div class="canvas">
+      <div class="cn done"><div class="g">bugfix_v5 · 计划</div><div class="n">① 提出</div><div class="m">✓ pass · 5m</div></div>
+      <div class="vl"></div>
+      <div class="cn done"><div class="g">bugfix_v5 · 制作</div><div class="n">② 制作</div><div class="m">✓ pass · 3m</div></div>
+      <div class="diff">⇠ 红虚线：退回 1 次</div>
+      <div class="vl"></div>
+      <div class="cn cur"><div class="g">bugfix_v5 · 自检</div><div class="n">③ 自检</div><div class="m">◐ 进行中 · 12m</div></div>
+      <div class="diff">⇢ 插针：此处插入「补测」</div>
+      <div class="vl"></div>
+      <div class="cn wait"><div class="g">bugfix_v5 · 检验</div><div class="n">④ 专检</div><div class="m">未开始 · 待人工</div></div>
+      <div class="vl"></div>
+      <div class="cn wait"><div class="g">bugfix_v5 · 收口</div><div class="n">⑤ 收口</div><div class="m">未开始</div></div>
+      <div class="diff">⋯ 下方是 allowed 里的可选工艺</div>
+      <div class="cn wait"><div class="g">allowed · 可选工艺</div><div class="n">补测</div><div class="m">未插入 · 由 agent 提议后插入</div></div>
+    </div>
+    <div style="padding:10px 12px 0;font-size:11px;color:var(--aux)"><span class="pin">4</span> 右栏 Stage：同一个槽位按 kind 切换，工单与手工会话共用</div>
+  </div>
+</div>
+<div class="legend">
+  <span><span class="pin">1</span> 头条 + 阶段段控件（只在工单会话出现）</span>
+  <span><span class="pin">2</span> 执行轨：图/表的第三种视图</span>
+  <span><span class="pin">3</span> 底部：手工会话是输入框，工单会话装闸口——同一个组件</span>
+  <span><span class="pin">4</span> 右栏 Stage 共用</span>
+  <span><span class="pin">5</span> 一个工单＝一组工序会话，点轨道切换，页面不跳转</span>
+</div>
+
+<div class="cap" style="margin-top:26px"><i>屏 B</i><b>手工会话 —— 同一个壳、同一个详情页，三条带消失</b><span>没有工单号就没有执行轨与闸口；输入框回到常态</span></div>
+<div class="screen">
+  <div class="nav">
+    <div class="brand"><div class="dot"></div><b>PersonLLMWiki</b></div>
+    <div class="ng">
+      <div class="ni"><span class="ic">▤</span>知识库</div>
+      <div class="ni on"><span class="ic">◍</span>线程<span class="n">12</span></div>
+      <div class="ni"><span class="ic">▥</span>工单<span class="n">6</span></div>
+      <div class="ni"><span class="ic">▦</span>需求池<span class="n">2</span></div>
+    </div>
+    <div class="sep"></div>
+    <div class="ng" style="padding-top:2px">
+      <div class="ni"><span class="ic">⇢</span>工艺路线</div>
+      <div class="ni"><span class="ic">◎</span>角色</div>
+    </div>
+    <div class="tlist">
+      <div class="h">线程<span class="q">筛选</span></div>
+      <div class="ti"><div><div class="tt"><span class="tag tk">T007</span> A-待排-改</div><div class="tm">执行中 · 2 分钟前</div></div></div>
+      <div class="ti act"><div><div class="tt">随手问：pytest 参数怎么传</div><div class="tm">手工会话 · 32 分钟前</div></div></div>
+      <div class="ti"><div><div class="tt"><span class="tag tk">T006</span> 修复登录失败</div><div class="tm">待验收 · 1 小时前</div></div></div>
+      <div class="ti"><div><div class="tt">调研 EvoFlow 的 Plan 流程</div><div class="tm">已收口 · 3 小时前</div></div></div>
+      <div class="ti"><div><div class="tt"><span class="tag tk">T005</span> 左树改版</div><div class="tm">已收口 · 昨天</div></div></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="head">
+      <div class="hrow">
+        <span class="bk">←</span>
+        <span class="title">随手问：pytest 参数怎么传</span>
+        <span class="badge free">手工会话 · 无工单</span>
+        <div style="margin-left:auto" class="btn s" >转为工单</div>
+      </div>
+      <div class="meta"><span class="k">线程</span> th-8f3a · 32 分钟前 · Σ1.4k tok · 模型 deepseek-v4-flash</div>
+    </div>
+
+    <div class="chat" style="padding-top:14px">
+      <div class="msg"><div class="av u">D</div><div class="bd"><div class="who">D · 10:02</div><div class="txt">pytest 只跑一个类怎么写？</div></div></div>
+      <div class="msg"><div class="av a">A</div><div class="bd"><div class="who">助手 · 10:02</div>
+        <div class="txt"><code>-k</code> 按名字匹配，<code>::</code> 按类/方法定位：</div>
+        <div class="tool"><div class="th"><span>▸ run</span><span>pytest tests/test_pages.py -k "TestTabs" -q</span><span class="g">3.1s</span></div><div class="tb">12 passed in 2.84s</div></div>
+        <div class="txt">也可以写 <code>tests/test_pages.py::TestTabs</code>，更精确。</div>
+      </div></div>
+      <div class="msg"><div class="av u">D</div><div class="bd"><div class="who">D · 10:08</div><div class="txt">那要跑整个文件呢</div></div></div>
+      <div class="msg"><div class="av a">A</div><div class="bd"><div class="who">助手 · 10:08</div><div class="txt">直接给文件路径，不要 <code>-k</code>。</div></div></div>
+      <div class="msg"><div class="av u">D</div><div class="bd"><div class="who">D · 10:12</div><div class="txt">那 <code>::</code> 和 <code>-k</code> 能一起用吗</div></div></div>
+      <div class="msg"><div class="av a">A</div><div class="bd"><div class="who">助手 · 10:12</div><div class="txt">能。先用 <code>::</code> 定位到文件/类，再用 <code>-k</code> 粗筛名字；两个都写时按交集算。</div></div></div>
+      <div style="margin:18px 0 0;border:1px dashed var(--border);border-radius:10px;padding:10px 12px;background:#FAFBFC;font-size:11.5px;color:var(--muted)">
+        这条线程没有工单 → 没有执行轨、没有闸口、没有 stage。它仍然是「线程」，只是不挂在任何工序上。<br>
+        用户在这里说「把刚才那套做法固化下来」，才会生成需求 → 工单，此后同一页开始长出头条与轨道。
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="l1"><span class="pin">3</span> 同一个底部组件 · 手工会话只保留输入框</div>
+      <div class="l2">
+        <div class="input">输入消息；Ctrl+Enter 发送</div>
+        <div class="btn p">发送</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stabs"><div>流程</div><div class="on">会话</div><div>产物</div><div>结论</div><div>打印</div></div>
+    <div class="goal"><div class="t">线程</div><div class="v">随手问：pytest 参数怎么传</div><div class="m" style="font-size:11.5px;color:var(--aux);margin-top:6px">无目标 · 无工单</div></div>
+    <div class="canvas">
+      <div style="font-size:11px;color:var(--aux);margin-bottom:8px">上下文</div>
+      <div class="cn" style="margin-bottom:8px"><div class="g">本轮</div><div class="n">4 条消息 · 2 次工具调用</div><div class="m">run ×2 · 合计 3.1s</div></div>
+      <div class="cn"><div class="g">可执行</div><div class="n">转为工单</div><div class="m">选中消息 → 生成需求 → 套工艺路线</div></div>
+    </div>
+    <div style="padding:10px 12px 0;font-size:11px;color:var(--aux)"><span class="pin">4</span> 同一个槽位，只是 kind = 会话</div>
+  </div>
+</div>
+<div class="legend">
+  <span><span class="pin">1</span> 头条第 3 行变成「线程信息」，段控件消失</span>
+  <span><span class="pin">2</span> 无执行轨</span>
+  <span><span class="pin">3</span> 输入框无闸口包装</span>
+  <span><span class="pin">4</span> Stage 共用，内容随对象变</span>
+  <span><span class="pin">5</span> 同一个线程页：它只是没挂在任何工序上</span>
+</div>
+
+</body>
+</html>
