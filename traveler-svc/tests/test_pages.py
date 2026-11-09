@@ -687,3 +687,31 @@ class TestSidebarDedup:
         assert 'aria-label="工单"' not in html
         # 工单入口仍在 tab（去重不丢入口）
         assert 'href="/traveler?tab=run"' in html
+
+
+class TestFragMode:
+    """v1.6.0 P1（§13.1 A3 修订）：frag=1 片段输出 vs 外壳标记。
+
+    PLW 壳经同源代理取 ?frag=1 注入 #pane；外部直连仍出完整页。
+    """
+
+    def test_pool_frag_clean_and_full_marked(self, client_full):
+        _seed()
+        html = client_full.get('/traveler?tab=pool&frag=1').data.decode('utf-8')
+        for bad in ('<!--frame-->', '<!DOCTYPE', '<!doctype', '<html', '<body'):
+            assert bad not in html, f'frag 泄漏外壳标记：{bad}'
+        assert '需求池' in html  # 页面独有文本
+
+        full = client_full.get('/traveler?tab=pool').data.decode('utf-8')
+        assert full.startswith('<!--frame-->')  # 外壳第一个字节
+        for need in ('<!DOCTYPE', '<html', '<body'):
+            assert need in full, f'整页缺少 {need}'
+        assert '需求池' in full
+
+    def test_ticket_detail_frag(self, client_full):
+        _seed()
+        d = _create_demand(client_full)
+        t = _create_ticket(client_full, d['id'])
+        html = client_full.get('/traveler/ticket/%s?frag=1' % t['id']).data.decode('utf-8')
+        assert '<html' not in html and '<body' not in html
+        assert t['id'] in html

@@ -1,3 +1,7 @@
+{# v1.6.0 P1 R1.2/D3：frag=1 只输出内容块（content+scripts），供壳注入 #pane；
+   非 frag 外壳第一个字节是 <!--frame-->（§13.1 防正则取巧标记）。 #}
+{%- set frag = request.args.get('frag') == '1' -%}
+{%- if frag %}{{ self.content() }}{{ self.scripts() }}{% else %}<!--frame-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -388,3 +392,4 @@
     </script>
 </body>
 </html>
+{% endif %}

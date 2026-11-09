@@ -57,23 +57,71 @@ class TestPageRoutesReachable:
         assert resp.status_code == 200
 
 
+class _FakeUpstream:
+    """假上游响应（配合 monkeypatch modules.traveler.requests.request）。"""
+
+    def __init__(self, status_code=200, content=b'ok', headers=None, chunks=None):
+        self.status_code = status_code
+        self.content = content
+        self.headers = headers or {'Content-Type': 'text/html; charset=utf-8'}
+        self._chunks = chunks
+        self.closed = False
+
+    def iter_content(self, chunk_size=None):
+        return iter(self._chunks or [])
+
+    def close(self):
+        self.closed = True
+
+
 class TestTravelerForward:
-    """v1.5.0 P1 R1.4：随工单已独立为 traveler-svc，PLW 侧只做转发。"""
+    """v1.6.0 P1 R1.1：302 → 同源服务端代理（fetch/壳不再跨源）。"""
 
-    def test_traveler_302_when_svc_alive(self, client_full, monkeypatch):
-        """服务可达 → 302 保路径+query 转发到 TRAVELER_SVC_URL。"""
+    def test_traveler_proxy_keeps_path_and_query(self, client_full, monkeypatch):
+        """可达 → 代理透传；目标 URL 保路径与 query。"""
         import modules.traveler as tv
+        seen = {}
+
+        def fake_request(method, url, **kw):
+            seen['method'], seen['url'] = method, url
+            return _FakeUpstream(content=b'<div>run page</div>')
+
         monkeypatch.setattr(tv, 'ensure_svc', lambda: (True, False, 'already running'))
+        monkeypatch.setattr(tv.requests, 'request', fake_request)
         resp = client_full.get('/traveler?tab=run&ticket=T001')
-        assert resp.status_code == 302
-        assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler?tab=run&ticket=T001'
+        assert resp.status_code == 200
+        assert seen['method'] == 'GET'
+        assert seen['url'] == 'http://127.0.0.1:8091/traveler?tab=run&ticket=T001'
+        assert b'<div>run page</div>' in resp.data
 
-    def test_traveler_302_keeps_sub_path(self, client_full, monkeypatch):
+    def test_traveler_proxy_keeps_sub_path(self, client_full, monkeypatch):
         import modules.traveler as tv
+        seen = {}
+
+        def fake_request(method, url, **kw):
+            seen['url'] = url
+            return _FakeUpstream()
+
         monkeypatch.setattr(tv, 'ensure_svc', lambda: (True, False, 'already running'))
+        monkeypatch.setattr(tv.requests, 'request', fake_request)
         resp = client_full.get('/traveler/ticket/T001/print')
-        assert resp.status_code == 302
-        assert resp.headers['Location'] == 'http://127.0.0.1:8091/traveler/ticket/T001/print'
+        assert resp.status_code == 200
+        assert seen['url'] == 'http://127.0.0.1:8091/traveler/ticket/T001/print'
+
+    def test_traveler_static_strips_traveler_prefix(self, client_full, monkeypatch):
+        """/traveler/static/X → 上游 /static/X（svc 真实路径）。"""
+        import modules.traveler as tv
+        seen = {}
+
+        def fake_request(method, url, **kw):
+            seen['url'] = url
+            return _FakeUpstream(content=b'body{}')
+
+        monkeypatch.setattr(tv.requests, 'request', fake_request)
+        resp = client_full.get('/traveler/static/css/app.css')
+        assert resp.status_code == 200
+        assert seen['url'] == 'http://127.0.0.1:8091/static/css/app.css'
+        assert b'body{}' in resp.data
 
     def test_traveler_fallback_page_when_svc_down(self, client_full, monkeypatch):
         """服务不可达 → 200 提示页（含 reason 与起服务命令），不再渲染旧工作台。"""
@@ -86,11 +134,25 @@ class TestTravelerForward:
         assert 'traveler-svc' in resp.get_data(as_text=True)
         assert 'autostart disabled' in resp.get_data(as_text=True)
 
-    def test_ops_status_302(self, client_full):
-        """ops API 直接 302（fetch 自动跟随；不可达时进 catch 隐藏徽章）。"""
+    def test_ops_status_proxied_not_redirected(self, client_full, monkeypatch):
+        """ops API 走代理（不触发拉起）；上游断连 → 502 JSON。"""
+        import modules.traveler as tv
+        monkeypatch.setattr(tv.requests, 'request',
+                            lambda *a, **kw: _FakeUpstream(
+                                headers={'Content-Type': 'application/json'},
+                                content=b'{"code":200}'))
         resp = client_full.get('/api/ops/status')
-        assert resp.status_code == 302
-        assert resp.headers['Location'].endswith('/api/ops/status')
+        assert resp.status_code == 200
+        assert resp.headers['Content-Type'].startswith('application/json')
+        assert b'"code":200' in resp.data
+
+        import requests as _rq
+        def boom(*a, **kw):
+            raise _rq.RequestException('connection refused')
+        monkeypatch.setattr(tv.requests, 'request', boom)
+        resp2 = client_full.get('/api/ops/status')
+        assert resp2.status_code == 502
+        assert resp2.get_json()['code'] == 502
 
 
 class TestSchedulerApiOwnership:
@@ -155,24 +217,43 @@ class TestSidebarGroups:
             assert word not in html
 
 
-class TestShellThreeSegments:
-    """A1/A2/A5 的可测部分：shell 三段结构 + iframe 入口。"""
+class TestShellLayout:
+    """v1.6.0 P1：壳 = 左栏 + #pane 片段注入（三段 iframe 退役）。"""
 
-    def test_shell_has_three_segments(self, client_full):
+    def test_shell_has_two_segments(self, client_full):
         html = client_full.get('/shell').get_data(as_text=True)
         assert 'id="seg-wiki"' in html and 'Wiki</button>' in html
         assert 'id="seg-dsh"' in html and 'DSH</button>' in html
-        assert 'id="seg-ops"' in html and '作业</button>' in html
+        # Q6：作业段移除，不留空分支
+        assert 'id="seg-ops"' not in html
+        assert 'data-mode="ops"' not in html
 
-    def test_shell_iframes(self, client_full):
-        """A5：iframe-wiki 指向字面 /wiki（不含 /shell）；ops 懒加载 src=/traveler。"""
+    def test_shell_pane_and_no_wiki_ops_iframes(self, client_full):
+        """#pane/#pane-inner 注入点在；iframe-wiki/iframe-ops 已删；iframe-dsh 保留。"""
         html = client_full.get('/shell').get_data(as_text=True)
-        assert 'id="iframe-wiki" src="/wiki"' in html
-        assert 'id="iframe-ops"' in html and 'data-src="/traveler"' in html
+        assert 'id="pane"' in html and 'id="pane-inner"' in html
+        assert 'id="iframe-wiki"' not in html
+        assert 'id="iframe-ops"' not in html
+        assert 'id="iframe-dsh"' in html
         assert 'src="/shell"' not in html
 
+    def test_shell_rail_structure(self, client_full):
+        """左栏：6 入口 + 项目区（分组/平铺）+ 底部 设置 / 在 DSH 中打开。"""
+        html = client_full.get('/shell').get_data(as_text=True)
+        assert 'class="rail"' in html
+        for entry in ('data-page="/article"', 'data-page="/picture"',
+                      'data-page="/wiki"', 'data-page="/traveler?tab=roles"',
+                      'data-page="/todo"', 'data-page="/automation"',
+                      'data-page="/settings"'):
+            assert entry in html, f'缺少入口 {entry}'
+        assert 'id="proj-list"' in html and 'id="proj-add"' in html
+        assert 'data-view="group"' in html and 'data-view="flat"' in html
+        assert '在 DSH 中打开' in html
+
     def test_shell_loads_external_js(self, client_full):
-        """R2.3：内联 IIFE 外置，壳层只引 shell.js。"""
+        """R2.3：内联 IIFE 外置；v1.6.0 再加 shell-nav.js；绝不引 index.js（document.write）。"""
         html = client_full.get('/shell').get_data(as_text=True)
         assert 'js/shell.js' in html
+        assert 'js/shell-nav.js' in html
+        assert "js/index.js" not in html
         assert 'window.__shellToggleMode' not in html  # 已移入外置文件

@@ -1,23 +1,45 @@
-"""随工单转发蓝图（v1.5.0 P1 R1.4；R1.7 按需拉起）。
+"""随工单同源代理蓝图（v1.6.0 P1 R1.1：302 → 服务端代理）。
 
-traveler 子系统已独立为 traveler-svc（本仓 traveler-svc/ 目录，自包含服务，
-默认 http://127.0.0.1:8091，见 Config.TRAVELER_SVC_URL）。PLW 侧：
+traveler 子系统独立为 traveler-svc（本仓 traveler-svc/ 目录，自包含服务，
+默认 http://127.0.0.1:8091，见 Config.TRAVELER_SVC_URL）。PLW 侧 v1.6.0
+起不再 302 跳转（302 会让 iframe 跨源：壳读不到 DOM、CSS 不能共享、
+fetch 被 CORS 拦），改为**同源服务端代理**：
 
-- /traveler 与 /traveler/<path:sub>：ensure_svc()（探活失败先按需拉起一次，
-  TRAVELER_SVC_AUTOSTART=0 关闭）→ 可达则 302 保路径+query 转发；仍不可达
-  → 200 提示页（带 reason，说明为什么没起来）。
-- /api/ops/status、/api/ops/attention：直接 302，**不触发拉起**（避免 fetch
-  触发 spawn；不可达时 fetch 进 catch，与原 404 时 shell.js 隐藏徽章等价）。
+- /traveler、/traveler/<path:sub>：页面路由。ensure_svc()（探活失败先
+  按需拉起一次，TRAVELER_SVC_AUTOSTART=0 关闭）→ 可达则代理透传；
+  仍不可达 → 200 兜底 HTML（带 reason，说明为什么没起来）。
+- /traveler/static/<path:sub>：svc 静态资源（app.css / tr-events.js 等）。
+  svc 侧真实路径是 /static/<sub>，此处剥掉 /traveler 前缀转发。
+- /api/traveler/<path:sub>、/api/ops/<path:sub>：API 代理，**不触发
+  拉起**（避免 fetch 触发 spawn）；连接失败 → 502 JSON，由调用方兜底。
+- /api/traveler/svc_hint：版本一致性提示（v1.5.3），保留本地不透传
+  （Werkzeug 静态规则优先于 <path:sub> 通配）。
 
-历史数据不迁移删除：PLW 库 traveler_chat/traveler_event/traveler_run 三张旧表
-保留不动，数据迁出用 traveler-svc/tools/import_from_plw.py。
+SSE（Content-Type 含 text/event-stream）用 stream_with_context 流式
+透传（D2：详情页"正在思考"依赖首字节尽快到达，不许 read() 后整体返回）。
+
+历史数据不迁移删除：PLW 库 traveler_chat/traveler_event/traveler_run
+三张旧表保留不动，数据迁出用 traveler-svc/tools/import_from_plw.py。
 """
-from flask import Blueprint, jsonify, redirect, request
+from flask import Blueprint, Response, jsonify, request, stream_with_context
+
+import requests
 
 from config import Config
 from modules.traveler.svc import ensure_svc, pending_hint
 
 traveler_bp = Blueprint('traveler', __name__)
+
+# 代理转发时保留的请求头（hop-by-hop 头一律不转）
+_PROXY_REQ_HEADERS = ('Content-Type', 'Accept', 'Authorization',
+                      'X-Requested-With')
+# 代理回传时透传的响应头（Content-Type 单独走 content_type 参数）
+_PROXY_RESP_HEADERS = ('Content-Disposition',)
+
+_API_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
+
+# 连接/发起超时；读超时禁用（SSE 长连接不能被掐）
+_PROXY_TIMEOUT = (5.0, None)
 
 
 def _svc_alive():
@@ -54,6 +76,45 @@ _FALLBACK_HTML = (
 )
 
 
+def _proxy(target=None):
+    """同源代理核心：转发 method/Content-Type/body，回传 status 与
+    Content-Type；SSE 流式透传；上游连接失败 → 502 JSON。
+
+    target=None 时按 request.full_path（保路径与 query）拼接目标 URL。
+    """
+    url = target if target is not None else _svc_url(request.full_path)
+    headers = {k: request.headers[k] for k in _PROXY_REQ_HEADERS
+               if k in request.headers}
+    body = request.get_data(cache=False) or None
+    try:
+        upstream = requests.request(
+            method=request.method, url=url, headers=headers, data=body,
+            stream=True, allow_redirects=False, timeout=_PROXY_TIMEOUT)
+    except requests.RequestException:
+        return jsonify({'code': 502,
+                        'msg': 'traveler-svc 不可达（代理连接失败）'}), 502
+
+    ct = upstream.headers.get('Content-Type', 'application/octet-stream')
+    if 'text/event-stream' in ct:
+        def _stream():
+            try:
+                for chunk in upstream.iter_content(chunk_size=None):
+                    if chunk:
+                        yield chunk
+            finally:
+                upstream.close()
+        resp = Response(stream_with_context(_stream()),
+                        status=upstream.status_code, content_type=ct)
+    else:
+        resp = Response(upstream.content, status=upstream.status_code,
+                        content_type=ct)
+        upstream.close()
+    for k in _PROXY_RESP_HEADERS:
+        if k in upstream.headers:
+            resp.headers[k] = upstream.headers[k]
+    return resp
+
+
 @traveler_bp.route('/traveler')
 @traveler_bp.route('/traveler/<path:sub>')
 def forward_page(sub=''):
@@ -61,17 +122,20 @@ def forward_page(sub=''):
     if not alive:
         return _FALLBACK_HTML % {'url': Config.TRAVELER_SVC_URL,
                                  'reason': detail}, 200
-    return redirect(_svc_url(request.full_path), code=302)
+    return _proxy()
 
 
-@traveler_bp.route('/api/ops/status')
-def forward_ops_status():
-    return redirect(_svc_url('/api/ops/status'), code=302)
+@traveler_bp.route('/traveler/static/<path:sub>')
+def forward_static(sub=''):
+    """svc 静态资源代理：svc 真实路径是 /static/<sub>，剥掉 /traveler 前缀。"""
+    return _proxy(Config.TRAVELER_SVC_URL.rstrip('/') + '/static/' + sub)
 
 
-@traveler_bp.route('/api/ops/attention')
-def forward_ops_attention():
-    return redirect(_svc_url('/api/ops/attention'), code=302)
+@traveler_bp.route('/api/traveler/<path:sub>', methods=_API_METHODS)
+@traveler_bp.route('/api/ops/<path:sub>', methods=_API_METHODS)
+def forward_api(sub=''):
+    """API 代理：不触发拉起（fetch 不该引起 spawn）；不可达 → 502 JSON。"""
+    return _proxy()
 
 
 @traveler_bp.route('/api/traveler/svc_hint')
