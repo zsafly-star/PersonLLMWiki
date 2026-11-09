@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>新壳：左栏 8 入口 + 下段列表 + 中区内容</title>
+<style>
+:root{
+  --ink:#1E293B; --muted:#64748B; --aux:#81858C; --border:#E2E8F0; --line:#EDF1F5;
+  --bg:#F7F8FA; --white:#fff; --teal:#0D9488; --green:#059669; --red:#DC2626;
+  --amber:#D97706; --violet:#7C3AED; --ghost:#CBD5E1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;color:var(--ink);padding:18px;width:1560px}
+.cap{display:flex;align-items:baseline;gap:10px;margin:2px 2px 10px}
+.cap b{font-size:15px}
+.cap span{font-size:12px;color:var(--muted)}
+.screen{display:flex;background:var(--white);border:1px solid var(--border);border-radius:12px;overflow:hidden;height:840px}
+/* rail */
+.rail{width:244px;flex:0 0 244px;background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.brand{height:52px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--border)}
+.brand .dot{width:9px;height:9px;border-radius:3px;background:var(--teal)}
+.brand b{font-size:13.5px}
+.ents{padding:8px 8px 4px}
+.e{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:8px;font-size:13.5px}
+.e .ic{width:16px;text-align:center;color:var(--muted);font-size:12px}
+.e .n{margin-left:auto;font-size:11.5px;color:var(--aux)}
+.e.on{background:#E6F4F1;color:#0B7A70;font-weight:600}
+.e.on .ic{color:var(--teal)}
+.sep{margin:8px 14px;border-top:1px solid var(--border)}
+.list{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 8px}
+.lh{display:flex;align-items:center;font-size:11px;color:var(--aux);padding:8px 10px 6px}
+.lh .q{margin-left:auto;border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:10.5px;background:#fff}
+.grp{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;font-size:11.5px;color:var(--muted)}
+.grp .cn{margin-left:auto;font-size:10.5px;color:var(--aux)}
+.grp .path{font-size:10.5px;color:#A9B0B8;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s{display:flex;gap:7px;padding:7px 10px 7px 24px;border-radius:8px;height:40px}
+.s.act{background:#fff;border:1px solid var(--border)}
+.s .t{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.s .m{font-size:10.5px;color:var(--aux)}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;border-radius:4px;padding:0 4px;line-height:13px;vertical-align:1px}
+.tag.tk{background:#E6F4F1;color:#0B7A70}
+.foot{margin-top:auto;padding:8px;border-top:1px solid var(--border)}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.head{padding:11px 18px 9px;border-bottom:1px solid var(--border)}
+.hrow{display:flex;align-items:center;gap:9px}
+.bk{color:var(--muted)}
+.title{font-size:16.5px;font-weight:700}
+.badge{font-size:11.5px;font-weight:700;border-radius:20px;padding:2px 9px;background:#E6F4F1;color:#0B7A70}
+.meta{font-size:11.5px;color:var(--aux);margin-top:4px}
+.seg{margin-left:auto;display:flex;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px}
+.seg div{font-size:11.5px;padding:3px 10px;border-radius:6px;color:var(--muted)}
+.seg div.on{background:#fff;color:var(--ink);font-weight:600}
+.ghost{font-size:11.5px;border:1px solid var(--border);border-radius:8px;padding:3px 10px;color:var(--muted);background:#fff}
+.wrap{padding:11px 18px 0}
+.lab{font-size:10.5px;color:var(--aux);letter-spacing:.4px;margin-bottom:7px;display:flex;align-items:center;gap:8px}
+.lab .ln{flex:1;height:1px;background:var(--line)}
+.track{display:flex;gap:6px}
+.tn{font-size:11px;color:var(--muted);margin-bottom:4px;white-space:nowrap}
+.bar{height:7px;border-radius:4px;background:var(--ghost)}
+.stp.done .bar{background:var(--green)}
+.stp.cur .bar{background:var(--teal)}
+.stp.wait .bar{background:repeating-linear-gradient(90deg,var(--ghost) 0 4px,transparent 4px 8px)}
+.ts{font-size:10px;color:var(--aux);margin-top:4px;white-space:nowrap}
+.stp.done .ts{color:var(--green)} .stp.cur .ts{color:var(--teal);font-weight:600}
+.note{margin-top:7px;font-size:11px;color:var(--muted);display:flex;gap:12px}
+.note em{font-style:normal;color:var(--red)} .note s{text-decoration:none;color:var(--teal);font-weight:700}
+.chat{flex:1;overflow:hidden;padding:4px 18px 0}
+.sbar{display:flex;align-items:center;gap:7px;height:28px;margin:8px 0 2px;padding:0 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:11px;color:var(--muted)}
+.sbar b{color:var(--ink);font-size:11.5px} .sbar u{text-decoration:none;color:var(--teal)}
+.msg{margin:10px 0;display:flex;gap:9px}
+.av{width:21px;height:21px;border-radius:7px;flex:0 0 21px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700}
+.av.a{background:#E6F4F1;color:#0B7A70} .av.u{background:#EEF2F7;color:#475569}
+.who{font-size:11px;color:var(--aux);margin-bottom:2px}
+.txt{font-size:12.5px;line-height:1.7}
+.tool{margin:6px 0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.tool .th{display:flex;align-items:center;gap:7px;height:26px;padding:0 9px;background:var(--bg);font-size:11px;color:var(--muted)}
+.tool .th .g{margin-left:auto;color:var(--aux)}
+.tool .tb{padding:6px 9px;font:11px/1.55 ui-monospace,Consolas,monospace;color:#334155}
+.dock{margin:0 18px 12px;border:1px solid var(--border);border-radius:12px;padding:9px 11px;background:#fff}
+.dock .l1{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.pill{font-size:10.5px;border:1px solid var(--border);border-radius:20px;padding:1px 8px;color:var(--muted);background:var(--bg)}
+.pill.k{background:#E6F4F1;border-color:#CDEAE4;color:#0B7A70;font-weight:600}
+.dock .l2{display:flex;align-items:center;gap:8px;margin-top:8px}
+.input{flex:1;height:32px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;padding:0 10px;font-size:11.5px;color:#9AA0A6}
+.btn{height:32px;border-radius:8px;padding:0 13px;display:flex;align-items:center;font-size:12px;font-weight:600}
+.btn.p{background:var(--teal);color:#fff} .btn.s{border:1px solid var(--border);color:var(--muted)}
+/* stage */
+.stage{width:352px;flex:0 0 352px;border-left:1px solid var(--border);background:var(--bg);display:flex;flex-direction:column}
+.stabs{display:flex;gap:2px;padding:9px 12px 0;border-bottom:1px solid var(--border)}
+.stabs div{font-size:11.5px;padding:5px 9px;border-radius:7px 7px 0 0;color:var(--aux)}
+.stabs div.on{background:#fff;border:1px solid var(--border);border-bottom-color:#fff;margin-bottom:-1px;color:var(--ink);font-weight:600}
+.goal{margin:10px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:9px 10px}
+.goal .t{font-size:10.5px;color:var(--aux)}
+.goal .v{font-size:12px;margin-top:3px;line-height:1.55}
+.pb{height:4px;border-radius:3px;background:#EDF1F5;margin-top:8px;overflow:hidden}
+.pb i{display:block;height:100%;width:50%;background:linear-gradient(90deg,#0D9488,#3BC0B0)}
+.canvas{margin:0 10px;flex:1;border:1px solid var(--border);border-radius:10px;background:#fff;padding:10px 9px;overflow:hidden}
+.cn{border:1px solid var(--border);border-radius:9px;padding:7px 8px;background:#fff}
+.cn .g{font-size:9.5px;color:var(--aux)}
+.cn .n{font-size:11.5px;font-weight:600;margin-top:1px}
+.cn .m{font-size:10px;color:var(--aux);margin-top:2px}
+.cn.done{border-color:#A7D8B8;background:#F7FCF9}
+.cn.cur{border-color:#0D9488;box-shadow:0 0 0 3px rgba(13,148,136,.10)}
+.cn.wait{border-style:dashed;background:#FAFBFC}
+.vl{width:1px;height:11px;background:var(--border);margin:0 auto}
+.diff{font-size:10px;color:var(--aux);text-align:center;margin:1px 0}
+/* pins */
+.pin{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:#0D9488;color:#fff;font-size:10.5px;font-weight:700;flex:0 0 17px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;padding:10px 4px 0;font-size:11.5px;color:var(--muted)}
+.legend span{display:flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+
+<div class="cap"><b>新壳（R1 第一屏）：8 个入口固定在上，下段列表随入口变，中区只显示当前对象</b></div>
+
+<div class="screen">
+  <!-- ══ 左栏 ══ -->
+  <div class="rail">
+    <div class="brand"><div class="dot"></div><b>PersonLLMWiki</b></div>
+
+    <div class="ents">
+      <div class="e"><span class="ic">▤</span>文章<span class="n">12</span></div>
+      <div class="e"><span class="ic">◫</span>图片<span class="n">48</span></div>
+      <div class="e"><span class="ic">▥</span>知识库<span class="n"></span></div>
+      <div class="e"><span class="ic">◇</span>MCP·技能·角色</div>
+      <div class="e"><span class="ic">✓</span>待办（需求）<span class="n">6</span></div>
+      <div class="e"><span class="ic">◷</span>定时任务<span class="n">3</span></div>
+      <div class="sep"></div>
+      <div class="e"><span class="ic">▸</span>项目<span class="n">3</span></div>
+      <div class="e on"><span class="ic">◍</span>项目会话<span class="n">24</span></div>
+    </div>
+
+    <div class="list">
+      <div class="lh">项目会话<span class="q">筛选</span></div>
+      <div class="grp">▾ 项目 A<span class="path">D:\2026\FED\PersonLLMWiki</span><span class="cn">12</span></div>
+      <div class="s act"><div><div class="t"><span class="tag tk">T007</span> A-待排-改</div><div class="m">执行中 · 2 分钟前</div></div></div>
+      <div class="s"><div><div class="t">随手问：pytest 参数</div><div class="m">手工会话 · 32 分钟前</div></div></div>
+      <div class="s"><div><div class="t"><span class="tag tk">T006</span> 修复登录失败</div><div class="m">待验收 · 1 小时前</div></div></div>
+      <div class="grp">▸ 项目 B<span class="path">D:\dev\todo-demo</span><span class="cn">4</span></div>
+      <div class="grp">▸ 未归属<span class="cn">2</span></div>
+    </div>
+
+    <div class="foot"><div class="e"><span class="ic">⚙</span>设置</div></div>
+  </div>
+
+  <!-- ══ 中区 ══ -->
+  <div class="main">
+    <div class="head">
+      <div class="hrow">
+        <span class="bk">←</span><span class="title">A-待排-改</span>
+        <span class="badge">执行中</span>
+        <div class="seg"><div>计划</div><div class="on">执行</div><div>收口</div></div>
+      </div>
+      <div class="meta">工单 T007 · 项目 A · 路线 bugfix_v5 · 第 3/6 道 · 12m04s · Σ8.2k tok · 角色 实现</div>
+    </div>
+
+    <div class="wrap">
+      <div class="lab">执行轨<span class="ln"></span>长度 ∝ 耗时</div>
+      <div class="track">
+        <div class="stp done" style="flex:5"><div class="tn">① 提出</div><div class="bar"></div><div class="ts">✓ pass · 5m</div></div>
+        <div class="stp done" style="flex:3"><div class="tn">② 制作</div><div class="bar"></div><div class="ts">✓ pass · 3m</div></div>
+        <div class="stp cur" style="flex:12"><div class="tn">③ 自检</div><div class="bar"></div><div class="ts">◐ 进行中 · 12m</div></div>
+        <div class="stp wait" style="flex:4"><div class="tn">④ 专检</div><div class="bar"></div><div class="ts">未开始</div></div>
+        <div class="stp wait" style="flex:2"><div class="tn">⑤ 收口</div><div class="bar"></div><div class="ts">未开始</div></div>
+      </div>
+      <div class="note"><span><em>⤺ ② 被退回 1 次</em></span><span><s>⇢ 偏离</s>：③ 后插入「补测」</span><span>此刻：调用 edit_file(lib/x.py)</span></div>
+    </div>
+
+    <div class="chat">
+      <div class="sbar"><b>③ 自检</b>·工序会话<span style="margin-left:auto">切换：① 提出　② 制作　<u>③ 自检</u>　④ 专检　⑤ 收口</span></div>
+      <div class="msg"><div class="av u">王</div><div><div class="who">王工 · 10:28</div><div class="txt">自检跑一遍，注意 0.5 那个边界用例。</div></div></div>
+      <div class="msg"><div class="av a">A</div><div style="flex:1;min-width:0"><div class="who">实现 · 10:29</div>
+        <div class="txt">收到，先补边界用例再跑全量。</div>
+        <div class="tool"><div class="th"><span>▸ edit_file</span><span>lib/x.py · +18 −4</span><span class="g">0.9s</span></div></div>
+        <div class="tool"><div class="th"><span>▸ run</span><span>pytest -q</span><span class="g">41s</span></div><div class="tb">250 passed in 38.42s</div></div>
+      </div></div>
+      <div class="msg"><div class="av u">王</div><div><div class="who">王工 · 10:33</div><div class="txt">跑完把 0.5 那几个用例的 diff 贴给我。</div></div></div>
+      <div class="msg"><div class="av a">A</div><div style="flex:1;min-width:0"><div class="who">实现 · 10:33</div>
+        <div class="txt">明白，先定位三处断言。</div>
+        <div class="tool"><div class="th"><span>▸ grep</span><span>"0\.5" · tests/</span><span class="g">0.2s</span></div><div class="tb">tests/test_a.py:41    assert clamp(0.5) == 0.5</div></div>
+      </div></div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--violet);margin:8px 0">
+        <span style="width:3px;height:13px;background:var(--violet);border-radius:2px"></span>正在思考 ⋯
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="l1">当前工序「自检」在跑<span class="pill k">执行中</span><span class="pill">6 道工序</span></div>
+      <div class="l2"><div class="input">输入消息；Ctrl+Enter 发送</div><div class="btn s">暂停</div><div class="btn p">发送</div></div>
+    </div>
+  </div>
+
+  <!-- ══ 右栏 Stage ══ -->
+  <div class="stage">
+    <div class="stabs"><div class="on">流程</div><div>会话</div><div>产物</div><div>结论</div></div>
+    <div class="goal"><div class="t">目标</div><div class="v">按 bugfix_v5 把 A 改成可验收</div><div class="pb"><i></i></div></div>
+    <div class="canvas">
+      <div class="cn done"><div class="g">bugfix_v5 · 计划</div><div class="n">① 提出</div><div class="m">✓ pass · 5m</div></div>
+      <div class="vl"></div>
+      <div class="cn done"><div class="g">bugfix_v5 · 制作</div><div class="n">② 制作</div><div class="m">✓ pass · 3m</div></div>
+      <div class="diff">⇠ 退回 1 次</div>
+      <div class="vl"></div>
+      <div class="cn cur"><div class="g">bugfix_v5 · 自检</div><div class="n">③ 自检</div><div class="m">◐ 进行中 · 12m</div></div>
+      <div class="diff">⇢ 插入「补测」</div>
+      <div class="vl"></div>
+      <div class="cn wait"><div class="g">bugfix_v5 · 检验</div><div class="n">④ 专检</div><div class="m">未开始</div></div>
+      <div class="vl"></div>
+      <div class="cn wait"><div class="g">bugfix_v5 · 收口</div><div class="n">⑤ 收口</div><div class="m">未开始</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="legend">
+  <span><span class="pin">1</span> 上段 8 个入口固定，行高 34，与 v1.5.4 列表页同一套</span>
+  <span><span class="pin">2</span> 下段列表随入口变（这里 = 项目会话，按项目分组）</span>
+  <span><span class="pin">3</span> 记忆不占入口：它是「知识库」下的一个 tab（文档 / 记忆 / 技能）</span>
+  <span><span class="pin">4</span> 工单会话与手工会话同列同页，只差一个 <b>T007</b> 徽标</span>
+  <span><span class="pin">5</span> 右栏 Stage 只在详情页出现，按 kind 切换</span>
+</div>
+
+</body>
+</html>
