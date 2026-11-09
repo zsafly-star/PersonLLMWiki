@@ -39,6 +39,13 @@ body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,
 .s .m{font-size:10.5px;color:var(--aux)}
 .tag{display:inline-block;font-size:9.5px;font-weight:700;border-radius:4px;padding:0 4px;line-height:13px;vertical-align:1px}
 .tag.tk{background:#E6F4F1;color:#0B7A70}
+.psec{display:flex;align-items:center;padding:8px 10px 5px;font-size:12px;font-weight:600;color:var(--ink)}
+.psec .add{margin-left:auto;border:1px solid var(--border);border-radius:6px;padding:0 7px;background:#fff;font-size:12px;line-height:17px;color:var(--muted);font-weight:400}
+.segmini{display:flex;gap:2px;margin:0 10px 6px;background:#EFF2F5;border-radius:7px;padding:2px;width:fit-content}
+.segmini span{font-size:10.5px;padding:2px 10px;border-radius:5px;color:var(--muted)}
+.segmini span.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.sd{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:0 0 7px}
+.sd.run{background:var(--teal)} .sd.rev{background:var(--amber)} .sd.free{background:#C4CBD4}
 .foot{margin-top:auto;padding:8px;border-top:1px solid var(--border)}
 /* main */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -113,7 +120,7 @@ body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,
 </head>
 <body>
 
-<div class="cap"><b>新壳（R1 第一屏）：8 个入口固定在上，下段列表随入口变，中区只显示当前对象</b></div>
+<div class="cap"><b>新壳（R1 第一屏）：7 个入口在上，项目区自带「分组 / 平铺」切换，中区只显示当前对象</b></div>
 
 <div class="screen">
   <!-- ══ 左栏 ══ -->
@@ -128,16 +135,16 @@ body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,
       <div class="e"><span class="ic">✓</span>待办（需求）<span class="n">6</span></div>
       <div class="e"><span class="ic">◷</span>定时任务<span class="n">3</span></div>
       <div class="sep"></div>
-      <div class="e"><span class="ic">▸</span>项目<span class="n">3</span></div>
-      <div class="e on"><span class="ic">◍</span>项目会话<span class="n">24</span></div>
+      <div class="psec"><span>项目</span><span class="add">＋</span></div>
+      <div class="segmini"><span class="on">分组</span><span>平铺</span></div>
     </div>
 
     <div class="list">
-      <div class="lh">项目会话<span class="q">筛选</span></div>
+      <div class="lh">会话<span class="q">筛选</span></div>
       <div class="grp">▾ 项目 A<span class="path">D:\2026\FED\PersonLLMWiki</span><span class="cn">12</span></div>
-      <div class="s act"><div><div class="t"><span class="tag tk">T007</span> A-待排-改</div><div class="m">执行中 · 2 分钟前</div></div></div>
-      <div class="s"><div><div class="t">随手问：pytest 参数</div><div class="m">手工会话 · 32 分钟前</div></div></div>
-      <div class="s"><div><div class="t"><span class="tag tk">T006</span> 修复登录失败</div><div class="m">待验收 · 1 小时前</div></div></div>
+      <div class="s act"><span class="sd run"></span><div><div class="t"><span class="tag tk">T007</span> A-待排-改</div><div class="m">执行中 · 2 分钟前</div></div></div>
+      <div class="s"><span class="sd free"></span><div><div class="t">随手问：pytest 参数</div><div class="m">手工会话 · 32 分钟前</div></div></div>
+      <div class="s"><span class="sd rev"></span><div><div class="t"><span class="tag tk">T006</span> 修复登录失败</div><div class="m">待验收 · 1 小时前</div></div></div>
       <div class="grp">▸ 项目 B<span class="path">D:\dev\todo-demo</span><span class="cn">4</span></div>
       <div class="grp">▸ 未归属<span class="cn">2</span></div>
     </div>
@@ -213,10 +220,10 @@ body{background:#E7EBF0;font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,
 </div>
 
 <div class="legend">
-  <span><span class="pin">1</span> 上段 8 个入口固定，行高 34，与 v1.5.4 列表页同一套</span>
-  <span><span class="pin">2</span> 下段列表随入口变（这里 = 项目会话，按项目分组）</span>
-  <span><span class="pin">3</span> 记忆不占入口：它是「知识库」下的一个 tab（文档 / 记忆 / 技能）</span>
-  <span><span class="pin">4</span> 工单会话与手工会话同列同页，只差一个 <b>T007</b> 徽标</span>
+  <span><span class="pin">1</span> 7 个入口（去掉「项目会话」），行高 34，与 v1.5.4 同一套</span>
+  <span><span class="pin">2</span> 项目区＝搜索＋添加目录＋「分组｜平铺」切换（对应 DSH 的 sidebar.workspaces）</span>
+  <span><span class="pin">3</span> 记忆不占入口：它是「知识库」下的 tab（文档 / 记忆 / 技能）</span>
+  <span><span class="pin">4</span> 会话行：状态点（<b>●</b> 执行中 / <b>◐</b> 待验收 / <b>○</b> 手工会话）＋ <b>T007</b> 徽标</span>
   <span><span class="pin">5</span> 右栏 Stage 只在详情页出现，按 kind 切换</span>
 </div>
 
