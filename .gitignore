@@ -95,3 +95,6 @@ app_version.txt
 # pdf-mcp 模型/缓存（模型首次使用自动下载；seed/ 保留一份供安装包离线分发）
 **/pdf-mcp/cache/
 **/models/.locks/
+# 运行时缓存与本地草稿（v1.7.0 R0 整理）
+cache/
+_scratch/
