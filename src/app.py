@@ -28,6 +28,7 @@ from modules.weather import weather_bp
 from modules.mcp import mcp_bp
 from modules.mcp.client_routes import mcp_client_bp
 from modules.automation import automation_bp
+from modules.spa import spa_bp
 
 CORS(app)
 
@@ -48,6 +49,7 @@ app.register_blueprint(agent_bp)
 app.register_blueprint(shared_bp)
 app.register_blueprint(memory_bp)
 app.register_blueprint(traveler_bp)
+app.register_blueprint(spa_bp)
 
 @app.route('/')
 def index():

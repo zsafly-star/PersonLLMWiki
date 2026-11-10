@@ -67,6 +67,10 @@ Thumbs.db
 # Node modules (if using npm)
 node_modules/
 
+# 前端构建产物入库（v1.7.0 W4）：覆盖上方 Python 段的裸 `dist/` 规则
+!src/static/dist/
+!src/static/dist/**
+
 # Coverage
 htmlcov/
 .tox/
