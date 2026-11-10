@@ -284,6 +284,12 @@ def _default_db_path():
 
 if __name__ == '__main__':
     import argparse
+    import sys
+    # O14：Windows 默认 GBK 控制台下 print 中文会乱码，统一按 UTF-8 输出
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+    except (AttributeError, ValueError):
+        pass
 
     p = argparse.ArgumentParser(description='traveler-svc 数据库迁移')
     p.add_argument('db', nargs='?', default=None,

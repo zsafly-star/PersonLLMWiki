@@ -199,6 +199,19 @@ class TestManualEdgeCases:
         assert len(manual) == 2
         assert all(row['round'] == 1 for row in manual)
 
+    def test_chats_overview_manual_row_no_none(self, app_full, client_full):
+        """A29：会话总览页手工会话不渲染 None/主对话，工单行仍是 T001 可点链接。"""
+        with app_full.app_context():
+            session_driver.create_chat(ticket_id=None, project='demo', status='done')
+            session_driver.create_chat(ticket_id='T001', step='制作', role_id='developer')
+
+        r = client_full.get('/traveler?tab=chats')
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        assert '>None<' not in html          # 手工会话工单列不再是 None 链接（A29）
+        assert '手工' in html                # 手工会话工序列标「手工」（A29）
+        assert '/traveler?tab=run&ticket=T001' in html  # 工单行仍是可点链接（A29）
+
     def test_reap_manual_running(self, app_full):
         """A28：reap_chats 把手工会话 running 收口为 interrupted。"""
         with app_full.app_context():

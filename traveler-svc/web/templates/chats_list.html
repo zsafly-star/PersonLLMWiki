@@ -92,9 +92,9 @@
                         <span class="chats-conclusion-desc">{{ c.status_desc }}</span>
                     {% endif %}
                 </div>
-                <span class="chats-cell">{% if c.step %}{{ c.step }}{% if c.round %}<span class="chats-muted"> · 第{{ c.round }}轮</span>{% endif %}{% else %}<span class="chats-muted">主对话</span>{% endif %}</span>
+                <span class="chats-cell">{% if not c.ticket_id %}<span class="chats-muted">手工</span>{% elif c.step %}{{ c.step }}{% if c.round %}<span class="chats-muted"> · 第{{ c.round }}轮</span>{% endif %}{% else %}<span class="chats-muted">主对话</span>{% endif %}</span>
                 <span class="chats-cell">{{ c.role_name or '—' }}</span>
-                <span class="chats-cell"><a class="chats-ticket" href="/traveler?tab=run&ticket={{ c.ticket_id }}">{{ c.ticket_id }}</a></span>
+                <span class="chats-cell">{% if c.ticket_id %}<a class="chats-ticket" href="/traveler?tab=run&ticket={{ c.ticket_id }}">{{ c.ticket_id }}</a>{% else %}<span class="chats-muted">—</span>{% endif %}</span>
                 <span class="chats-cell"><span class="chats-badge st-{{ c.status_cls }}">{{ c.status_label }}</span></span>
                 <span class="chats-cell chats-muted">{{ c.duration_label }}</span>
                 <span class="chats-cell chats-muted">{{ c.tokens_label }}</span>
