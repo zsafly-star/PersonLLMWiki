@@ -107,18 +107,24 @@ test('A6 · 空态：清空文章后显示「暂无文章」且无 console 报�
   })
   page.on('pageerror', (err) => consoleErrors.push(err.message))
 
-  // 清空所有文件型文章（删除 .md 文件）
+  // R1.2：只删工厂造出的 3 篇（按标题白名单），不遍历全树、不删其它文件。
+  const R1_FILES = new Set(R1_ARTICLES.map((t) => t + '.md'))
+  type Node = { name: string; path: string; type: string; children?: Node[] }
   const treeResp = await page.request.get('/api/article/tree')
-  const tree = (await treeResp.json()).data as Array<{
-    path: string
-    type: string
-  }>
-  for (const node of tree) {
-    if (node.type === 'file') {
-      await page.request.delete(
-        `/api/article/document?path=${encodeURIComponent(node.path)}`
-      )
+  const tree = (await treeResp.json()).data as Node[]
+
+  const toDelete: string[] = []
+  const walk = (nodes: Node[]) => {
+    for (const node of nodes ?? []) {
+      if (node.type === 'file' && R1_FILES.has(node.name)) toDelete.push(node.path)
+      if (node.children) walk(node.children)
     }
+  }
+  walk(tree)
+
+  expect(toDelete).toHaveLength(3)
+  for (const p of toDelete) {
+    await page.request.delete(`/api/article/document?path=${encodeURIComponent(p)}`)
   }
 
   await page.goto('/app/article')

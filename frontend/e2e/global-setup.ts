@@ -29,6 +29,37 @@ function waitFor(url: string, timeoutMs = 60_000): Promise<void> {
   })
 }
 
+async function fetchJson(url: string, init?: RequestInit): Promise<any> {
+  const resp = await fetch(url, init)
+  if (!resp.ok) throw new Error(`[e2e] 请求失败 ${url}: HTTP ${resp.status}`)
+  return await resp.json()
+}
+
+function assertPrefix(actual: string, prefix: string, label: string) {
+  const a = path.normalize(actual)
+  const p = path.normalize(prefix)
+  if (!a.toLowerCase().startsWith(p.toLowerCase())) {
+    throw new Error(
+      `[e2e] 隔离断言失败：${label} 路径 "${a}" 不在 "<tmp>/resource"（${p}）内`,
+    )
+  }
+}
+
+async function assertTreeWithin(root: string, plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/article/tree`)
+  const tree = resp?.data
+  const walk = (nodes: any[]) => {
+    for (const node of nodes ?? []) {
+      assertPrefix(node.path, root, 'article/tree')
+      if (Array.isArray(node.children)) walk(node.children)
+    }
+  }
+  if (!Array.isArray(tree)) {
+    throw new Error(`[e2e] /api/article/tree 返回异常：${JSON.stringify(resp)}`)
+  }
+  walk(tree)
+}
+
 function spawnServer(
   cmd: string,
   args: string[],
@@ -55,6 +86,7 @@ export default async function globalSetup() {
   const svcHome = path.join(tmpDir, '.traveler')
   const plwHome = path.join(tmpDir, 'plw')
   const workspace = path.join(tmpDir, 'workspace')
+  const resourceDir = path.join(tmpDir, 'resource')
   fs.mkdirSync(svcHome, { recursive: true })
   fs.mkdirSync(plwHome, { recursive: true })
   fs.mkdirSync(workspace, { recursive: true })
@@ -70,6 +102,7 @@ export default async function globalSetup() {
     PORT: String(PLW_PORT),
     FLASK_HOST: '127.0.0.1',
     TRAVELER_SVC_URL: `http://127.0.0.1:${SVC_PORT}`,
+    RESOURCE_BASE_PATH: resourceDir,
   })
 
   const state = { tmpDir, plwPid: plw.pid, svcPid: svc.pid }
@@ -78,6 +111,15 @@ export default async function globalSetup() {
   console.log('[e2e] 等待服务就绪...')
   await waitFor(`http://127.0.0.1:${SVC_PORT}/api`)
   await waitFor(`http://127.0.0.1:${PLW_PORT}/api`)
+
+  // R1.1 fail-fast：工厂写文章前，先确认 article_path 落在 <tmp>/resource 内，
+  // 不信任机器级 RESOURCE_BASE_PATH 环境变量。
+  console.log('[e2e] 隔离断言：/api/article/init-paths ...')
+  const initResp = await fetchJson(
+    `http://127.0.0.1:${PLW_PORT}/api/article/init-paths`,
+    { method: 'POST' },
+  )
+  assertPrefix(initResp?.data?.article_path, resourceDir, 'init-paths.article_path')
 
   console.log('[e2e] 造数（数据工厂）...')
   await new Promise<void>((resolve, reject) => {
@@ -101,6 +143,10 @@ export default async function globalSetup() {
     )
     factory.on('error', reject)
   })
+
+  // R1.1 fail-fast：造数后递归校验整棵文章树，所有 path 必须落在 <tmp>/resource 内。
+  console.log('[e2e] 隔离断言：/api/article/tree ...')
+  await assertTreeWithin(resourceDir, `http://127.0.0.1:${PLW_PORT}`)
 
   console.log('[e2e] 服务 + 造数完成，开始跑样例')
 }
