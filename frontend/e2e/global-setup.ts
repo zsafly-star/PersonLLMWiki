@@ -70,6 +70,56 @@ async function assertWikiStats(plwBase: string) {
   }
 }
 
+async function assertRoles(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/traveler/roles`)
+  const roles = resp?.data
+  if (!Array.isArray(roles) || roles.length === 0) {
+    throw new Error(
+      `[e2e] 隔离断言失败：/api/traveler/roles 期望 >0（svc seed 播种），实际=${JSON.stringify(roles)}`,
+    )
+  }
+}
+
+async function assertMemory(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/memory/list`)
+  const items = resp?.data?.items
+  if (!Array.isArray(items) || items.length !== 2) {
+    throw new Error(
+      `[e2e] 隔离断言失败：/api/memory/list 期望 items=2，实际=${JSON.stringify(resp?.data)}`,
+    )
+  }
+}
+
+async function assertTodos(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/todos`)
+  if (!Array.isArray(resp?.data) || resp.data.length !== 3) {
+    throw new Error(
+      `[e2e] 隔离断言失败：/api/todos 期望 3 条，实际=${JSON.stringify(resp?.data)}`,
+    )
+  }
+}
+
+async function assertAutomation(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/automation/tasks`)
+  if (!Array.isArray(resp?.data) || resp.data.length !== 2) {
+    throw new Error(
+      `[e2e] 隔离断言失败：/api/automation/tasks 期望 2 条，实际=${JSON.stringify(resp?.data)}`,
+    )
+  }
+}
+
+async function assertDemands(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/traveler/demands`)
+  const titles = (resp?.data ?? []).map((d: any) => d.title)
+  for (const t of ['R2b 需求-A', 'R2b 需求-B']) {
+    if (!titles.includes(t)) {
+      throw new Error(
+        `[e2e] 隔离断言失败：/api/traveler/demands 缺 "${t}"，实际=${JSON.stringify(titles)}`,
+      )
+    }
+  }
+}
+
 function spawnServer(
   cmd: string,
   args: string[],
@@ -162,6 +212,14 @@ export default async function globalSetup() {
   // R2a A9 fail-fast：wiki stats 概念=5 候选=2（隔离，非真实库 313）。
   console.log('[e2e] 隔离断言：/api/wiki/stats ...')
   await assertWikiStats(`http://127.0.0.1:${PLW_PORT}`)
+
+  // R2b fail-fast：角色（svc seed）/ 记忆 / 待办 / 自动化 / 需求 造数数量。
+  console.log('[e2e] 隔离断言：roles / memory / todos / automation / demands ...')
+  await assertRoles(`http://127.0.0.1:${PLW_PORT}`)
+  await assertMemory(`http://127.0.0.1:${PLW_PORT}`)
+  await assertTodos(`http://127.0.0.1:${PLW_PORT}`)
+  await assertAutomation(`http://127.0.0.1:${PLW_PORT}`)
+  await assertDemands(`http://127.0.0.1:${PLW_PORT}`)
 
   console.log('[e2e] 服务 + 造数完成，开始跑样例')
 }

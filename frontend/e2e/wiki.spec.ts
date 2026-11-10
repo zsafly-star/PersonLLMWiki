@@ -27,7 +27,8 @@ test('A3 · 详情：markdown + 特征串 + 溯源 + links 跳转', async ({ pag
 
   await expect(page.getByTestId('wiki-detail-title')).toHaveText('R2 概念-A')
   await expect(page.getByTestId('wiki-prose')).toContainText(R2_FEATURE)
-  await expect(page.getByTestId('wiki-prose').locator('h1')).toHaveCount(1)
+  // O21：详情标题不重复——正文首个 h1 已剥离，标题只留卡片头一处
+  await expect(page.getByTestId('wiki-prose').locator('h1')).toHaveCount(0)
   await expect(page.getByTestId('wiki-prose').locator('p').first()).toBeVisible()
 
   await expect(page.getByTestId('wiki-sources')).toContainText('来源文章-甲')

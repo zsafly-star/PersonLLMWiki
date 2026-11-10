@@ -6,12 +6,14 @@ import { Network, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   approveWikiCandidate,
+  fetchMemoryList,
   fetchWikiCandidates,
   fetchWikiGraph,
   fetchWikiPage,
   fetchWikiPages,
   fetchWikiStats,
   rejectWikiCandidate,
+  type MemoryItem,
   type WikiGraph,
   type WikiPageItem,
   type WikiStats,
@@ -57,7 +59,13 @@ function StatCard({
   )
 }
 
-function GraphSvg({ graph }: { graph: WikiGraph }) {
+function GraphSvg({
+  graph,
+  onSelect,
+}: {
+  graph: WikiGraph
+  onSelect: (slug: string) => void
+}) {
   const nodes = graph.nodes
   const n = nodes.length
   const cx = 300
@@ -102,7 +110,13 @@ function GraphSvg({ graph }: { graph: WikiGraph }) {
         if (!p) return null
         const r = 6 + Math.min(node.size, 5) * 3
         return (
-          <g key={node.id}>
+          <g
+            key={node.id}
+            data-testid={`graph-node-${node.id}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => onSelect(node.id)}
+          >
+            <title>{node.label}</title>
             <circle
               cx={p.x}
               cy={p.y}
@@ -129,7 +143,7 @@ export default function WikiPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedSlug = searchParams.get('slug')
 
-  const [tab, setTab] = useState<'approved' | 'candidates'>('approved')
+  const [tab, setTab] = useState<'approved' | 'candidates' | 'memory'>('approved')
   const [search, setSearch] = useState('')
 
   const [stats, setStats] = useState<WikiStats | null>(null)
@@ -141,6 +155,10 @@ export default function WikiPage() {
   const [candidates, setCandidates] = useState<WikiPageItem[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(true)
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
+
+  const [memories, setMemories] = useState<MemoryItem[]>([])
+  const [memoriesLoading, setMemoriesLoading] = useState(false)
+  const [memoriesError, setMemoriesError] = useState<string | null>(null)
 
   const [graph, setGraph] = useState<WikiGraph | null>(null)
   const [graphOpen, setGraphOpen] = useState(false)
@@ -178,6 +196,26 @@ export default function WikiPage() {
     }
   }, [selectedSlug])
 
+  useEffect(() => {
+    if (tab !== 'memory') return
+    let cancelled = false
+    setMemoriesLoading(true)
+    setMemoriesError(null)
+    fetchMemoryList()
+      .then((m) => {
+        if (!cancelled) setMemories(m.items)
+      })
+      .catch(() => {
+        if (!cancelled) setMemoriesError('加载记忆失败')
+      })
+      .finally(() => {
+        if (!cancelled) setMemoriesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab])
+
   function refreshCandidates() {
     setCandidatesLoading(true)
     setCandidatesError(null)
@@ -207,6 +245,11 @@ export default function WikiPage() {
     setGraphOpen(true)
     const g = await fetchWikiGraph()
     setGraph(g)
+  }
+
+  function handleGraphSelect(slug: string) {
+    setGraphOpen(false)
+    setSearchParams({ slug })
   }
 
   const slugToTitle = useMemo(() => {
@@ -305,7 +348,7 @@ export default function WikiPage() {
         <main className="flex min-h-0 flex-1 flex-col">
           <Tabs
             value={tab}
-            onValueChange={(v) => setTab(v as 'approved' | 'candidates')}
+            onValueChange={(v) => setTab(v as 'approved' | 'candidates' | 'memory')}
             className="flex min-h-0 flex-1 flex-col"
           >
             <TabsList className="self-start">
@@ -314,6 +357,9 @@ export default function WikiPage() {
               </TabsTrigger>
               <TabsTrigger value="candidates" data-testid="wiki-tab-candidates">
                 候选
+              </TabsTrigger>
+              <TabsTrigger value="memory" data-testid="wiki-tab-memory">
+                记忆
               </TabsTrigger>
             </TabsList>
 
@@ -344,7 +390,7 @@ export default function WikiPage() {
                           className="prose prose-neutral max-w-none"
                         >
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {detail.body}
+                            {detail.body.replace(/^#\s+[^\n]*\n?/, '')}
                           </ReactMarkdown>
                         </article>
 
@@ -374,9 +420,10 @@ export default function WikiPage() {
                               {detail.links.map((link) => (
                                 <Button
                                   key={link}
-                                  variant="link"
+                                  variant="outline"
+                                  size="sm"
                                   data-testid={`wiki-link-${link}`}
-                                  className="h-auto p-0 text-sm"
+                                  className="h-auto"
                                   onClick={() => setSearchParams({ slug: link })}
                                 >
                                   {slugToTitle[link] ?? link}
@@ -452,6 +499,45 @@ export default function WikiPage() {
                 </div>
               )}
             </TabsContent>
+
+            <TabsContent
+              value="memory"
+              className="min-h-0 flex-1 overflow-hidden"
+            >
+              {memoriesLoading ? (
+                <p className="p-6 text-sm text-muted-foreground">加载中…</p>
+              ) : memoriesError ? (
+                <p className="p-6 text-sm text-destructive">{memoriesError}</p>
+              ) : memories.length === 0 ? (
+                <div
+                  data-testid="wiki-memories-empty"
+                  className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground"
+                >
+                  暂无记忆
+                </div>
+              ) : (
+                <ScrollArea className="h-full">
+                  <div data-testid="wiki-memories" className="flex flex-col gap-2">
+                    {memories.map((m) => (
+                      <Card
+                        key={m.slug}
+                        data-testid={`wiki-memory-${m.slug}`}
+                        className="p-4"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary">{m.kind}</Badge>
+                          <Badge variant="outline">{m.status}</Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {m.created_at}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm">{m.body}</p>
+                      </Card>
+                    ))}
+                  </div>
+                </ScrollArea>
+              )}
+            </TabsContent>
           </Tabs>
         </main>
       </div>
@@ -462,7 +548,7 @@ export default function WikiPage() {
             <DialogTitle>星链图</DialogTitle>
           </DialogHeader>
           {graph ? (
-            <GraphSvg graph={graph} />
+            <GraphSvg graph={graph} onSelect={handleGraphSelect} />
           ) : (
             <p className="text-sm text-muted-foreground">加载中…</p>
           )}

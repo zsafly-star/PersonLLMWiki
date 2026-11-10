@@ -15,8 +15,10 @@
 import json
 import os
 import sqlite3
+import struct
 import sys
 import urllib.request
+import zlib
 
 PROJECTS = [('alpha', 'ws-alpha'), ('beta', 'ws-beta')]
 DEMANDS = ['工单-A（R0 造数）', '工单-B（R0 造数）', '工单-C（R0 造数）']
@@ -25,6 +27,44 @@ MANUAL_CHAT_ID = 'csR0MAN'
 # R1：文件型文章（写入 ARTICLE_PATH 的 .md），标题含 R1 标记；正文覆盖
 # 标题/粗体/行内代码/列表/表格/代码块，供 A2（3 标题）与 A3（markdown 渲染）判读。
 R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
+
+# ── R2b：图片（直写 <tmp>/resource/img/<子目录>/，根由 article_path 反推）────────
+R2B_IMAGE_DIR = 'R2b 相册'
+R2B_IMAGES = ['R2b 图片-1.png', 'R2b 图片-2.png', 'R2b 图片-3.png']
+
+# ── R2b：待办（POST /api/todos，第三条 PUT done=true 标完成）────────
+R2B_TODOS = ['R2b 待办-A', 'R2b 待办-B', 'R2b 待办-C']
+R2B_TODO_DONE = 'R2b 待办-C'
+
+# ── R2b：需求（POST /api/traveler/demands，走 svc）────────
+R2B_DEMANDS = ['R2b 需求-A', 'R2b 需求-B']
+
+# ── R2b：自动化（POST /api/automation/tasks；1 启用 1 停用）────────
+R2B_AUTOMATIONS = [
+    ('R2b 任务-A', '每天整理图片的定时任务', True),
+    ('R2b 任务-B', '每周汇总待办的定时任务', False),
+]
+
+# ── R2b：记忆（POST /api/memory/remember，固定 slug 幂等）────────
+R2B_MEMORIES = [
+    ('r2b-memory-a', 'note', 'R2b 记忆-A 正文：这是一条用于验收记忆 tab 的造数记忆。'),
+    ('r2b-memory-b', 'note', 'R2b 记忆-B 正文：第二条造数记忆，带固定 slug 以便幂等。'),
+]
+
+
+def _png_bytes(width=4, height=4, rgb=(13, 148, 136)):
+    """生成一张最小可用的 PNG（RGB，纯色），不依赖外部文件。"""
+    def _chunk(tag, data):
+        body = tag + data
+        return struct.pack('>I', len(data)) + body + struct.pack(
+            '>I', zlib.crc32(body) & 0xFFFFFFFF)
+
+    sig = b'\x89PNG\r\n\x1a\n'
+    ihdr = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    raw = b''.join(b'\x00' + bytes(rgb) * width for _ in range(height))
+    idat = zlib.compress(raw)
+    return sig + _chunk(b'IHDR', ihdr) + _chunk(b'IDAT', idat) + _chunk(b'IEND', b'')
+
 
 # ── R2a：知识库 wiki_page（直插临时 DB，表结构已实核 2026-11-10）────────────
 # 5 条 approved 概念 + 2 条 pending 候选；其中 A/B/C 三条 links 互相指向（图才有边）。
@@ -172,8 +212,10 @@ def main():
         workspace = os.path.join(svc_home, 'workspace')
     os.makedirs(workspace, exist_ok=True)
 
-    created = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0}
-    skipped = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0}
+    created = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0,
+               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0}
+    skipped = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0,
+               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0}
 
     # ── 1) 项目：按 name upsert（save_project 自身幂等，但先查避免反复写）──
     existing_projects = {p.get('name') for p in (_data(http_json(svc + '/api/traveler/projects')) or [])}
@@ -254,6 +296,61 @@ def main():
     if wiki_result is None:
         return 2
     created['wiki_pages'], skipped['wiki_pages'] = wiki_result
+
+    # ── 6) 图片：直写 <tmp>/resource/img/<子目录>/（根由 article_path 反推）──
+    image_root = os.path.join(os.path.dirname(article_path), 'img')
+    image_dir = os.path.join(image_root, R2B_IMAGE_DIR)
+    os.makedirs(image_dir, exist_ok=True)
+    png = _png_bytes()
+    for name in R2B_IMAGES:
+        fpath = os.path.join(image_dir, name)
+        if os.path.isfile(fpath):
+            skipped['images'] += 1
+            continue
+        with open(fpath, 'wb') as f:
+            f.write(png)
+        created['images'] += 1
+
+    # ── 7) 待办：POST /api/todos，第三条 PUT done=true ──
+    existing_todos = {t.get('title') for t in (_data(http_json(plw + '/api/todos')) or [])}
+    for title in R2B_TODOS:
+        if title in existing_todos:
+            skipped['todos'] += 1
+            continue
+        http_json(plw + '/api/todos', {'title': title})
+        created['todos'] += 1
+    todo_items = _data(http_json(plw + '/api/todos')) or []
+    for t in todo_items:
+        if t.get('title') == R2B_TODO_DONE and not t.get('done'):
+            http_json(plw + '/api/todos/%d' % t['id'], {'done': True}, method='PUT')
+
+    # ── 8) 需求：POST /api/traveler/demands（走 svc）──
+    existing_r2b_demands = {d.get('title') for d in (_data(http_json(svc + '/api/traveler/demands')) or [])}
+    for title in R2B_DEMANDS:
+        if title in existing_r2b_demands:
+            skipped['demands'] += 1
+            continue
+        http_json(svc + '/api/traveler/demands', {'title': title, 'body': 'R2b 造数需求'})
+        created['demands'] += 1
+
+    # ── 9) 自动化：POST /api/automation/tasks（1 启用 1 停用）──
+    existing_tasks = {t.get('name') for t in (_data(http_json(plw + '/api/automation/tasks')) or [])}
+    for name, prompt, is_active in R2B_AUTOMATIONS:
+        if name in existing_tasks:
+            skipped['automations'] += 1
+            continue
+        http_json(plw + '/api/automation/tasks', {'name': name, 'prompt': prompt, 'is_active': is_active})
+        created['automations'] += 1
+
+    # ── 10) 记忆：POST /api/memory/remember（固定 slug 幂等）──
+    memory_resp = _data(http_json(plw + '/api/memory/list')) or {}
+    existing_memories = {m.get('slug') for m in (memory_resp.get('items') or [])}
+    for slug, kind, body in R2B_MEMORIES:
+        if slug in existing_memories:
+            skipped['memories'] += 1
+            continue
+        http_json(plw + '/api/memory/remember', {'body': body, 'kind': kind, 'slug': slug})
+        created['memories'] += 1
 
     print('[factory] 完成：created=%s skipped=%s' % (json.dumps(created, ensure_ascii=False),
                                                      json.dumps(skipped, ensure_ascii=False)))

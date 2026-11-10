@@ -33,6 +33,14 @@ export function apiPost<T>(path: string, body?: unknown): Promise<T> {
   })
 }
 
+export function apiPut<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'PUT',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
 export function apiDelete<T>(path: string): Promise<T> {
   return request<T>(path, { method: 'DELETE' })
 }
@@ -137,4 +145,156 @@ export function rejectWikiCandidate(id: number): Promise<null> {
 
 export function fetchWikiGraph(): Promise<WikiGraph> {
   return apiGet<WikiGraph>('/api/wiki/graph')
+}
+
+// ── 图片契约类型（v1.7.0 R2b，见 contract/api.md §1.5）──
+
+export interface PictureTreeNode {
+  name: string
+  path: string
+  type: 'folder' | 'file'
+  children?: PictureTreeNode[]
+  icon?: string
+  size?: number
+  modified?: number
+}
+
+export interface PictureImage {
+  name: string
+  path: string
+  full_path: string
+  size: number
+  modified: number
+  folder: string
+}
+
+export function fetchPictureTree(imagePath?: string): Promise<PictureTreeNode[]> {
+  const q = imagePath ? `?image_path=${encodeURIComponent(imagePath)}` : ''
+  return apiGet<PictureTreeNode[]>(`/api/picture/tree${q}`)
+}
+
+export function fetchPictureImages(imagePath: string): Promise<PictureImage[]> {
+  return apiGet<PictureImage[]>(
+    `/api/picture/images?image_path=${encodeURIComponent(imagePath)}`
+  )
+}
+
+export function pictureImageUrl(img: string): string {
+  return `/api/picture/image?img=${encodeURIComponent(img)}`
+}
+
+// ── 待办契约类型（v1.7.0 R2b，见 contract/api.md §1.6）──
+
+export interface TodoItem {
+  id: number
+  title: string
+  done: boolean
+  priority: string
+  related_slug: string | null
+  source: string
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export function fetchTodos(): Promise<TodoItem[]> {
+  return apiGet<TodoItem[]>('/api/todos')
+}
+
+export function createTodo(title: string): Promise<TodoItem> {
+  return apiPost<TodoItem>('/api/todos', { title })
+}
+
+export function updateTodo(id: number, patch: { done?: boolean }): Promise<TodoItem> {
+  return apiPut<TodoItem>(`/api/todos/${id}`, patch)
+}
+
+export function deleteTodo(id: number): Promise<null> {
+  return apiDelete<null>(`/api/todos/${id}`)
+}
+
+export function clearDoneTodos(): Promise<null> {
+  return apiPost<null>('/api/todos/clear-done')
+}
+
+// ── 自动化契约类型（v1.7.0 R2b，见 contract/api.md §1.7）──
+
+export interface AutomationTask {
+  id: number
+  name: string
+  prompt: string
+  mcp_servers: string
+  cron_expression: string
+  schedule_config: string
+  start_date: string | null
+  end_date: string | null
+  is_active: boolean
+  last_run: string | null
+  last_result: string
+  created_at: string | null
+  updated_at: string | null
+}
+
+export function fetchAutomationTasks(): Promise<AutomationTask[]> {
+  return apiGet<AutomationTask[]>('/api/automation/tasks')
+}
+
+export function toggleAutomationTask(id: number): Promise<AutomationTask> {
+  return apiPost<AutomationTask>(`/api/automation/tasks/${id}/toggle`)
+}
+
+// ── 记忆契约类型（v1.7.0 R2b，见 contract/api.md §1.4）──
+
+export interface MemoryItem {
+  slug: string
+  kind: string
+  status: string
+  summary: string
+  body: string
+  body_length: number
+  created_at: string
+}
+
+export interface MemoryList {
+  items: MemoryItem[]
+  total: number
+  kind: string | null
+  status: string | null
+}
+
+export function fetchMemoryList(): Promise<MemoryList> {
+  return apiGet<MemoryList>('/api/memory/list')
+}
+
+// ── 角色契约类型（v1.7.0 R2b，走 traveler-svc，见 contract/api.md §2）──
+
+export interface RoleItem {
+  id: string
+  name: string
+  prompt: string
+  can_read: string[]
+  can_write: string[]
+  forbidden: string[]
+  skills_allowed: string[]
+}
+
+export function fetchRoles(): Promise<RoleItem[]> {
+  return apiGet<RoleItem[]>('/api/traveler/roles')
+}
+
+// ── 需求契约类型（v1.7.0 R2b，走 traveler-svc，见 contract/api.md §2）──
+
+export interface DemandItem {
+  id: string
+  project: string
+  title: string
+  status: string
+  created_at: string
+  source: string
+  body: string
+  tickets: string[]
+}
+
+export function fetchDemands(): Promise<DemandItem[]> {
+  return apiGet<DemandItem[]>('/api/traveler/demands')
 }

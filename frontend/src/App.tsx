@@ -1,6 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { PagePlaceholder, Shell } from '@/components/shell'
 import ArticlePage from '@/pages/article'
+import PicturePage from '@/pages/picture'
+import RolesPage from '@/pages/roles'
+import SchedulerPage from '@/pages/scheduler'
+import TodoPage from '@/pages/todo'
 import WikiPage from '@/pages/wiki'
 
 export default function App() {
@@ -10,11 +14,11 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<Navigate to="/article" replace />} />
           <Route path="article" element={<ArticlePage />} />
-          <Route path="picture" element={<PagePlaceholder title="图片" />} />
+          <Route path="picture" element={<PicturePage />} />
           <Route path="wiki" element={<WikiPage />} />
-          <Route path="roles" element={<PagePlaceholder title="角色" />} />
-          <Route path="todo" element={<PagePlaceholder title="待办（需求）" />} />
-          <Route path="scheduler" element={<PagePlaceholder title="定时任务" />} />
+          <Route path="roles" element={<RolesPage />} />
+          <Route path="todo" element={<TodoPage />} />
+          <Route path="scheduler" element={<SchedulerPage />} />
           <Route path="settings" element={<PagePlaceholder title="设置" />} />
           <Route path="*" element={<PagePlaceholder title="页面不存在" />} />
         </Route>
