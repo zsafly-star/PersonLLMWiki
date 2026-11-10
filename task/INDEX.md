@@ -49,4 +49,4 @@
 - ~~**`modules/chat/` 是空目录**（本轮新发现）~~ → **已随 v1.3.0 P1a 删除**。
 - ~~**`tests/mcp/debug_4002.py`、`debug_chinese_path.py`**~~ → **并入 v1.3.0 R1.5**，移到 `local/`。
 - ~~**Web 层零测试**~~ → 口径更正：`tests/mcp/test_routes_dispatch.py` 覆盖的是 `/mcp` 分发路由，真实缺口是**页面/模板/导航**；`tests/conftest.py` 已有 `app`/`client` 但只注册 `mcp_bp`。v1.3.0 R1.5 改造现有 fixture 后补 `tests/web/`。
-| [v1.7.0](v1.7.0.md) | **前端重写**（React + TS + shadcn/ui；后端几乎不动，双跑期保留 Jinja） | `proposed` | **R0 地基（§8 指令：前端工程 + /app 托管 + 契约表 + Playwright + 判据映射；不写业务页面）** / R1 竖切 / R2 四页 / R3 作业段 / R4 详情 / R5 下线 | [v1.7.0.md](v1.7.0.md)（先读 §1 实测依据与 §2 四条 W 决定） | 2026-11-10（**R0 ✅**：复验通过，35+2 文件已入库，e2e 3 passed；O17 结转 R1） |
+| [v1.7.0](v1.7.0.md) | **前端重写**（React + TS + shadcn/ui；后端几乎不动，双跑期保留 Jinja） | `proposed` | **R0 ✅** / **R1 指令已发（§11：左栏 7 项 + 文章列表/详情接真数据；A1–A10）** / R2 四页 / R3 作业段 / R4 详情 / R5 下线 | [v1.7.0.md](v1.7.0.md)（先读 §1 实测依据与 §2 四条 W 决定） | 2026-11-10（**R0 ✅**：复验通过，35+2 文件已入库，e2e 3 passed；O17 结转 R1） |
