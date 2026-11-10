@@ -1,37 +1,9 @@
 """窗口几何纯函数（不依赖 Win32 / 真实屏幕）。
 
-desktop.pyw 是 .pyw，无法被 import；把「拖动钳制」与「恢复坐标校验」
-的纯几何逻辑抽到这里，便于 tests/desktop 直接单测。所有屏幕度量
+desktop.pyw 是 .pyw，无法被 import；把「恢复坐标校验」的纯几何逻辑
+抽到这里，便于 tests/desktop 直接单测。所有屏幕度量
 （虚拟屏幕包围盒 vx/vy/vx2/vy2）均由调用方注入，函数本身无副作用。
 """
-
-
-def clamp_drag_position(left, top, width, dx, dy, *,
-                        vx, vy, vx2, vy2, min_visible_w=120):
-    """拖动一帧后的目标位置（已钳制）。
-
-    规则：
-      - 顶边不得越过虚拟屏幕上沿（vy）：否则自绘顶栏移出屏幕、鼠标点不到；
-      - 水平方向至少保留 min_visible_w 像素落在虚拟屏幕内：否则窗口被推到
-        显示器侧边之外无法抓取。
-
-    参数：
-      left/top/width：当前窗口外框左、上、宽（像素）。
-      dx/dy：本帧鼠标增量。
-      vx/vy/vx2/vy2：虚拟屏幕包围盒（所有显示器并集的左上/右下坐标）。
-      min_visible_w：水平方向至少保留的可见宽度。
-
-    返回 (left, top)。
-    """
-    new_left = left + dx
-    new_top = top + dy
-    if new_top < vy:
-        new_top = vy
-    if new_left + width < vx + min_visible_w:
-        new_left = vx + min_visible_w - width
-    if new_left > vx2 - min_visible_w:
-        new_left = vx2 - min_visible_w
-    return (new_left, new_top)
 
 
 def validate_restore_bounds(bounds, *, vx, vy, vx2, vy2, min_w=100, min_h=40):

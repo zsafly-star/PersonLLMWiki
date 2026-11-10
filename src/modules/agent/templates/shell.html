@@ -68,7 +68,7 @@ window.renderAvatarSVG = function(key, size) {
 
     .shell { display: flex; flex-direction: column; height: 100vh; }
 
-    /* ── 持久顶栏（自绘系统标题栏，Wiki/DSH 两模式常驻） ── */
+    /* ── 持久顶栏（Wiki/DSH 两模式常驻工具栏） ── */
     .shell-bar {
         display: flex; align-items: center;
         height: 40px; flex-shrink: 0;
@@ -98,11 +98,6 @@ window.renderAvatarSVG = function(key, size) {
     .dsh-status-badge.ops-stuck { background: #FFF7ED; color: #9A3412; }
     .dsh-status-badge.ops-clickable { cursor: pointer; }
 
-    .shell-bar-right { display: flex; align-items: center; margin-left: auto; height: 100%; }
-    .win-btn { width: 46px; height: 100%; display: flex; align-items: center; justify-content: center; background: transparent; border: none; cursor: pointer; color: #374151; }
-    .win-btn:hover { background: #f3f4f6; }
-    .win-btn.win-close:hover { background: #e81123; color: #fff; }
-
     /* 版本提示条（v1.5.3） */
     #svc-hint {
         display: none; align-items: center; gap: 10px; flex-shrink: 0;
@@ -113,18 +108,6 @@ window.renderAvatarSVG = function(key, size) {
     #svc-hint-text { flex: 1; }
     #svc-hint-close { margin-left: auto; background: none; border: none; cursor: pointer; color: #92400E; font-size: 18px; line-height: 1; padding: 0 4px; }
     #svc-hint-close:hover { color: #78350F; }
-
-    /* 边缘缩放命中带（透明，z-index 高于内容）：最大化时隐藏 */
-    .resize-strip { position: fixed; z-index: 90; background: transparent; }
-    .resize-strip.n { top: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; }
-    .resize-strip.s { bottom: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; }
-    .resize-strip.e { right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
-    .resize-strip.w { left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
-    .resize-strip.ne { top: 0; right: 0; width: 14px; height: 14px; cursor: nesw-resize; }
-    .resize-strip.nw { top: 0; left: 0; width: 14px; height: 14px; cursor: nwse-resize; }
-    .resize-strip.se { bottom: 0; right: 0; width: 14px; height: 14px; cursor: nwse-resize; }
-    .resize-strip.sw { bottom: 0; left: 0; width: 14px; height: 14px; cursor: nesw-resize; }
-    body.is-maximized .resize-strip { display: none; }
 
     /* ── 主体：左栏 + 内容舞台（v1.6.0 P1） ── */
     .shell-body { flex: 1; min-height: 0; display: flex; }
@@ -251,17 +234,6 @@ window.renderAvatarSVG = function(key, size) {
             <span class="dsh-status-badge" id="dsh-status-badge" title="检测中…">DSH 检测中…</span>
             <span class="dsh-status-badge ops-run ops-clickable" id="ops-status-badge" title="作业状态" style="display:none;">作业</span>
         </div>
-        <div class="shell-bar-right" id="shell-bar-right">
-            <button class="win-btn" id="win-min" type="button" aria-label="最小化" title="最小化">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 5h10"/></svg>
-            </button>
-            <button class="win-btn" id="win-max" type="button" aria-label="最大化" title="最大化">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9"/></svg>
-            </button>
-            <button class="win-btn win-close" id="win-close" type="button" aria-label="关闭" title="关闭">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 0l10 10M10 0L0 10"/></svg>
-            </button>
-        </div>
     </div>
     <div id="svc-hint">
         <span id="svc-hint-text"></span>
@@ -335,16 +307,6 @@ window.renderAvatarSVG = function(key, size) {
 </div>
 
 <div id="shell-toast"></div>
-
-<!-- 边缘缩放覆盖条（透明，压在内容之上） -->
-<div class="resize-strip n" data-dir="n"></div>
-<div class="resize-strip s" data-dir="s"></div>
-<div class="resize-strip e" data-dir="e"></div>
-<div class="resize-strip w" data-dir="w"></div>
-<div class="resize-strip ne" data-dir="ne"></div>
-<div class="resize-strip nw" data-dir="nw"></div>
-<div class="resize-strip se" data-dir="se"></div>
-<div class="resize-strip sw" data-dir="sw"></div>
 
 <script src="{{ url_for('static', filename='js/modules/utils.js') }}"></script>
 <script src="{{ url_for('static', filename='js/modules/navigation.js') }}"></script>

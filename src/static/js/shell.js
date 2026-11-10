@@ -1,11 +1,10 @@
 /* 壳层逻辑（v1.6.0 P1 重构：三段 iframe → 左栏 + #pane 片段注入）。
  *
  * 本文件只管：Wiki|DSH 两态模式、DSH 状态轮询/遮罩、作业徽章（可点，Q5）、
- * svc 版本提示、窗口控制/拖动/缩放、快捷键。页面导航在 shell-nav.js。
+ * svc 版本提示、快捷键。页面导航在 shell-nav.js。
  *
  * 跨进程全局契约（不可改名、不可收进 IIFE 私有作用域）：
  *   window.__shellToggleMode  desktop.pyw 托盘热键经 evaluate_js 调用
- *   window.__setWinState      desktop.pyw 最大化事件经 evaluate_js 调用
  *   window.__shellSwitchMode  shell-nav.js 点左栏入口时从 DSH 切回 Wiki 用
  */
 (function () {
@@ -31,7 +30,6 @@
     var dshLoadedUrl = null;
     var statusLoaded = false;
     var pollCount = 0;
-    var maximized = false;
     // v1.5.3 版本提示：只拉一次，找到提示后不再重复请求
     var svcHintChecked = false;
 
@@ -51,15 +49,8 @@
         svcHint: document.getElementById('svc-hint'),
         svcHintText: document.getElementById('svc-hint-text'),
         svcHintClose: document.getElementById('svc-hint-close'),
-        winMin: document.getElementById('win-min'),
-        winMax: document.getElementById('win-max'),
-        winClose: document.getElementById('win-close'),
-        winBarRight: document.getElementById('shell-bar-right'),
         openDsh: document.getElementById('open-dsh'),
     };
-
-    var SVG_MAX = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9"/></svg>';
-    var SVG_RESTORE = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="2.5" width="7" height="7"/><path d="M2.5 2.5v-2h7v7h-2"/></svg>';
 
     function safeHttpUrl(u) {
         return /^https?:\/\//i.test(String(u || ''));
@@ -89,16 +80,6 @@
         } catch (e) {}
         return null;
     }
-
-    function setWinState(max) {
-        maximized = !!max;
-        document.body.classList.toggle('is-maximized', maximized);
-        if (els.winMax) {
-            els.winMax.innerHTML = maximized ? SVG_RESTORE : SVG_MAX;
-            els.winMax.title = maximized ? '还原' : '最大化';
-        }
-    }
-    window.__setWinState = setWinState;
 
     function updateSeg() {
         els.segWiki.classList.toggle('is-active', currentMode === 'wiki');
@@ -297,87 +278,6 @@
         setTimeout(refreshStatus, delay);
     }
 
-    function initWinState() {
-        var api = getApi();
-        if (api && typeof api.is_maximized === 'function') {
-            try {
-                api.is_maximized().then(function (m) { setWinState(!!m); }).catch(function () {});
-            } catch (e) {}
-        }
-    }
-
-    // 窗口控制按钮
-    els.winMin.addEventListener('click', function () { var api = getApi(); if (api) api.minimize(); });
-    els.winMax.addEventListener('click', function () {
-        var api = getApi(); if (!api) return;
-        api.toggle_maximize();
-        setWinState(!maximized); // 乐观切换
-    });
-    els.winClose.addEventListener('click', function () { var api = getApi(); if (api) api.close(); });
-
-    // 拖动：栏上按下后移动超过阈值才触发（避免与双击最大化冲突）。
-    // R0：原生模态循环在 WebView2 宿主里收不到鼠标移动，改回 JS 触发 →
-    // Python 后台线程 SetWindowPos 跟随光标。
-    var dragState = { armed: false, startX: 0, startY: 0, active: false };
-    els.shellBar.addEventListener('mousedown', function (e) {
-        if (e.button !== 0) return;
-        if (e.target.closest('button, .dsh-status-badge')) return;
-        dragState.armed = true;
-        dragState.active = false;
-        dragState.startX = e.clientX;
-        dragState.startY = e.clientY;
-    });
-    document.addEventListener('mousemove', function (e) {
-        if (!dragState.armed || dragState.active) return;
-        if (Math.abs(e.clientX - dragState.startX) > 3 || Math.abs(e.clientY - dragState.startY) > 3) {
-            dragState.active = true;
-            var api = getApi();
-            if (api && typeof api.start_drag === 'function') api.start_drag();
-        }
-    });
-    document.addEventListener('mouseup', function (e) {
-        // T5 顶边吸附：拖动松手时光标在主屏物理顶边 → 原生最大化
-        if (dragState.active && e.screenY >= 0 && e.screenY <= 8) {
-            var api = getApi();
-            if (api && typeof api.snap_maximize === 'function') api.snap_maximize();
-        }
-        dragState.armed = false;
-        dragState.active = false;
-    });
-
-    // 双击标题栏 → 最大化/还原（交互区 stopPropagation 避免误触发）
-    els.shellBar.addEventListener('dblclick', function () {
-        dragState.armed = false;
-        dragState.active = false;
-        var api = getApi(); if (!api) return;
-        api.toggle_maximize();
-        setWinState(!maximized); // 乐观切换，Python 事件回调会校正
-    });
-    [els.segSwitch, els.statusBadge, els.opsBadge, els.winBarRight].forEach(function (el) {
-        if (!el) return;
-        el.addEventListener('dblclick', function (e) { e.stopPropagation(); });
-    });
-
-    // 边缘缩放（R0 恢复 JS 驱动）：命中带 mousedown → Python 后台线程按
-    // 方向拖动边/角（最小尺寸 1024×600 与 WM_GETMINMAXINFO 一致）。
-    document.querySelectorAll('.resize-strip').forEach(function (strip) {
-        strip.addEventListener('mousedown', function (e) {
-            var api = getApi();
-            if (api && typeof api.start_resize === 'function') {
-                api.start_resize(strip.getAttribute('data-dir'));
-                e.preventDefault();
-            }
-        });
-    });
-
-    // Web 模式降级：无 pywebview.api 时隐藏窗口按钮区
-    function updateWinControlsVisibility() {
-        if (els.winBarRight) {
-            els.winBarRight.style.display = getApi() ? '' : 'none';
-        }
-    }
-    updateWinControlsVisibility();
-
     // 栏上开关直接切换模式
     els.segWiki.addEventListener('click', function () { switchMode('wiki'); });
     els.segDsh.addEventListener('click', function () { switchMode('dsh'); });
@@ -422,14 +322,6 @@
             switchMode(e.key === '1' ? 'wiki' : 'dsh');
         }
     });
-
-    // 窗口状态初始化（等 pywebview 注入完成）
-    function onApiReady() {
-        updateWinControlsVisibility();
-        initWinState();
-    }
-    window.addEventListener('pywebviewready', onApiReady);
-    if (getApi()) onApiReady();
 
     // 初始：应用记忆模式并拉取状态
     applyMode();

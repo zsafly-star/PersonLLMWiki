@@ -227,7 +227,7 @@ def main():
     # 4. 首次启动数据目录初始化
     _ensure_first_launch_setup()
 
-    # ========== 窗口壳（WindowChrome 承载自绘顶栏 + 原生行为） ==========
+    # ========== 窗口壳（WindowChrome 承载原生标题栏 + 原生行为） ==========
 
     chrome = WindowChrome()
 
@@ -284,26 +284,8 @@ def main():
         def __init__(self, chrome):
             self._chrome = chrome
 
-        def minimize(self):
-            self._chrome.minimize()
-
-        def toggle_maximize(self):
-            self._chrome.toggle_maximize()
-
-        def is_maximized(self):
-            return self._chrome.is_maximized()
-
         def close(self):
             self._chrome.close()
-
-        def start_drag(self):
-            self._chrome.start_drag()
-
-        def start_resize(self, direction):
-            self._chrome.start_resize(direction)
-
-        def snap_maximize(self):
-            self._chrome.snap_maximize()
 
     window_api = WindowApi(chrome)
 
@@ -315,8 +297,8 @@ def main():
         min_size=(1024, 600),
         # KL-1.2.3-04 路线①：保留原生窗体样式集（WS_CAPTION/WS_THICKFRAME/
         # WS_SYSMENU/最小最大化按钮 → 系统菜单、Win+方向键贴靠、原生循环整批
-        # 回归），可见边框由 WM_NCCALCSIZE 抹掉；hidden 创建避免原生标题栏
-        # 闪现，样式/几何就绪后再 install 里 show()
+        # 回归），回归原生标题栏（frameless=False）；hidden 创建保证几何恢复
+        # 先于首次显示，样式/几何就绪后再 install 里 show()
         frameless=False,
         hidden=True,
         js_api=window_api,
@@ -327,16 +309,6 @@ def main():
     window = webview.create_window(**_win_kwargs)
     chrome.pywebview_window = window
 
-    def _notify_win_state(maximized):
-        """窗口最大化/还原时，通知 shell 刷新 □/❐ 图标（覆盖原生双击最大化等非 JS 入口）。"""
-        try:
-            window.evaluate_js(
-                "window.__setWinState && window.__setWinState(%s)"
-                % ('true' if maximized else 'false')
-            )
-        except Exception as e:
-            print(f"[Desktop] 通知窗口状态失败: {e}")
-
     def _on_closing():
         # 关闭：非退出态隐藏到托盘并取消关闭，退出态放行
         if chrome.allow_close:
@@ -345,8 +317,6 @@ def main():
         return False
 
     window.events.closing += _on_closing
-    window.events.maximized += lambda: _notify_win_state(True)
-    window.events.restored += lambda: _notify_win_state(False)
 
     # 窗口图标 + 子类化：线程延迟执行，确保窗口已创建
     def _init_window_hook():
