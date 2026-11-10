@@ -31,6 +31,8 @@ test('A3 · 待办 tab：3 条出现，勾选同步 done/status，清理已完�
   await expect(list.getByTestId('todo-R2b 待办-C')).toBeVisible()
 
   await page.getByTestId('todo-toggle-R2b 待办-A').click()
+  // 先等 UI 反映（expect 轮询），再打一次性 API 复核，避免竞态
+  await expect(page.getByTestId('todo-R2b 待办-A')).toContainText('已完成')
 
   let resp = await (await page.request.get('/api/todos')).json()
   const itemA = resp.data.find((t: { title: string }) => t.title === 'R2b 待办-A')
@@ -38,6 +40,8 @@ test('A3 · 待办 tab：3 条出现，勾选同步 done/status，清理已完�
   expect(itemA.status).toBe('done')
 
   await page.getByTestId('todo-clear-done').click()
+  // 先等已完成的 A 从 UI 消失，再复核 API
+  await expect(list.getByTestId('todo-R2b 待办-A')).toHaveCount(0)
 
   resp = await (await page.request.get('/api/todos')).json()
   const titles = resp.data.map((t: { title: string }) => t.title)
@@ -75,6 +79,8 @@ test('A5 · 定时任务：2 条，字段 is_active，toggle 翻转，无 run �
   await expect(page.getByTestId('task-active-R2b 任务-B')).toHaveText('停用')
 
   await page.getByTestId('task-toggle-R2b 任务-A').click()
+  // 先等 UI 反映（启用→停用），再打一次性 API 复核，避免竞态
+  await expect(page.getByTestId('task-active-R2b 任务-A')).toHaveText('停用')
 
   const resp = await (await page.request.get('/api/automation/tasks')).json()
   const taskA = resp.data.find((t: { name: string }) => t.name === 'R2b 任务-A')
