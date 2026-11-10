@@ -1,31 +1,127 @@
 import { expect, test } from '@playwright/test'
 
-const NAV_LABELS = ['知识库', '记忆', '文章', '图片', '待办', '自动化', '共享中心', '设置']
+// v1.7.0 R1 竖切 e2e：左栏 7 项 + 文章列表/详情接真数据（判据 A1–A14，见 task/v1.7.0.md §11.6）。
+// global-setup 起 PLW + traveler-svc（临时 HOME）→ 造数（3 篇 R1 文件型文章）→ 跑用例。
 
-test('样例 1 · 壳渲染：/app 显示骨架与左栏', async ({ page }) => {
+const R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
+const NAV_LABELS = ['文章', '图片', '知识库', '角色', '待办（需求）', '定时任务']
+
+test('A1 · 左栏 7 项文本与顺序，且不含旧导航项', async ({ page }) => {
   await page.goto('/app')
   await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId('left-rail')).toBeVisible()
-  for (const label of NAV_LABELS) {
-    await expect(page.getByRole('link', { name: label })).toBeVisible()
+
+  const labels = await page
+    .getByTestId('nav')
+    .getByRole('link')
+    .allTextContents()
+  expect(labels).toEqual(NAV_LABELS)
+
+  // 项目区（R1 只渲染空态）
+  await expect(page.getByText('项目', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('project-empty')).toContainText('项目区为空')
+
+  // 设置（底栏，独立于 7 项）
+  await expect(page.getByRole('link', { name: '设置' })).toBeVisible()
+
+  // O17 反向断言：旧导航项不得出现
+  const rail = (await page.getByTestId('left-rail').textContent()) ?? ''
+  expect(rail).not.toContain('记忆')
+  expect(rail).not.toContain('共享中心')
+  expect(rail).not.toContain('自动化')
+})
+
+test('A2 · 文章列表接真数据：3 篇 R1 造数文章标题', async ({ page }) => {
+  await page.goto('/app/article')
+  for (const title of R1_ARTICLES) {
+    await expect(page.getByRole('button', { name: title })).toBeVisible()
   }
-  // 默认落在知识库
-  await expect(page).toHaveURL(/\/app\/wiki$/)
-  await expect(page.getByTestId('page-title')).toHaveText('知识库')
 })
 
-test('样例 2 · 点左栏：切到文章占位页，URL 与内容同步', async ({ page }) => {
-  await page.goto('/app')
-  await page.getByTestId('nav-article').click()
-  await expect(page).toHaveURL(/\/app\/article$/)
-  await expect(page.getByTestId('page-title')).toHaveText('文章')
-  // 左栏仍在（没跳出壳）
-  await expect(page.getByTestId('left-rail')).toBeVisible()
+test('A3 · 详情渲染 markdown：.prose 结构 + 无字面量标记', async ({ page }) => {
+  await page.goto('/app/article')
+  await page.getByRole('button', { name: 'R1 文章-A' }).click()
+
+  await expect(page.getByTestId('article-title')).toHaveText('R1 文章-A')
+
+  const prose = page.getByTestId('article-prose')
+  await expect(prose.locator('h1').first()).toBeVisible()
+  await expect(prose.locator('p').first()).toBeVisible()
+  await expect(prose.locator('code').first()).toBeVisible()
+
+  await expect(prose).toContainText('这是 R1 造数正文的特征串')
+
+  const text = (await prose.textContent()) ?? ''
+  expect(text).not.toContain('**')
+  expect(text).not.toContain('## ')
 })
 
-test('样例 3 · 打开文章：history fallback 直达 /app/article 仍 200', async ({ page }) => {
-  const resp = await page.goto('/app/article')
+test('A4 · 深链：/app/article?path= 直达并恢复同一篇', async ({ page }) => {
+  await page.goto('/app/article')
+  await page.getByRole('button', { name: 'R1 文章-A' }).click()
+  await expect(page.getByTestId('article-title')).toHaveText('R1 文章-A')
+
+  const treeResp = await page.request.get('/api/article/tree')
+  const tree = (await treeResp.json()).data as Array<{
+    name: string
+    path: string
+    type: string
+  }>
+  const file = tree.find((n) => n.name === 'R1 文章-A.md')
+  expect(file).toBeTruthy()
+
+  const resp = await page.goto(
+    `/app/article?path=${encodeURIComponent(file!.path)}`
+  )
   expect(resp?.status()).toBe(200)
-  await expect(page.getByTestId('shell')).toBeVisible()
-  await expect(page.getByTestId('page-title')).toHaveText('文章')
+  await expect(page.getByTestId('article-title')).toHaveText('R1 文章-A')
+})
+
+test('A10 · 视觉对齐：行高 34px，激活态背景 = --primary', async ({ page }) => {
+  await page.goto('/app/article')
+  const active = page.getByTestId('nav-article')
+
+  const height = await active.evaluate((el) => getComputedStyle(el).height)
+  expect(height).toBe('34px')
+
+  const bg = await active.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const primary = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--primary')
+      .trim()
+  )
+  const resolved = await page.evaluate((value) => {
+    const probe = document.createElement('div')
+    probe.style.backgroundColor = value
+    document.body.appendChild(probe)
+    const c = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return c
+  }, primary)
+  expect(bg).toBe(resolved)
+})
+
+test('A6 · 空态：清空文章后显示「暂无文章」且无 console 报错', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (err) => consoleErrors.push(err.message))
+
+  // 清空所有文件型文章（删除 .md 文件）
+  const treeResp = await page.request.get('/api/article/tree')
+  const tree = (await treeResp.json()).data as Array<{
+    path: string
+    type: string
+  }>
+  for (const node of tree) {
+    if (node.type === 'file') {
+      await page.request.delete(
+        `/api/article/document?path=${encodeURIComponent(node.path)}`
+      )
+    }
+  }
+
+  await page.goto('/app/article')
+  await expect(page.getByTestId('article-empty')).toHaveText('暂无文章')
+  expect(consoleErrors).toEqual([])
 })

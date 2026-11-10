@@ -97,6 +97,11 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `GET/POST /api/article/folder-meta` | 目录元信息 | 404 |
 | `GET /api/article/emoji/<name>` | → emoji 图 | 404 |
 
+> **实测发现（R1 竖切，前端据此实现）**：
+> 1. `GET /api/articles` 走 `Article` DB 表（`POST /api/articles` 建库记录），返回字段实为 `id/title/content/folder_id/created_at/updated_at`，**无 `status`**；与文件型文章（`/api/article/tree` + `/api/article/content`）是**两套并存**。文章页 UI 只消费文件型（左树 + 右内容）。
+> 2. `GET /api/article/tree` 响应里 `data` **直接就是树数组**（非 `data.tree`）；树节点字段 `{name, path, type: folder|file, children?, icon?}`。
+> 3. `GET /api/article/content?path=` 的 `data.content` 是**服务端已渲染的 HTML**（`markdown_service.render_markdown`），markdown 原文在 `data.raw`；前端用 `data.raw` 走 react-markdown 渲染（满足 A3 `.prose h1/p/code`）。
+
 ### 1.3 知识库 `/wiki`
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |

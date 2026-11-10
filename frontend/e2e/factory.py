@@ -1,6 +1,6 @@
 """R0.6 数据工厂（v1.7.0）。
 
-幂等造数：2 项目 / 3 工单 / 1 手工会话 / 1 文章。不写真实 ~/.personllmwiki / ~/.traveler，
+幂等造数：2 项目 / 3 工单 / 1 手工会话 / 3 篇文件型文章（标题含 R1 标记）。不写真实 ~/.personllmwiki / ~/.traveler，
 数据目录与地址一律由环境变量注入（由 Playwright global-setup 或手工启动时指定）。
 
 依赖：仅 Python 标准库（不新增依赖，A10）。手工会话不走 POST /api/traveler/chats
@@ -21,7 +21,32 @@ import urllib.request
 PROJECTS = [('alpha', 'ws-alpha'), ('beta', 'ws-beta')]
 DEMANDS = ['工单-A（R0 造数）', '工单-B（R0 造数）', '工单-C（R0 造数）']
 MANUAL_CHAT_ID = 'csR0MAN'
-ARTICLE_TITLE = 'R0 造数文章'
+
+# R1：文件型文章（写入 ARTICLE_PATH 的 .md），标题含 R1 标记；正文覆盖
+# 标题/粗体/行内代码/列表/表格/代码块，供 A2（3 标题）与 A3（markdown 渲染）判读。
+R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
+
+
+def _article_body(title):
+    return f"""# {title}
+
+这是 R1 造数正文的特征串。
+
+## 小节标题
+
+这是一段**粗体**与`行内代码`混排的段落。
+
+- 列表项一
+- 列表项二
+
+| 列 A | 列 B |
+| --- | --- |
+| 甲 | 乙 |
+
+```python
+print("hello R1")
+```
+"""
 
 
 def http_json(url, payload=None, method=None):
@@ -106,12 +131,20 @@ def main():
     con.commit()
     con.close()
 
-    # ── 4) 文章：POST /api/articles（按标题幂等）──
-    existing_articles = {a.get('title') for a in (_data(http_json(plw + '/api/articles')) or [])}
-    if ARTICLE_TITLE in existing_articles:
-        skipped['articles'] += 1
-    else:
-        http_json(plw + '/api/articles', {'title': ARTICLE_TITLE})
+    # ── 4) 文章：写入 ARTICLE_PATH 的 .md（文件型，按文件名幂等）──
+    init = _data(http_json(plw + '/api/article/init-paths', {}))
+    article_path = init.get('article_path') if init else None
+    if not article_path:
+        print('[factory] 未取得 article_path', file=sys.stderr)
+        return 2
+    os.makedirs(article_path, exist_ok=True)
+    for title in R1_ARTICLES:
+        fpath = os.path.join(article_path, title + '.md')
+        if os.path.isfile(fpath):
+            skipped['articles'] += 1
+            continue
+        with open(fpath, 'w', encoding='utf-8') as f:
+            f.write(_article_body(title))
         created['articles'] += 1
 
     print('[factory] 完成：created=%s skipped=%s' % (json.dumps(created, ensure_ascii=False),
