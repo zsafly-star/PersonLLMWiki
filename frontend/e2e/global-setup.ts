@@ -60,6 +60,16 @@ async function assertTreeWithin(root: string, plwBase: string) {
   walk(tree)
 }
 
+async function assertWikiStats(plwBase: string) {
+  const resp = await fetchJson(`${plwBase}/api/wiki/stats`)
+  const stats = resp?.data
+  if (stats?.db_pages !== 5 || stats?.pending_candidates !== 2) {
+    throw new Error(
+      `[e2e] 隔离断言失败：/api/wiki/stats 期望概念=5 候选=2，实际=${JSON.stringify(stats)}（若=313 说明污染真实库）`,
+    )
+  }
+}
+
 function spawnServer(
   cmd: string,
   args: string[],
@@ -134,6 +144,7 @@ export default async function globalSetup() {
           TRAVELER_SVC_URL: `http://127.0.0.1:${SVC_PORT}`,
           PLW_URL: `http://127.0.0.1:${PLW_PORT}`,
           FACTORY_WORKSPACE: workspace,
+          PLW_DB_PATH: path.join(plwHome, '.personllmwiki', 'instance', 'sseditor.db'),
         },
         stdio: 'inherit',
       },
@@ -147,6 +158,10 @@ export default async function globalSetup() {
   // R1.1 fail-fast：造数后递归校验整棵文章树，所有 path 必须落在 <tmp>/resource 内。
   console.log('[e2e] 隔离断言：/api/article/tree ...')
   await assertTreeWithin(resourceDir, `http://127.0.0.1:${PLW_PORT}`)
+
+  // R2a A9 fail-fast：wiki stats 概念=5 候选=2（隔离，非真实库 313）。
+  console.log('[e2e] 隔离断言：/api/wiki/stats ...')
+  await assertWikiStats(`http://127.0.0.1:${PLW_PORT}`)
 
   console.log('[e2e] 服务 + 造数完成，开始跑样例')
 }

@@ -107,7 +107,7 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
 | `GET /wiki` | 页面渲染（`active_view=wiki`） | — |
-| `GET /api/wiki/stats` | → `data`：页面数、查询数、向量状态 | — |
+| `GET /api/wiki/stats` | → `data`：`db_pages`（概念）、`pending_candidates`（候选）、`local_concepts`（本地概念）、`common_concepts`（公共库） | — |
 | `GET /api/wiki/sources` | → `data[]`：数据源 | — |
 | `POST /api/wiki/compile` | → 触发编译 | 400 |
 | `GET /api/wiki/status` | → `data.status` | — |
@@ -128,6 +128,14 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `POST /api/wiki/sync` | → 触发同步 | 400 |
 | `POST /api/wiki/submit` | → 提交 | 400 |
 | `POST /api/wiki/import-sap` | multipart → SAP 导入 | 400 |
+
+> **实测发现（R2a，2026-11-10，`src/modules/wiki/routes.py` 实核）**：
+> - `GET /api/wiki/stats` 的 `data` 只有 4 个字段：`db_pages`（`review_status in ['approved','chat']` 计数）、`pending_candidates`（`pending` 计数）、`local_concepts`（文件系统 `concepts/*.md` 数）、`common_concepts`（personal 模式公共库数）。
+> - `GET /api/wiki/pages` 的 `data[]` 每项是 `WikiPage.to_dict()` **外加 `source: 'local'`**；字段含 `id/title/slug/kind/summary/body/sources[]/confidence/links[]/provenance_refs[]/review_status/author/created_at/updated_at`，`body` 是 markdown 原文（前端用 react-markdown 渲染）。
+> - `GET /api/wiki/pages/<slug>` 返回**单个** `to_dict()`（**无 `source` 字段**），`sources`/`links` 已反序列化为数组。
+> - `GET /api/wiki/candidates` 返回 pending 页的 `to_dict()` 数组；其 `id` 是 `wiki_page` 表整数主键，**用于 approve/reject 的 URL**。
+> - `GET /api/wiki/graph` 的 `data.nodes[]` 字段是 `{id, label, kind, size, source}`——**`id` 是 slug（不是整数主键）、`label` 是标题**；`edges[]` 是 `{source, target}`（两端均为 slug）。
+> - `POST /api/wiki/candidates/<id>/approve` 置 `review_status='approved'` 并写 `wiki/index.md`（要求 `wiki/` 目录已存在，工厂造数时已 `makedirs`）；`DELETE .../reject` 删行并尝试删概念页文件（不存在则跳过，不报错）。
 
 ### 1.4 记忆 `/memory`
 

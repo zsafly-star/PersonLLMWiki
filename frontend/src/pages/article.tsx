@@ -11,6 +11,7 @@ import {
   type ArticleTreeNode,
 } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
@@ -34,10 +35,10 @@ function TreeItem({
   if (node.type === 'folder') {
     return (
       <div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => setOpen((v) => !v)}
-          className="flex h-[34px] w-full items-center gap-1 rounded-md px-2 text-sm text-foreground transition-colors hover:bg-accent"
+          className="flex h-[34px] w-full items-center justify-start gap-1 rounded-md px-2 text-sm text-foreground"
           style={{ paddingLeft: 8 + depth * 12 }}
         >
           <ChevronRight
@@ -50,7 +51,7 @@ function TreeItem({
             <Folder className="size-4 shrink-0" aria-hidden />
           )}
           <span className="truncate">{node.name}</span>
-        </button>
+        </Button>
         {open &&
           node.children?.map((child) => (
             <TreeItem
@@ -67,20 +68,20 @@ function TreeItem({
 
   const active = selectedPath === node.path
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={() => onSelect(node.path)}
       className={cn(
-        'flex h-[34px] w-full items-center gap-2 rounded-md px-2 text-sm transition-colors',
+        'flex h-[34px] w-full items-center justify-start gap-2 rounded-md px-2 text-sm',
         active
-          ? 'bg-primary text-primary-foreground'
-          : 'text-foreground hover:bg-accent'
+          ? 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
+          : 'text-foreground'
       )}
       style={{ paddingLeft: 8 + depth * 12 }}
     >
       <FileText className="size-4 shrink-0" aria-hidden />
       <span className="truncate">{stripMd(node.name)}</span>
-    </button>
+    </Button>
   )
 }
 

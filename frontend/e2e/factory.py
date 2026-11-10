@@ -26,6 +26,99 @@ MANUAL_CHAT_ID = 'csR0MAN'
 # 标题/粗体/行内代码/列表/表格/代码块，供 A2（3 标题）与 A3（markdown 渲染）判读。
 R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
 
+# ── R2a：知识库 wiki_page（直插临时 DB，表结构已实核 2026-11-10）────────────
+# 5 条 approved 概念 + 2 条 pending 候选；其中 A/B/C 三条 links 互相指向（图才有边）。
+# 特征串区别于 R1；body 带 h1/段落/列表，供 A3 判读 markdown 渲染。
+R2_FEATURE = '这是 R2 知识库造数特征串'
+
+
+def _wiki_body(title):
+    return (
+        f'# {title}\n\n'
+        f'{R2_FEATURE}\n\n'
+        f'## 概述\n\n'
+        f'{title} 的正文段落，用于验证知识库详情页的 markdown 渲染。\n\n'
+        f'- 要点一\n'
+        f'- 要点二\n'
+    )
+
+
+def _wiki_page(title, slug, summary, sources, links, review_status='approved'):
+    return {
+        'title': title,
+        'slug': slug,
+        'kind': 'concept',
+        'summary': summary,
+        'body': _wiki_body(title),
+        'sources': sources,
+        'confidence': 0.8,
+        'links': links,
+        'provenance_refs': [],
+        'content_hash': 'r2-factory-' + slug,
+        'review_status': review_status,
+        'author': '',
+        # SQLAlchemy SQLite DateTime 默认存储格式为 "YYYY-MM-DD HH:MM:SS"（空格分隔）
+        'created_at': '2026-11-10 10:00:00',
+        'updated_at': '2026-11-10 10:00:00',
+    }
+
+
+WIKI_PAGES = [
+    _wiki_page('R2 概念-A', 'r2-concept-a', 'R2 概念-A 摘要',
+               ['来源文章-甲', '来源文章-乙'], ['r2-concept-b', 'r2-concept-c']),
+    _wiki_page('R2 概念-B', 'r2-concept-b', 'R2 概念-B 摘要',
+               ['来源文章-乙'], ['r2-concept-c']),
+    _wiki_page('R2 概念-C', 'r2-concept-c', 'R2 概念-C 摘要',
+               ['来源文章-丙'], ['r2-concept-a']),
+    _wiki_page('R2 概念-D', 'r2-concept-d', 'R2 概念-D 摘要',
+               ['来源文章-丁'], []),
+    _wiki_page('R2 概念-E', 'r2-concept-e', 'R2 概念-E 摘要',
+               ['来源文章-戊'], []),
+    _wiki_page('R2 候选-1', 'r2-candidate-1', 'R2 候选-1 摘要',
+               ['候选来源-1'], [], review_status='pending'),
+    _wiki_page('R2 候选-2', 'r2-candidate-2', 'R2 候选-2 摘要',
+               ['候选来源-2'], [], review_status='pending'),
+]
+
+_WIKI_COLUMNS = (
+    'title, slug, kind, summary, body, sources, confidence, links,'
+    ' provenance_refs, content_hash, review_status, author, created_at, updated_at'
+)
+
+
+def _seed_wiki(db_path):
+    """直插 wiki_page 表（幂等：按 slug 判重）。返回 (created, skipped)。"""
+    if not db_path or not os.path.isfile(db_path):
+        print('[factory] 未找到 PLW DB：%s' % db_path, file=sys.stderr)
+        return None
+    con = sqlite3.connect(db_path, timeout=10)
+    created = skipped = 0
+    try:
+        for page in WIKI_PAGES:
+            row = con.execute(
+                'SELECT id FROM wiki_page WHERE slug=?', (page['slug'],)).fetchone()
+            if row is not None:
+                skipped += 1
+                continue
+            con.execute(
+                'INSERT INTO wiki_page (%s) VALUES (%s)' % (
+                    _WIKI_COLUMNS, ','.join(['?'] * 14)),
+                (
+                    page['title'], page['slug'], page['kind'], page['summary'],
+                    page['body'],
+                    json.dumps(page['sources'], ensure_ascii=False),
+                    page['confidence'],
+                    json.dumps(page['links'], ensure_ascii=False),
+                    json.dumps(page['provenance_refs'], ensure_ascii=False),
+                    page['content_hash'], page['review_status'], page['author'],
+                    page['created_at'], page['updated_at'],
+                ))
+            created += 1
+        con.commit()
+    finally:
+        con.close()
+    return created, skipped
+
 
 def _article_body(title):
     return f"""# {title}
@@ -67,16 +160,20 @@ def main():
     svc = os.environ.get('TRAVELER_SVC_URL', 'http://127.0.0.1:18095').rstrip('/')
     svc_home = os.environ.get('TRAVELER_SVC_HOME')
     workspace = os.environ.get('FACTORY_WORKSPACE')
+    plw_db_path = os.environ.get('PLW_DB_PATH')
 
     if not svc_home:
         print('[factory] 缺少 TRAVELER_SVC_HOME', file=sys.stderr)
+        return 2
+    if not plw_db_path:
+        print('[factory] 缺少 PLW_DB_PATH', file=sys.stderr)
         return 2
     if not workspace:
         workspace = os.path.join(svc_home, 'workspace')
     os.makedirs(workspace, exist_ok=True)
 
-    created = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0}
-    skipped = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0}
+    created = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0}
+    skipped = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0}
 
     # ── 1) 项目：按 name upsert（save_project 自身幂等，但先查避免反复写）──
     existing_projects = {p.get('name') for p in (_data(http_json(svc + '/api/traveler/projects')) or [])}
@@ -146,6 +243,17 @@ def main():
         with open(fpath, 'w', encoding='utf-8') as f:
             f.write(_article_body(title))
         created['articles'] += 1
+
+    # ── 5) 知识库：确保 wiki 目录存在（approve 会写 index.md），再直插 wiki_page ──
+    wiki_root = os.path.join(os.path.dirname(article_path), 'wiki')
+    os.makedirs(wiki_root, exist_ok=True)
+    os.makedirs(os.path.join(wiki_root, 'concepts'), exist_ok=True)
+    os.makedirs(os.path.join(wiki_root, 'queries'), exist_ok=True)
+
+    wiki_result = _seed_wiki(plw_db_path)
+    if wiki_result is None:
+        return 2
+    created['wiki_pages'], skipped['wiki_pages'] = wiki_result
 
     print('[factory] 完成：created=%s skipped=%s' % (json.dumps(created, ensure_ascii=False),
                                                      json.dumps(skipped, ensure_ascii=False)))
