@@ -147,6 +147,11 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `POST /api/memory/forget` | `{id}` → 遗忘 | 404 |
 | `POST /api/memory/promote` | `{id}` → 提升重要性 | 404 |
 
+> **实测发现（R2b，`src/modules/memory/routes.py` + `storage.py` 实核）**：
+> - `GET /api/memory/list?kind=&status=&limit=&offset=` 返回 `data.items[]`（**非 `data[]`**），另有 `data.total/kind/status`；每项字段 `slug/kind/status/summary/body/body_length/created_at`（`body` 随 `include_body=True` 附带）。
+> - `POST /api/memory/remember` body 是 **`{body, kind?}`**（非 `{content}`）；`body` 必填，缺省 `kind='other'`、`status='auto'`，无 slug 自动 `manual_<ts>`。
+> - `forget`/`promote` 用 `{slug}`（非 `{id}`）；`promote` 会转正为文章源并异步编译 Wiki（R2b 不做）。
+
 ### 1.5 图片 `/picture`
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
@@ -160,6 +165,12 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `DELETE /api/picture/folder` | `{path}` → 删目录 | 404 |
 | `POST /api/picture/upload` | multipart → 上传 | 400 |
 | `POST /api/picture/delete-images` | `{paths[]}` → 批量删 | 404 |
+
+> **实测发现（R2b，`src/modules/picture/routes.py` 实核）**：
+> - 图片根即 `Config.IMAGE_PATH = RESOURCE_BASE_PATH/img`，模块内**无独立根常量**（`_resolve_image_path`/`_build_image_tree`/`_target_path_safe` 全用 `Config.IMAGE_PATH`）。
+> - `GET /api/picture/tree?image_path=` 返回 `data[]`（**非 `data.tree`**）；节点 `{name, path(绝对), type: folder|file, children?, icon?}`，缺省 `image_path` 取 `IMAGE_PATH`。
+> - `GET /api/picture/images?image_path=`（**非 `?folder=`**）返回 `data[]`：`{name, path(相对 IMAGE_PATH), full_path, size, modified, folder}`。
+> - `GET /api/picture/image?img=`（**非 `?path=`**）取图；`POST /api/picture/folder` body `{parent_path, name, icon?}`（**非 `{name, parent}`**）。
 
 ### 1.6 待办 `/todo`（含 `/plan`）
 
@@ -177,6 +188,11 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `PUT /api/plans/<id>` | 更新 | 404 |
 | `DELETE /api/plans/<id>` | 删除 | 404 |
 
+> **实测发现（R2b，`src/modules/todo/routes.py` + `models.py` 实核）**：
+> - `GET /api/todos` → `data[]`，每项 `to_dict()`：`id/title/done/priority/related_slug/source/status/created_at/updated_at`（**非仅 `id/title/done`**）；`status` ∈ inbox/todo/doing/done/cancelled。
+> - `POST /api/todos` body `{title, priority?, related_slug?, source?, status?}`，`title` 必填；`PUT /api/todos/<id>` 的 `{done}` 会同步 `status`（done→'done'；取消且原为 done→'todo'）。
+> - `POST /api/todos/clear-done` 清除 `status in ['done','cancelled']`。
+
 ### 1.7 自动化 `/automation`
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
@@ -193,6 +209,11 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `POST /api/automation/tasks/<id>/toggle` | → 启停 | 404 |
 | `GET /api/scheduler/status` | → `data.status` | — |
 | `POST /api/scheduler/trigger/<job_id>` | → 触发 | 404 |
+
+> **实测发现（R2b，`src/modules/automation/routes.py` + `models.py` 实核）**：
+> - `GET /api/automation/tasks` → `data[]`，`to_dict()` 含 `id/name/prompt/mcp_servers/cron_expression/schedule_config/start_date/end_date/is_active/last_run/last_result/created_at/updated_at`；启停字段是 **`is_active`**（**非 `enabled`**）。
+> - `POST /api/automation/tasks` body `{name, prompt, mcp_servers?, cron_expression?, schedule_config?, start_date?, end_date?, is_active?}`，`name` 与 `prompt` 必填（缺一 400）；`POST .../<id>/toggle` 翻转 `is_active`。
+> - `POST .../<id>/run` 会真跑任务（R2b 前端禁用手动运行，e2e 不得触发）。
 
 ### 1.8 共享中心 `/shared`
 
@@ -251,6 +272,10 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `PATCH /api/traveler/demands/<id>` | `{title?/project?/...}` → 更新 | `[DEMAND_NOT_FOUND]` |
 | `POST /api/traveler/tickets/preview` | → 工单预览 | `[DEMAND_NOT_FOUND]` |
 
+> **实测发现（R2b，`traveler-svc/web/routes.py` + `domain/store.py` 实核）**：
+> - `POST /api/traveler/demands` body `{title, project?, source?, body?}`（`title` 必填）；响应 `id` 为 `RQNNN`（`store.next_demand_id()`）、`status='pool'`、`created_at` 格式 `YYYY-MM-DDTHH:MM:SS`。
+> - `GET /api/traveler/demands` → `data[]`，每项 `{id/project/title/status/created_at/source/body/tickets}`（`tickets` 为派生关联工单 id 列表）。
+
 ### 2.2 工单看板 `run`
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
@@ -291,6 +316,10 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 |---|---|---|
 | `GET /api/traveler/roles` | → `data[]`：`id`、`name`、`desc` | — |
 | `PUT /api/traveler/roles/<role_id>` | `{desc?/...}` → 更新 | `[ROLE_NOT_FOUND]` |
+
+> **实测发现（R2b，`traveler-svc/domain/store.py` 实核）**：
+> - `GET /api/traveler/roles` → `data[]`，每项 `{id/name/prompt/can_read/can_write/forbidden/skills_allowed}`（**无 `desc`**，由 `_normalize_role` 归一）。
+> - 角色存 `TRAVELER_PATH/roles/*.yaml`；svc 启动 `seed_if_empty()` 自动播种，R2b 只读不写。
 
 ### 2.6 会话总览 `chats`
 
