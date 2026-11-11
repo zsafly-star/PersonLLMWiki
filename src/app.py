@@ -53,14 +53,14 @@ app.register_blueprint(spa_bp)
 
 @app.route('/')
 def index():
-    """浏览器访问 / 统一进入 Wiki/DSH 模式壳（自 home_bp 迁入，v1.3.0 R1.6）。"""
-    return redirect(url_for('agent.shell'))
+    """浏览器访问 / 统一进入 SPA（v1.7.0 R5b）。"""
+    return redirect('/app', code=302)
 
 
 # v1.3.0 R2.5：原工作台页（modules 下的 home 模块）退役，302 到 /wiki 兼容外部书签。
 @app.route('/home')
 def legacy_home():
-    return redirect('/wiki')
+    return redirect('/app/wiki', code=302)
 
 
 @app.route('/api')

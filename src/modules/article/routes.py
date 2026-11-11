@@ -3,7 +3,7 @@ import os
 import re
 import urllib.parse
 
-from flask import Blueprint, request, send_from_directory, render_template, send_file
+from flask import Blueprint, request, send_from_directory, render_template, send_file, redirect
 from config import Config
 from common.response import success_response, error_response
 from . import file_service, markdown_service
@@ -19,7 +19,7 @@ STATIC_EMOJI_DIR = os.path.join(
 
 @article_bp.route('/article')
 def article_page():
-    return render_template('article.html', active_view='article')
+    return redirect('/app/article', code=302)
 
 
 @article_bp.route('/api/articles', methods=['GET'])

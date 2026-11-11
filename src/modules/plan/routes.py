@@ -6,4 +6,4 @@ plan_bp = Blueprint('plan', __name__, template_folder='templates')
 
 @plan_bp.route('/plan')
 def plan():
-    return redirect(url_for('todo.todo'))
+    return redirect('/app/todo', code=302)

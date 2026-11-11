@@ -9,13 +9,13 @@ todo_bp = Blueprint('todo', __name__, template_folder='templates')
 
 @todo_bp.route('/todo')
 def todo():
-    return render_template('todo.html', active_view='todo')
+    return redirect('/app/todo', code=302)
 
 
 @todo_bp.route('/plan')
 def plan_redirect():
-    """旧 /plan 路径重定向到 /todo。"""
-    return redirect(url_for('todo.todo'))
+    """旧 /plan 路径重定向到 /app/todo（v1.7.0 R5b）。"""
+    return redirect('/app/todo', code=302)
 
 
 # ────────────────── API ──────────────────

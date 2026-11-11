@@ -15,7 +15,7 @@ wiki_bp = Blueprint('wiki', __name__, template_folder='templates')
 
 @wiki_bp.route('/wiki')
 def wiki_page():
-    return render_template('wiki.html', active_view='wiki')
+    return redirect('/app/wiki', code=302)
 
 
 @wiki_bp.route('/api/wiki/stats', methods=['GET'])

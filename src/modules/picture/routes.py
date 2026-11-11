@@ -2,7 +2,7 @@ import os
 import json
 import shutil
 
-from flask import Blueprint, request, send_from_directory, render_template
+from flask import Blueprint, request, send_from_directory, render_template, redirect
 from werkzeug.utils import secure_filename
 from config import Config
 from common.response import success_response, error_response
@@ -14,7 +14,7 @@ ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.
 
 @picture_bp.route('/picture')
 def picture_page():
-    return render_template('picture.html', active_view='picture')
+    return redirect('/app/picture', code=302)
 
 
 @picture_bp.route('/api/picture/tree', methods=['GET'])

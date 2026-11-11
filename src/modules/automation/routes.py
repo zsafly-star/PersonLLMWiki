@@ -1,7 +1,7 @@
 """自动化任务路由。"""
 import threading
 from datetime import datetime, date
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, redirect
 from extensions import db
 from common.response import success_response, error_response
 from .models import AutomationTask, TaskRun
@@ -11,7 +11,7 @@ automation_bp = Blueprint('automation', __name__, template_folder='templates')
 
 @automation_bp.route('/automation')
 def automation():
-    return render_template('automation.html', active_view='automation')
+    return redirect('/app/scheduler', code=302)
 
 
 def _parse_date(value):

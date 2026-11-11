@@ -1,4 +1,4 @@
-from flask import Blueprint, request, render_template
+from flask import Blueprint, request, render_template, redirect
 from common.response import success_response, error_response
 from common.llm import LLMService
 from common.llm_config import LLMConfigService
@@ -66,7 +66,7 @@ def save_profile():
 
 @settings_bp.route('/settings')
 def settings():
-    return render_template('settings.html', active_view='settings')
+    return redirect('/app/settings', code=302)
 
 
 @settings_bp.route('/api/llm/providers', methods=['GET'])
