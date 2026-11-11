@@ -3,6 +3,7 @@ import { PagePlaceholder, Shell } from '@/components/shell'
 import ArticlePage from '@/pages/article'
 import PicturePage from '@/pages/picture'
 import RolesPage from '@/pages/roles'
+import RunPage from '@/pages/run'
 import SchedulerPage from '@/pages/scheduler'
 import TodoPage from '@/pages/todo'
 import WikiPage from '@/pages/wiki'
@@ -18,6 +19,7 @@ export default function App() {
           <Route path="wiki" element={<WikiPage />} />
           <Route path="roles" element={<RolesPage />} />
           <Route path="todo" element={<TodoPage />} />
+          <Route path="run" element={<RunPage />} />
           <Route path="scheduler" element={<SchedulerPage />} />
           <Route path="settings" element={<PagePlaceholder title="设置" />} />
           <Route path="*" element={<PagePlaceholder title="页面不存在" />} />

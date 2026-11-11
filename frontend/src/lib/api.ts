@@ -298,3 +298,88 @@ export interface DemandItem {
 export function fetchDemands(): Promise<DemandItem[]> {
   return apiGet<DemandItem[]>('/api/traveler/demands')
 }
+
+// ── 工单契约类型（v1.7.0 R3a，走 traveler-svc，见 contract/api.md §2.3；字段按 §15.3 实核）──
+
+export interface TicketRow {
+  id: string
+  demand: string
+  title: string
+  project: string
+  route: string
+  route_version: number | string
+  status: string
+  current_step: string
+  workspace: string
+  created_at: string
+  finished_at: string
+  stage: string
+  stage_label: string
+  stage_since: string
+  need_human?: boolean
+}
+
+export interface TicketList {
+  items: TicketRow[]
+}
+
+export interface TicketStep {
+  id: string
+  type?: string
+  role?: string
+  exit?: string
+  gate?: string[]
+  optional?: boolean
+  on?: Record<string, string>
+}
+
+export interface TicketRoute {
+  route: string
+  version: number | string
+  title?: string
+  workspace_required?: boolean
+  plan?: string[]
+  allowed?: string[]
+  steps?: TicketStep[]
+}
+
+export interface TicketDemand {
+  id: string
+  title?: string
+  project?: string
+  status?: string
+  body?: string
+  tickets?: string[]
+}
+
+export interface TicketChat {
+  id: string
+  step?: string
+  status?: string
+  verdict?: string
+  role_id?: string
+  [key: string]: unknown
+}
+
+export interface TicketDetail {
+  ticket: Record<string, unknown>
+  route: TicketRoute | null
+  demand: TicketDemand | null
+  chats: TicketChat[]
+  awaiting_human: unknown
+  stage: string
+  stage_label: string
+  stage_since: string
+  plan_path: string[]
+  actual_path: string[]
+  deviations: unknown[]
+}
+
+export function fetchTickets(stage?: string): Promise<TicketList> {
+  const q = stage ? `?stage=${encodeURIComponent(stage)}&limit=200` : '?limit=200'
+  return apiGet<TicketList>(`/api/traveler/tickets${q}`)
+}
+
+export function fetchTicketDetail(id: string): Promise<TicketDetail> {
+  return apiGet<TicketDetail>(`/api/traveler/tickets/${encodeURIComponent(id)}`)
+}
