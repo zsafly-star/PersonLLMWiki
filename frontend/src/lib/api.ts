@@ -545,6 +545,71 @@ export function fetchTicketSummary(ticketId: string): Promise<TicketSummary> {
   )
 }
 
+// ── 工艺路线 / 会话总览契约（v1.7.0 R5c-2 只读，走 traveler-svc，见 contract/api.md §2.3）──
+
+export interface RouteStep {
+  id: string
+  type?: string
+  role?: string
+  actor?: string
+  exit?: string
+  gate?: string[]
+  optional?: boolean
+  on?: Record<string, string>
+  [key: string]: unknown
+}
+
+export interface RouteItem {
+  key: string
+  title: string
+  version: number | string
+  workspace_required: boolean
+  steps: RouteStep[]
+  valid: boolean
+  error_code: string | null
+  error_detail: string | null
+}
+
+export interface ChatRow {
+  id: string
+  ticket_id: string | null
+  project: string | null
+  step: string
+  round: number
+  role_id: string
+  role_name: string
+  status: string
+  verdict: string | null
+  conclusion: string | null
+  tokens_total: number
+  duration_ms: number | null
+  started_at: string
+  finished_at: string
+  attention: boolean
+}
+
+export interface ChatList {
+  total: number
+  rows: ChatRow[]
+}
+
+export function fetchRoutes(): Promise<RouteItem[]> {
+  return apiGet<RouteItem[]>('/api/traveler/routes')
+}
+
+export function fetchChats(params?: {
+  status?: string
+  step?: string
+  role?: string
+}): Promise<ChatList> {
+  const q = new URLSearchParams()
+  if (params?.status) q.set('status', params.status)
+  if (params?.step) q.set('step', params.step)
+  if (params?.role) q.set('role', params.role)
+  const qs = q.toString()
+  return apiGet<ChatList>(`/api/traveler/chats${qs ? `?${qs}` : ''}`)
+}
+
 // ── 设置契约类型（v1.7.0 R5a，见 contract/api.md §1.9 实测发现）──
 
 export interface VersionInfo {

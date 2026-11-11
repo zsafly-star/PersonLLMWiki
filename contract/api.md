@@ -301,7 +301,11 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
-| `GET /api/traveler/routes` | → `data[]`：`id`、`name`、`steps[]` | — |
+| `GET /api/traveler/routes` | → `data[]`：`key`、`title`、`version`、`workspace_required`、`steps[]`（每步 `id/type/role/actor/on`）、`valid`、`error_code`、`error_detail` | — |
+
+> **实测发现（R5c-2，`traveler-svc/domain/store.py` 实核）**：
+> - 路线存 `TRAVELER_PATH/routes/*.yaml`；`list_routes()` 每次读盘（非缓存），`valid=false` 时给 `error_code/error_detail`（如 `ROUTE_NO_INDEPENDENT_CHECK`、`ROUTE_BAD_TARGET`）。
+> - `steps[]` 为原始步骤对象（`id` + `role`/`actor` + `on` 等），R5c-2 只读渲染。
 
 ### 2.5 角色 `roles`
 
@@ -318,8 +322,12 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
-| `GET /api/traveler/chats` | → `data.total`、`data.rows[]`：`id`、`ticket_id`(可空=手工)、`project`、`status` | — |
+| `GET /api/traveler/chats?status=&step=&role=` | → `data.total`、`data.rows[]`：`id`、`ticket_id`(可空=手工)、`project`、`step`(空=主对话)、`round`、`role_id`、`role_name`、`status`、`verdict`、`conclusion`、`tokens_total`、`duration_ms`、`started_at`、`finished_at`、`attention` | — |
 | `POST /api/traveler/chats` | `{prompt, project?}` → 建手工会话（真跑 DSH） | `[PROMPT_REQUIRED]`、`[PROJECT_NOT_FOUND]` |
+
+> **实测发现（R5c-2，`traveler-svc/web/routes.py` 实核）**：
+> - `status` 筛选 ∈ `{all,attention,running,failed,done}`；`step` 精确匹配 `row.step`；`role` 精确匹配 `row.role_id`。`limit` 默认 50、`offset` 默认 0。
+> - `verdict` ∈ `{pass,fail,rework,need_human}`（可空）；`attention` = `verdict == need_human`；`conclusion` 为末次 `final` 事件首句（≤80 字）；`duration_ms` 由 `started_at/finished_at` 差算出。
 
 ### 2.7 会话详情 `chat`
 

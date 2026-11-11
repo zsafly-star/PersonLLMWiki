@@ -130,9 +130,29 @@ function TicketBoard() {
 
   return (
     <div className="flex h-full w-full flex-col gap-4 p-4">
-      <h1 data-testid="run-title" className="text-xl font-semibold">
-        工单看板
-      </h1>
+      <div className="flex items-center gap-2">
+        <h1 data-testid="run-title" className="text-xl font-semibold">
+          工单看板
+        </h1>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="run-goto-routes"
+            onClick={() => navigate('/routes')}
+          >
+            工艺路线
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="run-goto-chats"
+            onClick={() => navigate('/chats')}
+          >
+            会话总览
+          </Button>
+        </div>
+      </div>
 
       <div data-testid="run-chips" className="flex flex-wrap gap-2">
         <Chip

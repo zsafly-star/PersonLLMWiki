@@ -100,6 +100,35 @@ R4A_CHATS = [
      ]),
 ]
 
+# ── R5c2：坏路线（A3）+ 两条不同 status/step 的会话（A5）────────────
+# 坏路线：有「制作」却无检验/评审工序 → ROUTE_NO_INDEPENDENT_CHECK（valid=false）。
+R5C2_BAD_ROUTE_YAML = """route: r5c2_bad
+version: 3
+title: R5c2 坏路线（有制作无检验）
+workspace_required: false
+steps:
+  - id: 制作
+    type: 制作
+    role: developer
+    on:
+      pass: done
+      fail: 制作
+"""
+
+# (chat_id, step, role_id, status, verdict, started_at, finished_at)
+# csR5C2_A → done 筛选 / step=专检 / role=inspector；csR5C2_B → failed 筛选（lost）/ step=巡检。
+R5C2_CHATS = [
+    ('csR5C2_A', '专检', 'inspector', 'done', 'pass',
+     '2026-11-11T12:00:00', '2026-11-11T12:03:00', [
+         (1, 'text', {'role': 'user', 'text': '执行专检'}),
+         (2, 'final', {'text': '专检通过，产物符合规范。', 'evidence': ['spec.md#L9']}),
+     ]),
+    ('csR5C2_B', '巡检', 'system', 'lost', None,
+     '2026-11-11T12:10:00', '', [
+         (1, 'text', {'role': 'user', 'text': '执行巡检'}),
+     ]),
+]
+
 
 def _png_bytes(width=4, height=4, rgb=(13, 148, 136)):
     """生成一张最小可用的 PNG（RGB，纯色），不依赖外部文件。"""
@@ -286,9 +315,11 @@ def main():
     os.makedirs(workspace, exist_ok=True)
 
     created = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0,
-               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0}
+               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0,
+               'routes': 0, 'r5c2_chats': 0}
     skipped = {'projects': 0, 'tickets': 0, 'manual_chats': 0, 'articles': 0, 'wiki_pages': 0,
-               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0}
+               'images': 0, 'todos': 0, 'demands': 0, 'automations': 0, 'memories': 0,
+               'routes': 0, 'r5c2_chats': 0}
 
     # ── 1) 项目：按 name upsert（save_project 自身幂等，但先查避免反复写）──
     existing_projects = {p.get('name') for p in (_data(http_json(svc + '/api/traveler/projects')) or [])}
@@ -468,6 +499,42 @@ def main():
                      R4A_TS[:-2] + '%02d' % seq))
         con.commit()
         con.close()
+
+    # ── 3.7) R5c2 坏路线（A3）：写一条「有制作无检验」的坏路线进 routes/ ──
+    routes_dir = os.path.join(svc_home, 'routes')
+    os.makedirs(routes_dir, exist_ok=True)
+    bad_route_path = os.path.join(routes_dir, 'r5c2_bad.yaml')
+    if os.path.isfile(bad_route_path):
+        skipped['routes'] += 1
+    else:
+        with open(bad_route_path, 'w', encoding='utf-8') as f:
+            f.write(R5C2_BAD_ROUTE_YAML)
+        created['routes'] += 1
+
+    # ── 3.8) R5c2 两条会话（A5）：手工（ticket_id=NULL）直插 sqlite，不同 status/step ──
+    con = sqlite3.connect(db_path, timeout=10)
+    for cid, step, role_id, status, verdict, started, finished, events in R5C2_CHATS:
+        row = con.execute(
+            'SELECT id FROM traveler_chat WHERE id=?', (cid,)).fetchone()
+        if row is not None:
+            skipped['r5c2_chats'] += 1
+            continue
+        project = 'alpha' if cid == 'csR5C2_A' else 'beta'
+        con.execute(
+            'INSERT INTO traveler_chat'
+            ' (id, ticket_id, project, step, role_id, status, verdict,'
+            '  started_at, finished_at, tokens_in, tokens_out)'
+            ' VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (cid, project, step, role_id, status, verdict, started, finished, 64, 32))
+        for seq, etype, payload in events:
+            con.execute(
+                'INSERT OR REPLACE INTO traveler_event (chat_id, seq, type, payload, ts)'
+                ' VALUES (?,?,?,?,?)',
+                (cid, seq, etype, json.dumps(payload, ensure_ascii=False),
+                 '2026-11-11T12:%02d:%02d' % (seq, seq)))
+        created['r5c2_chats'] += 1
+    con.commit()
+    con.close()
 
     # ── 4) 文章：写入 ARTICLE_PATH 的 .md（文件型，按文件名幂等）──
     init = _data(http_json(plw + '/api/article/init-paths', {}))

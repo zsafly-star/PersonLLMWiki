@@ -2,8 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { PagePlaceholder, Shell } from '@/components/shell'
 import ArticlePage from '@/pages/article'
 import ChatPage from '@/pages/chat'
+import ChatsPage from '@/pages/chats'
 import PicturePage from '@/pages/picture'
 import RolesPage from '@/pages/roles'
+import RoutesPage from '@/pages/routes'
 import RunPage from '@/pages/run'
 import SchedulerPage from '@/pages/scheduler'
 import SettingsPage from '@/pages/settings'
@@ -23,6 +25,8 @@ export default function App() {
           <Route path="todo" element={<TodoPage />} />
           <Route path="run" element={<RunPage />} />
           <Route path="chat/:chatId" element={<ChatPage />} />
+          <Route path="routes" element={<RoutesPage />} />
+          <Route path="chats" element={<ChatsPage />} />
           <Route path="scheduler" element={<SchedulerPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<PagePlaceholder title="页面不存在" />} />
