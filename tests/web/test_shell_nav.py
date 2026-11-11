@@ -6,6 +6,8 @@
 - R1.4/R1.5：shell-nav.js 源级检查（frag=1、/shell?page= pushState、popstate、滚动、报错捕获）
 - A14（复核新增）：customConfirm/customAlert/showToast 单一实现 dialog.js，
   壳与非 frag 整页都引；frag 片段不带（由壳文档作用域提供）
+
+v1.7.0 R5b：frag/非 frag 断言随页面下线改判为 302 + Location（见 TestFragMarkers/TestDialogGlobals）。
 """
 import re
 
@@ -38,37 +40,29 @@ class TestRailOrder:
 
 
 class TestFragMarkers:
-    """A3 修订版（§13.1）：PLW 侧 frag=1 与非 frag 的互斥断言。"""
+    """v1.7.0 R5b：frag=1 随页面下线（/article /wiki /todo /settings 均 302 到 /app/*）。
 
-    def test_frag_output_is_fragment(self, client_full):
+    原 A3 frag/非 frag 互斥断言改判为 302 + Location（保强度）；frag 分支本身在步5
+    收敛 base.html 时移除。改判记录见 task/v1.7.0.md §19.3。
+    """
+
+    def test_article_frag_redirects_to_app(self, client_full):
         resp = client_full.get('/article?frag=1')
-        assert resp.status_code == 200
-        html = resp.get_data(as_text=True)
-        # 五禁：frame 标记 / DOCTYPE / html / body / class="aside
-        for bad in ('<!--frame-->', '<!DOCTYPE', '<!doctype', '<html', '<body',
-                    'class="aside'):
-            assert bad not in html, f'frag 泄漏外壳标记：{bad}'
-        # 必含页面独有文本（article 页根容器类）
-        assert 'article-main-view' in html
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/app/article')
 
-    def test_full_output_has_frame_marker(self, client_full):
+    def test_article_full_redirects_to_app(self, client_full):
         resp = client_full.get('/article')
-        assert resp.status_code == 200
-        html = resp.get_data(as_text=True)
-        assert '<!--frame-->' in html
-        # 五必含：frame 注释 / DOCTYPE / html / body / class="aside
-        for need in ('<!DOCTYPE', '<html', '<body', 'class="aside'):
-            assert need in html, f'整页缺少 {need}'
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/app/article')
 
-    def test_other_pages_frag_clean(self, client_full):
-        """/wiki、/todo、/settings 的 frag 同样干净且各有独有文本。"""
-        cases = {'/wiki': 'wiki', '/todo': 'todo', '/settings': 'settings'}
-        for path, marker in cases.items():
-            html = client_full.get(path + '?frag=1').get_data(as_text=True)
-            for bad in ('<!--frame-->', '<!DOCTYPE', '<!doctype', '<html', '<body',
-                        'class="aside'):
-                assert bad not in html, f'{path} frag 泄漏：{bad}'
-            assert marker in html, f'{path} frag 缺少页面内容'
+    def test_other_pages_frag_redirects_to_app(self, client_full):
+        """原 /wiki、/todo、/settings 的 frag 均 302 到对应 /app/*。"""
+        cases = {'/wiki': '/app/wiki', '/todo': '/app/todo', '/settings': '/app/settings'}
+        for path, target in cases.items():
+            resp = client_full.get(path + '?frag=1')
+            assert resp.status_code == 302, f'{path} 应 302'
+            assert resp.headers['Location'].endswith(target), f'{path} 应跳 {target}'
 
 
 class _FakeUpstream:
@@ -203,20 +197,22 @@ class TestDialogGlobals:
         assert 'custom-confirm-overlay' in css and 'toast-tip' in css
 
     def test_shell_and_base_share_single_copy(self, client_full):
-        """壳与整页引同一份 dialog.js；两侧都不再内联定义（消两处拷贝）。"""
+        """壳与整页引同一份 dialog.js；两侧都不再内联定义（消两处拷贝）。
+
+        v1.7.0 R5b：/wiki 已下线，整页样例改取保留页 /memory。
+        """
         shell = client_full.get('/shell').get_data(as_text=True)
-        full = client_full.get('/wiki').get_data(as_text=True)
+        full = client_full.get('/memory').get_data(as_text=True)
         for html, name in ((shell, '壳'), (full, '整页')):
             assert 'js/dialog.js' in html, f'{name} 未引 dialog.js'
             assert 'css/dialog.css' in html, f'{name} 未引 dialog.css'
             assert 'function customConfirm(' not in html, f'{name} 仍有内联定义'
 
     def test_frag_fragment_keeps_calls_without_definition(self, client_full):
-        """frag 片段：调用点仍在（wiki 拒绝候选知识等 9+ 处），定义不进片段。"""
-        html = client_full.get('/wiki?frag=1').get_data(as_text=True)
-        assert 'customConfirm(' in html, 'wiki frag 丢失调用点'
-        assert 'function customConfirm(' not in html, 'frag 不该带定义'
-        assert 'js/dialog.js' not in html, 'frag 不该引 dialog.js（壳已提供）'
+        """v1.7.0 R5b：/wiki 已下线，frag 片段不再输出，改判为 302 → /app/wiki。"""
+        resp = client_full.get('/wiki?frag=1')
+        assert resp.status_code == 302
+        assert resp.headers['Location'].endswith('/app/wiki')
 
 
 class TestShellNavSource:

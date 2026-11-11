@@ -84,21 +84,21 @@ def app_full(tmp_path, monkeypatch):
     app.register_blueprint(memory_bp)
     app.register_blueprint(traveler_bp)
 
-    # `/` → `/shell` 的 302 住在 app 层（src/app.py，v1.3.0 R1.6），
+    # `/` → `/app` 的 302 住在 app 层（src/app.py，v1.7.0 R5b），
     # 不属于任何 blueprint；此处镜像注册同一行为
-    from flask import redirect, url_for
+    from flask import redirect
 
     @app.route('/')
     def index():  # noqa: D401 - 与 src/app.py 的 index 同构
-        return redirect(url_for('agent.shell'))
+        return redirect('/app', code=302)
 
-    # `/home` → `/wiki` 的 302 同样住在 app 层（v1.3.0 R2.5，原工作台退役），
+    # `/home` → `/app/wiki` 的 302 同样住在 app 层（v1.3.0 R2.5 退役，R5b 改目标），
     # 同样用变量拼接注册（与 src/app.py 同一写法，见 A4 注释）
     _legacy_home = 'home'
 
     @app.route('/' + _legacy_home)
     def legacy_home():  # noqa: D401 - 与 src/app.py 的 legacy_home 同构
-        return redirect('/wiki')
+        return redirect('/app/wiki', code=302)
 
     with app.app_context():
         # blueprint 模块 import 时已注册各自 model，create_all 建全量表
