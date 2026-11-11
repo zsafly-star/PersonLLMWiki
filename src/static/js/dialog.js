@@ -3,8 +3,8 @@
  *
  * 被 base.html（整页）与 shell.html（壳，frag 片段注入的页面脚本在壳文档
  * 作用域执行）同时引用；配套样式见 static/css/dialog.css。
- * 依赖方：wiki / automation / shared / settings / memory 等页面模板
- * 与 static/js/modules/memory.js（见各处「依赖全局」注释）。
+ * 依赖方：wiki / automation / shared / settings 等页面模板
+ * （见各处「依赖全局」注释）。
  */
 
 /**
