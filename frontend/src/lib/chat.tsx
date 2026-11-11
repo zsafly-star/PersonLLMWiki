@@ -114,6 +114,13 @@ export function useEventPolling(
   return { events, loading, error }
 }
 
+// 事件时间戳（O30：打印稿含时间戳）。ts 形如 '2026-11-11T11:00:01'，取时分秒；容错完整 ISO。
+export function formatEventTs(ts?: string): string {
+  if (!ts) return ''
+  const t = ts.includes('T') ? ts.split('T')[1] : ts
+  return t ? t.slice(0, 8) : ''
+}
+
 export function ChatEventRow({
   ev,
   testIdPrefix = 'run-event',
@@ -122,11 +129,18 @@ export function ChatEventRow({
   testIdPrefix?: string
 }) {
   const p = ev.payload ?? {}
+  const ts = formatEventTs(ev.ts)
   if (ev.type === 'text') {
     const role = String(p.role ?? 'assistant')
     const text = String(p.text ?? '')
     return (
       <div data-testid={`${testIdPrefix}-${ev.seq}`} className="mb-2 flex gap-2">
+        <time
+          data-testid={`event-time-${ev.seq}`}
+          className="w-16 shrink-0 text-xs text-muted-foreground"
+        >
+          {ts}
+        </time>
         <span className="w-16 shrink-0 text-xs font-medium text-muted-foreground">
           {role}
         </span>
@@ -137,6 +151,12 @@ export function ChatEventRow({
   if (ev.type === 'final') {
     return (
       <div data-testid={`${testIdPrefix}-${ev.seq}`} className="mb-2 flex gap-2">
+        <time
+          data-testid={`event-time-${ev.seq}`}
+          className="w-16 shrink-0 text-xs text-muted-foreground"
+        >
+          {ts}
+        </time>
         <Badge variant="secondary" className="h-5 shrink-0">
           结论
         </Badge>
@@ -153,9 +173,17 @@ export function ChatEventRow({
   return (
     <div
       data-testid={`${testIdPrefix}-${ev.seq}`}
-      className="mb-1 text-xs text-muted-foreground"
+      className="mb-1 flex gap-2 text-xs text-muted-foreground"
     >
-      [{ev.type}] {label}
+      <time
+        data-testid={`event-time-${ev.seq}`}
+        className="w-16 shrink-0 text-xs text-muted-foreground"
+      >
+        {ts}
+      </time>
+      <span>
+        [{ev.type}] {label}
+      </span>
     </div>
   )
 }

@@ -544,3 +544,132 @@ export function fetchTicketSummary(ticketId: string): Promise<TicketSummary> {
     `/api/traveler/tickets/${encodeURIComponent(ticketId)}/summary`
   )
 }
+
+// ── 设置契约类型（v1.7.0 R5a，见 contract/api.md §1.9 实测发现）──
+
+export interface VersionInfo {
+  current: string
+  python_version: string
+  python_path: string
+  mode: string
+  versions_url: string
+  can_online_update: boolean
+  dependencies: Record<string, boolean>
+  disk: { total_mb: number; free_mb: number } | null
+  data_writable: boolean | null
+  project_root: string
+  mcp_services: { name: string; has_config: boolean }[]
+}
+
+export interface PathInfo {
+  resource_path: string
+  data_dir: string
+  instance_path: string
+  mcp_dir: string
+  skills_dir: string
+}
+
+export interface LlmProviders {
+  providers: string[]
+  models: Record<string, string[]>
+}
+
+export interface LlmConfig {
+  id: number
+  provider: string
+  name: string
+  api_key: string
+  base_url: string
+  model: string
+  is_active: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface EmbeddingConfig {
+  id: number
+  api_key: string
+  base_url: string
+  model: string
+  is_active: boolean
+}
+
+export interface DshInfo {
+  config: Record<string, unknown>
+  status: Record<string, unknown>
+}
+
+export interface LlmTestResult {
+  success: boolean
+  message: string
+}
+
+export function fetchVersion(): Promise<VersionInfo> {
+  return apiGet<VersionInfo>('/api/settings/version')
+}
+
+export function fetchPath(): Promise<PathInfo> {
+  return apiGet<PathInfo>('/api/settings/path')
+}
+
+export function fetchLlmProviders(): Promise<LlmProviders> {
+  return apiGet<LlmProviders>('/api/llm/providers')
+}
+
+export function fetchLlmConfigs(): Promise<LlmConfig[]> {
+  return apiGet<LlmConfig[]>('/api/llm/configs')
+}
+
+export function createLlmConfig(body: {
+  provider: string
+  name: string
+  api_key: string
+  base_url: string
+  model: string
+  is_active: boolean
+}): Promise<LlmConfig> {
+  return apiPost<LlmConfig>('/api/llm/configs', body)
+}
+
+export function updateLlmConfig(
+  id: number,
+  body: Partial<{
+    provider: string
+    name: string
+    api_key: string
+    base_url: string
+    model: string
+    is_active: boolean
+  }>
+): Promise<LlmConfig> {
+  return apiPut<LlmConfig>(`/api/llm/configs/${id}`, body)
+}
+
+export function deleteLlmConfig(id: number): Promise<null> {
+  return apiDelete<null>(`/api/llm/configs/${id}`)
+}
+
+export function testLlmConfig(id: number): Promise<LlmTestResult> {
+  return apiPost<LlmTestResult>(`/api/llm/configs/${id}/test`)
+}
+
+export function fetchEmbeddingConfig(): Promise<EmbeddingConfig | null> {
+  return apiGet<EmbeddingConfig | null>('/api/embedding/config')
+}
+
+export function saveEmbeddingConfig(body: {
+  api_key: string
+  base_url: string
+  model: string
+  is_active: boolean
+}): Promise<EmbeddingConfig> {
+  return apiPost<EmbeddingConfig>('/api/embedding/config', body)
+}
+
+export function testEmbedding(): Promise<LlmTestResult> {
+  return apiPost<LlmTestResult>('/api/embedding/test')
+}
+
+export function fetchDsh(): Promise<DshInfo> {
+  return apiGet<DshInfo>('/api/settings/dsh')
+}

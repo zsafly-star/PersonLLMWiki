@@ -231,31 +231,24 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
 | `GET /settings` | 页面渲染（`active_view=settings`） | — |
-| `GET /api/settings/profile` | → `data`：个人信息 | — |
-| `POST /api/settings/profile` | 更新个人信息 | 400 |
-| `GET /api/llm/providers` | → `data[]`：供应商 | — |
-| `GET /api/llm/configs` | → `data[]`：`id`、`name`、`provider` | — |
-| `POST /api/llm/configs` | 新建 | 400 |
-| `PUT /api/llm/configs/<id>` | 更新 | 404 |
-| `DELETE /api/llm/configs/<id>` | 删除 | 404 |
-| `POST /api/llm/configs/<id>/test` | → 测试连通 | 404 |
-| `GET /api/embedding/config` | → 向量配置 | — |
-| `POST /api/embedding/config` | 更新 | 400 |
-| `POST /api/embedding/test` | → 测试 | 400 |
-| `GET /api/settings/version` | → `data.version` | — |
-| `GET /api/settings/path` | → `data.path` | — |
-| `POST /api/settings/path` | 迁移数据路径 | 400 |
-| `POST /api/settings/upgrade/check` | → 检查更新 | — |
-| `POST /api/settings/upgrade/apply` | → 应用更新 | 400 |
-| `POST /api/settings/upgrade/download-setup` | → 下载安装包 | 400 |
-| `GET /api/settings/upgrade/download-progress` | → `data.progress` | — |
-| `POST /api/settings/upgrade/launch-installer` | → 启动安装器 | 400 |
-| `GET /api/settings/dsh` | → `data`：DSH 配置 | — |
-| `POST /api/settings/dsh` | 更新 DSH 配置 | 400 |
-| `POST /api/settings/dsh/start` | → 启动 DSH | 400 |
-| `POST /api/settings/dsh/stop` | → 停止 DSH | 400 |
-| `POST /api/settings/dsh/check` | → 检查 DSH | 400 |
-| `POST /api/settings/dsh/install-plugin` | → 安装插件 | 400 |
+| `GET /api/settings/version` | → `data.current`、`data.python_version`、`data.mode`、`data.dependencies{}`、`data.disk{}`、`data.data_writable`、`data.project_root`、`data.mcp_services[]` | — |
+| `GET /api/settings/path` | → `data.resource_path`、`data.data_dir`、`data.instance_path`、`data.mcp_dir`、`data.skills_dir` | — |
+| `GET /api/settings/dsh` | → `data.config{}`、`data.status{}`（`status.status/version/running`） | — |
+| `GET /api/llm/providers` | → `data.providers[]`、`data.models{}` | — |
+| `GET /api/llm/configs` | → `data[]`：`id/provider/name/api_key(脱敏)/base_url/model/is_active/created_at/updated_at` | — |
+| `POST /api/llm/configs` | `{provider,name,api_key,base_url,model,is_active}` → 新建（`provider` 必填） | 400 |
+| `PUT /api/llm/configs/<id>` | 部分字段更新（`api_key` 空串不覆盖） | 404 |
+| `DELETE /api/llm/configs/<id>` | → 删除 | 404 |
+| `POST /api/llm/configs/<id>/test` | → `data.success`、`data.message`（失败走 `error_response`，`code!=200`） | 404 |
+| `GET /api/embedding/config` | → `data`（`id/api_key(脱敏)/base_url/model/is_active`）或 `null` | — |
+| `POST /api/embedding/config` | `{api_key,base_url,model,is_active}` → 单例 upsert（`api_key` 空串不覆盖） | 400 |
+| `POST /api/embedding/test` | → `data.success`、`data.message`（失败 `code!=200`） | 400 |
+
+> **实测发现（R5a，`src/modules/settings/routes.py` + `src/common/{llm,llm_config,embedding_config,dsh_bridge}.py` 实核）**：
+> 1. `GET /api/settings/version` 的关键字段是 **`data.current`**（非 `data.version`）；`GET /api/settings/path` 是 **`data.resource_path` + `data.data_dir/instance_path/mcp_dir/skills_dir`**（非单一 `data.path`）。
+> 2. LLM/向量配置是**两套**：LLM 为多行表 `llm_provider_config`（`provider ∈ {openai,claude,gemini,ollama}`，`to_dict` 对 `api_key` 脱敏为 `前2+****+后4`）；向量为单例 `embedding_config`。
+> 3. `POST .../configs` 的 `provider` 必填（缺省返回 `400 [LLM_CONFIG_INVALID]`）；`POST .../configs/<id>/test` 与 `POST /api/embedding/test` 在连通失败时走 `error_response`（`code` 非 200，前端以 `code` 判成败并展示 `message`）。
+> 4. **四类危险动作 R5a 前端不做入口**（后端保留，仅供 R5b 决策是否下线）：`upgrade/apply`、`upgrade/launch-installer`、`dsh/start`+`dsh/stop`、`dsh/install-plugin`。前端 `settings.tsx` 源码不得出现这四类字符串（§18.5 A6）。
 
 ---
 

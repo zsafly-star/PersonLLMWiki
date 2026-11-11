@@ -6,6 +6,7 @@ import PicturePage from '@/pages/picture'
 import RolesPage from '@/pages/roles'
 import RunPage from '@/pages/run'
 import SchedulerPage from '@/pages/scheduler'
+import SettingsPage from '@/pages/settings'
 import TodoPage from '@/pages/todo'
 import WikiPage from '@/pages/wiki'
 
@@ -23,7 +24,7 @@ export default function App() {
           <Route path="run" element={<RunPage />} />
           <Route path="chat/:chatId" element={<ChatPage />} />
           <Route path="scheduler" element={<SchedulerPage />} />
-          <Route path="settings" element={<PagePlaceholder title="设置" />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<PagePlaceholder title="页面不存在" />} />
         </Route>
       </Routes>
