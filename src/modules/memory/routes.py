@@ -10,7 +10,7 @@ REST：
 import os
 import time
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, redirect, request
 
 from common.response import success_response, error_response
 from modules.memory import storage
@@ -20,7 +20,8 @@ memory_bp = Blueprint('memory', __name__, template_folder='templates')
 
 @memory_bp.route('/memory')
 def memory_page():
-    return render_template('memory.html', active_view='memory')
+    """v1.7.0 R5c-1：/memory 页面下线，302 → /app/wiki（记忆在 SPA 知识库内）。"""
+    return redirect('/app/wiki', code=302)
 
 
 @memory_bp.route('/api/memory/list', methods=['GET'])

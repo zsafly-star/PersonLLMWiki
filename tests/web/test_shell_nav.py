@@ -199,10 +199,10 @@ class TestDialogGlobals:
     def test_shell_and_base_share_single_copy(self, client_full):
         """壳与整页引同一份 dialog.js；两侧都不再内联定义（消两处拷贝）。
 
-        v1.7.0 R5b：/wiki 已下线，整页样例改取保留页 /memory。
+        v1.7.0 R5c-1：/memory 已下线，整页样例改取保留页 /shared。
         """
         shell = client_full.get('/shell').get_data(as_text=True)
-        full = client_full.get('/memory').get_data(as_text=True)
+        full = client_full.get('/shared').get_data(as_text=True)
         for html, name in ((shell, '壳'), (full, '整页')):
             assert 'js/dialog.js' in html, f'{name} 未引 dialog.js'
             assert 'css/dialog.css' in html, f'{name} 未引 dialog.css'

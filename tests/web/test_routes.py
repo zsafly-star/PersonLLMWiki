@@ -13,11 +13,12 @@ WIKI_NAV = ['/wiki', '/memory', '/article', '/picture']
 # v1.4.2 R3.1 移除侧栏「工单」项，作业组仅 待办/自动化/共享中心 3 项
 OPS_NAV = ['/todo', '/automation', '/shared']
 
-# v1.7.0 R5b：6 个已覆盖页下线，302 → SPA 对应路由（/automation 映射 /app/scheduler）
+# v1.7.0 R5b+R5c-1：7 个已覆盖页下线，302 → SPA 对应路由（/automation 映射 /app/scheduler）
 DOWNLINE = {
     '/article': '/app/article',
     '/picture': '/app/picture',
     '/wiki': '/app/wiki',
+    '/memory': '/app/wiki',
     '/todo': '/app/todo',
     '/automation': '/app/scheduler',
     '/settings': '/app/settings',
@@ -54,9 +55,9 @@ class TestRootAndLegacy:
 
 
 class TestPageRoutesReachable:
-    @pytest.mark.parametrize('path', ['/shell', '/shared', '/memory'])
+    @pytest.mark.parametrize('path', ['/shell', '/shared'])
     def test_page_renders_200(self, client_full, path):
-        """v1.7.0 R5b：仅保留页（/shell /shared /memory）仍 200。"""
+        """v1.7.0 R5c-1：仅保留页（/shell /shared）仍 200。"""
         resp = client_full.get(path)
         assert resp.status_code == 200, f'{path} 应 200，实际 {resp.status_code}'
         assert b'<!DOCTYPE html>' in resp.data or b'<!doctype html>' in resp.data
@@ -206,8 +207,8 @@ class TestSchedulerApiOwnership:
 class TestSidebarGroups:
     """A3：侧栏随段分治（D13）正反两向——"必不含"那一半才是真判据。
 
-    v1.7.0 R5b：/wiki /article /picture /todo /automation /settings 已 302 到 /app/*，
-    这些页不再渲染侧栏；仍渲染侧栏的保留页只有 /memory（知识组）与 /shared（作业组）。
+    v1.7.0 R5c-1：/memory 也已 302 到 /app/wiki，知识组侧栏不再有任何渲染页；
+    仍渲染侧栏的保留页只剩 /shared（作业组）。
     因此已下线页只断言 302 + Location，保留页才断言侧栏内容。
     """
 
@@ -247,7 +248,7 @@ class TestSidebarGroups:
 
     def test_sidebar_has_no_group_title(self, client_full):
         """D13：不出现分组标题文字。"""
-        html = client_full.get('/memory').get_data(as_text=True)
+        html = client_full.get('/shared').get_data(as_text=True)
         for word in ['知识组', '效率组', '作业组', '工作组']:
             assert word not in html
 
