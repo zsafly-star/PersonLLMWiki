@@ -1,7 +1,5 @@
-{# v1.6.0 P1 R1.2/D3：frag=1 只输出内容块（content+scripts），供壳注入 #pane；
-   非 frag 外壳第一个字节是 <!--frame-->（§13.1 防正则取巧标记）。 #}
-{%- set frag = request.args.get('frag') == '1' -%}
-{%- if frag %}{{ self.content() }}{{ self.scripts() }}{% else %}<!--frame-->
+{# v1.7.0 R5b：片段模式与外壳哨兵标记已随 6 页下线移除；
+   memory/shared/shell 只渲染整页（不再有片段模式）。 #}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -115,7 +113,7 @@
     <script src="{{ url_for('static', filename='js/index.js') }}"></script>
     <script src="{{ url_for('static', filename='js/utils/md.js') }}"></script>
 
-    {# v1.6.0 P1 复核 R1.1：全局对话框抽出单一实现（frag 片段不带 body 内联脚本，
+    {# v1.6.0 P1 复核 R1.1：全局对话框抽出单一实现（片段模式不带 body 内联脚本，
        壳侧 shell.html 引同一份；customConfirm/customAlert/showToast 在此定义）。 #}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dialog.css') }}">
     <script src="{{ url_for('static', filename='js/dialog.js') }}"></script>
@@ -242,4 +240,3 @@
     </script>
 </body>
 </html>
-{% endif %}
