@@ -2,27 +2,37 @@ import { expect, test } from '@playwright/test'
 
 // v1.7.0 R3a · 只读工单看板 + 详情（判据 A1-A6/A9，§15.5）。写操作在 R3b 才接入。
 
-test('A1 · 看板：3 条工单出现，每行带标题与阶段徽章', async ({ page }) => {
+test('A1 · 看板：工单出现，每行带标题与阶段徽章', async ({ page }) => {
   await page.goto('/app/run')
   await expect(page.getByTestId('run-list')).toBeVisible()
 
+  // 3 条 R0 + 5 条 R3b（§16.3.5 工厂扩展，含待人工空选项）
   const rows = page.locator('[data-testid^="ticket-"]')
-  await expect(rows).toHaveCount(3)
+  await expect(rows).toHaveCount(8)
 
-  for (const title of ['工单-A（R0 造数）', '工单-B（R0 造数）', '工单-C（R0 造数）']) {
+  for (const title of [
+    '工单-A（R0 造数）',
+    '工单-B（R0 造数）',
+    '工单-C（R0 造数）',
+    'R3b 待启动',
+    'R3b 执行中',
+    'R3b 待人工',
+    'R3b 待人工（无选项）',
+    'R3b 已收口',
+  ]) {
     await expect(page.getByTestId('run-list')).toContainText(title)
   }
-  // 三条都处于「排队中」阶段
   await expect(page.getByTestId('run-list')).toContainText('排队中')
 })
 
 test('A2 · 阶段芯片：点「排队中」过滤后行数 = 服务端 ?stage=queued 条数', async ({ page }) => {
   await page.goto('/app/run')
-  await page.getByTestId('run-chip-queued').click()
-  await expect(page.locator('[data-testid^="ticket-"]')).toHaveCount(3)
 
   const resp = await (await page.request.get('/api/traveler/tickets?stage=queued')).json()
-  expect(resp.data.items.length).toBe(3)
+  const queuedCount = resp.data.items.length as number
+
+  await page.getByTestId('run-chip-queued').click()
+  await expect(page.locator('[data-testid^="ticket-"]')).toHaveCount(queuedCount)
 })
 
 test('A6 · 空状态：过滤到造数不含的阶段 → 「暂无工单」', async ({ page }) => {
@@ -51,7 +61,7 @@ test('A3/A5 · 详情：工序轨道节点数 = plan_path 长度，字段渲染'
   await expect(page.locator('[data-testid="run-track-node"]')).toHaveCount(5)
 })
 
-test('A4/A9 · 纯只读 + 深链刷新恢复同一工单', async ({ page }) => {
+test('A4/A9 · 已收口工单无写按钮 + 深链刷新恢复同一工单', async ({ page }) => {
   const writes: string[] = []
   page.on('request', (req) => {
     if (
@@ -63,13 +73,14 @@ test('A4/A9 · 纯只读 + 深链刷新恢复同一工单', async ({ page }) => 
   })
 
   const resp = await (await page.request.get('/api/traveler/tickets?limit=200')).json()
-  const items = resp.data.items as { id: string }[]
-  const firstId = items[0].id
+  const items = resp.data.items as { id: string; stage: string }[]
+  const closed = items.find((i) => i.stage === 'closed')
+  expect(closed).toBeTruthy()
 
-  await page.goto(`/app/run?ticket=${encodeURIComponent(firstId)}`)
+  await page.goto(`/app/run?ticket=${encodeURIComponent(closed!.id)}`)
   await expect(page.getByTestId('run-detail-title')).toBeVisible()
 
-  // 无任何写操作按钮（启动/继续/取消/免除/判定）
+  // 已收口工单：无任何写操作按钮（启动/继续/取消/免除/判定）
   await expect(
     page.getByRole('button', { name: /开始执行|继续|取消|免除|通过|退回/ }),
   ).toHaveCount(0)

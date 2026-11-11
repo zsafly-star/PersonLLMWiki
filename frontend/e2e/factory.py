@@ -14,6 +14,7 @@
 """
 import json
 import os
+import re
 import sqlite3
 import struct
 import sys
@@ -50,6 +51,18 @@ R2B_MEMORIES = [
     ('r2b-memory-a', 'note', 'R2b 记忆-A 正文：这是一条用于验收记忆 tab 的造数记忆。'),
     ('r2b-memory-b', 'note', 'R2b 记忆-B 正文：第二条造数记忆，带固定 slug 以便幂等。'),
 ]
+
+# ── R3b：四类工单（§16.3.5，名称固定，判据按键名查找）────────────
+# queued 待启动 / working 执行中 / person_answer 待人工 / closed 已收口
+R3B_EXEC_CHAT = 'csR3BEXEC'
+R3B_TICKETS = [
+    ('R3b 待启动', 'queued'),
+    ('R3b 执行中', 'working'),
+    ('R3b 待人工', 'person_answer'),
+    ('R3b 待人工（无选项）', 'person_answer_empty'),
+    ('R3b 已收口', 'closed'),
+]
+R3B_TS = '2026-11-11T10:00:00'
 
 
 def _png_bytes(width=4, height=4, rgb=(13, 148, 136)):
@@ -195,6 +208,30 @@ def _data(resp):
     return resp.get('data')
 
 
+def _patch_ticket_md(svc_home, tid, set_fields=None, replace_lines=None, insert_block=None):
+    """改工单 frontmatter（只碰新建工单，幂等由调用方按需求标题判重保证）。
+
+    set_fields: {key: yaml_scalar} 整行替换，缺键则插到闭合 --- 前；
+    replace_lines: {旧整行: 新块} 精确字符串替换（如 attention: [] → 多行列表）；
+    insert_block: 追加到 frontmatter 闭合 --- 前的多行 YAML 块。
+    """
+    tp = os.path.join(svc_home, 'tickets', tid + '.md')
+    with open(tp, 'r', encoding='utf-8') as f:
+        raw = f.read()
+    for key, value in (set_fields or {}).items():
+        pat = re.compile(r'(?m)^%s: .*$' % re.escape(key))
+        if pat.search(raw):
+            raw = pat.sub('%s: %s' % (key, value), raw, count=1)
+        else:
+            raw = raw.replace('\n---\n', '\n%s: %s\n---\n' % (key, value), 1)
+    for old, new in (replace_lines or {}).items():
+        raw = raw.replace(old, new, 1)
+    if insert_block:
+        raw = raw.replace('\n---\n', '\n' + insert_block + '\n---\n', 1)
+    with open(tp, 'w', encoding='utf-8') as f:
+        f.write(raw)
+
+
 def main():
     plw = os.environ.get('PLW_URL', 'http://127.0.0.1:18080').rstrip('/')
     svc = os.environ.get('TRAVELER_SVC_URL', 'http://127.0.0.1:18095').rstrip('/')
@@ -269,6 +306,92 @@ def main():
         skipped['manual_chats'] += 1
     con.commit()
     con.close()
+
+    # ── 3.5) R3b 四类工单（§16.3.5）：queued / working / person_answer / closed 各 ≥1 ──
+    # 只碰新建工单（按需求标题判重幂等）；执行中工单的会话/事件直插 sqlite，不真跑 DSH。
+    r3b_working_tid = None
+    for r3b_title, kind in R3B_TICKETS:
+        if r3b_title in existing_demands:
+            skipped['tickets'] += 1
+            continue
+        demand = _data(http_json(svc + '/api/traveler/demands',
+                                 {'title': r3b_title, 'body': 'R3b 造数'}))
+        ticket = _data(http_json(svc + '/api/traveler/tickets', {
+            'demand_id': demand['id'],
+            'route': 'bugfix_v5',
+            'workspace': workspace,
+            'route_mode': 'fixed',
+        }))
+        tid = ticket['id']
+        if kind == 'working':
+            r3b_working_tid = tid
+            _patch_ticket_md(svc_home, tid, {'current_step': '制作'}, insert_block=(
+                "assignment:\n"
+                "  id: as_r3b_exec\n"
+                "  chat_id: '" + R3B_EXEC_CHAT + "'\n"
+                "  state: running\n"
+                "  started_at: '" + R3B_TS + "'\n"
+                "  ended_at: ''\n"
+                "  end_reason: ''"
+            ))
+        elif kind == 'person_answer':
+            _patch_ticket_md(svc_home, tid, replace_lines={
+                'attention: []': (
+                    "attention:\n"
+                    "- id: att_r3b_human\n"
+                    "  step: 提出\n"
+                    "  kind: ask\n"
+                    "  question: 是否保留旧接口？\n"
+                    "  options: [保留, 删除]\n"
+                    "  asked_by: mcp\n"
+                    "  asked_at: '" + R3B_TS + "'\n"
+                    "  resolved_by: null\n"
+                    "  resolved_at: null"
+                )
+            })
+        elif kind == 'person_answer_empty':
+            _patch_ticket_md(svc_home, tid, replace_lines={
+                'attention: []': (
+                    "attention:\n"
+                    "- id: att_r3b_human_empty\n"
+                    "  step: 提出\n"
+                    "  kind: ask\n"
+                    "  question: 是否继续推进？\n"
+                    "  options: []\n"
+                    "  asked_by: mcp\n"
+                    "  asked_at: '" + R3B_TS + "'\n"
+                    "  resolved_by: null\n"
+                    "  resolved_at: null"
+                )
+            })
+        elif kind == 'closed':
+            _patch_ticket_md(svc_home, tid, {
+                'status': 'verified',
+                'finished_at': "'" + R3B_TS + "'",
+            })
+        created['tickets'] += 1
+
+    if r3b_working_tid:
+        con = sqlite3.connect(db_path, timeout=10)
+        con.execute(
+            'INSERT OR REPLACE INTO traveler_chat'
+            ' (id, ticket_id, step, role_id, status, started_at, finished_at,'
+            '  tokens_in, tokens_out) VALUES (?,?,?,?,?,?,?,?,?)',
+            (R3B_EXEC_CHAT, r3b_working_tid, '制作', 'developer', 'running',
+             R3B_TS, '', 128, 64))
+        for seq, etype, payload in [
+            (1, 'text', {'role': 'user', 'text': '执行 制作'}),
+            (2, 'tool_call', {'name': 'edit_file', 'args': {'path': 'src/app.py'}}),
+            (3, 'tool_result', {'ok': True, 'output': '已写入 src/app.py'}),
+        ]:
+            con.execute(
+                'INSERT OR REPLACE INTO traveler_event (chat_id, seq, type, payload, ts)'
+                ' VALUES (?,?,?,?,?)',
+                (R3B_EXEC_CHAT, seq, etype,
+                 json.dumps(payload, ensure_ascii=False),
+                 R3B_TS[:-2] + '%02d' % seq))
+        con.commit()
+        con.close()
 
     # ── 4) 文章：写入 ARTICLE_PATH 的 .md（文件型，按文件名幂等）──
     init = _data(http_json(plw + '/api/article/init-paths', {}))

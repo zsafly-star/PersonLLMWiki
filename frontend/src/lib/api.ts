@@ -366,7 +366,7 @@ export interface TicketDetail {
   route: TicketRoute | null
   demand: TicketDemand | null
   chats: TicketChat[]
-  awaiting_human: unknown
+  awaiting_human: AwaitingHuman | null
   stage: string
   stage_label: string
   stage_since: string
@@ -382,4 +382,93 @@ export function fetchTickets(stage?: string): Promise<TicketList> {
 
 export function fetchTicketDetail(id: string): Promise<TicketDetail> {
   return apiGet<TicketDetail>(`/api/traveler/tickets/${encodeURIComponent(id)}`)
+}
+
+// ── R3b 写操作 + 事件流（v1.7.0，见 contract/api.md §2.3 与 §16.3）──
+
+export interface ChatEvent {
+  seq: number
+  type: string
+  payload: Record<string, unknown>
+  ts: string
+}
+
+export interface AwaitingHuman {
+  step: string
+  chat_id: string
+  verdict: string
+  since: string
+  attention_id: string
+  question: string
+  options: string[]
+}
+
+export interface TicketMessageAck {
+  chat_id: string
+  seq: number
+  job_id: string
+  queued: boolean
+}
+
+// 写操作返回后端落盘后的 ticket（message 例外：返回 {chat_id, seq, job_id, queued}）
+export function startTicket(id: string): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/start`
+  )
+}
+
+export function resumeTicket(id: string): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/resume`
+  )
+}
+
+export function cancelTicket(id: string): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/cancel`
+  )
+}
+
+export function skipTicketStep(
+  id: string,
+  step: string,
+  reason: string
+): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/step/${encodeURIComponent(step)}/skip`,
+    { reason }
+  )
+}
+
+export function decideTicketStep(
+  id: string,
+  step: string,
+  body: { action: string; reason?: string; target?: string; note?: string }
+): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/step/${encodeURIComponent(step)}/decide`,
+    body
+  )
+}
+
+export function sendTicketMessage(
+  id: string,
+  text: string
+): Promise<TicketMessageAck> {
+  return apiPost<TicketMessageAck>(
+    `/api/traveler/tickets/${encodeURIComponent(id)}/message`,
+    { text }
+  )
+}
+
+export function fetchChatEvents(
+  chatId: string,
+  afterSeq?: number,
+  limit = 100
+): Promise<ChatEvent[]> {
+  const q = new URLSearchParams({ limit: String(limit) })
+  if (afterSeq != null && afterSeq > 0) q.set('after_seq', String(afterSeq))
+  return apiGet<ChatEvent[]>(
+    `/api/traveler/chats/${encodeURIComponent(chatId)}/events?${q.toString()}`
+  )
 }

@@ -120,6 +120,66 @@ async function assertDemands(plwBase: string) {
   }
 }
 
+async function assertR3bTickets(plwBase: string) {
+  // §16.3.5 A0：四类工单各 ≥1 且 执行中 chats 非空（fail-fast，别在空数据上"通过"）
+  const resp = await fetchJson(`${plwBase}/api/traveler/tickets?limit=200`)
+  const items = (resp?.data?.items ?? []) as Array<{
+    id: string
+    title: string
+    stage: string
+  }>
+  const byTitle = new Map(items.map((t) => [t.title, t] as const))
+
+  const expectStages: Record<string, string[]> = {
+    'R3b 待启动': ['queued'],
+    'R3b 执行中': ['working', 'idle'],
+    'R3b 待人工': ['person_answer'],
+    'R3b 待人工（无选项）': ['person_answer'],
+    'R3b 已收口': ['closed'],
+  }
+  for (const [title, stages] of Object.entries(expectStages)) {
+    const t = byTitle.get(title)
+    if (!t) {
+      throw new Error(
+        `[e2e] 隔离断言失败：R3b 造数缺工单 "${title}"，现有=${JSON.stringify([...byTitle.keys()])}`,
+      )
+    }
+    if (!stages.includes(t.stage)) {
+      throw new Error(
+        `[e2e] 隔离断言失败：R3b 工单 "${title}" stage=${t.stage}，期望 ${stages.join('/')}`,
+      )
+    }
+  }
+
+  const exec = byTitle.get('R3b 执行中')!
+  const execDetail = await fetchJson(`${plwBase}/api/traveler/tickets/${exec.id}`)
+  const chats = execDetail?.data?.chats ?? []
+  if (!Array.isArray(chats) || chats.length === 0) {
+    throw new Error(
+      `[e2e] 隔离断言失败：R3b 执行中 工单 chats 为空，期望 ≥1`,
+    )
+  }
+
+  const human = byTitle.get('R3b 待人工')!
+  const humanDetail = await fetchJson(`${plwBase}/api/traveler/tickets/${human.id}`)
+  const awaiting = humanDetail?.data?.awaiting_human
+  if (!awaiting || typeof awaiting.question !== 'string' || !Array.isArray(awaiting.options) || awaiting.options.length === 0) {
+    throw new Error(
+      `[e2e] 隔离断言失败：R3b 待人工 工单 awaiting_human 缺 question/options，实际=${JSON.stringify(awaiting)}`,
+    )
+  }
+
+  // A5 需要 options 为空的 person_answer（走「通过/退回」而非逐项一键判定）
+  const humanEmpty = byTitle.get('R3b 待人工（无选项）')!
+  const humanEmptyDetail = await fetchJson(`${plwBase}/api/traveler/tickets/${humanEmpty.id}`)
+  const awaitingEmpty = humanEmptyDetail?.data?.awaiting_human
+  if (!awaitingEmpty || typeof awaitingEmpty.question !== 'string' || !Array.isArray(awaitingEmpty.options) || awaitingEmpty.options.length !== 0) {
+    throw new Error(
+      `[e2e] 隔离断言失败：R3b 待人工（无选项） awaiting_human.options 应为空数组，实际=${JSON.stringify(awaitingEmpty)}`,
+    )
+  }
+}
+
 function spawnServer(
   cmd: string,
   args: string[],
@@ -220,6 +280,10 @@ export default async function globalSetup() {
   await assertTodos(`http://127.0.0.1:${PLW_PORT}`)
   await assertAutomation(`http://127.0.0.1:${PLW_PORT}`)
   await assertDemands(`http://127.0.0.1:${PLW_PORT}`)
+
+  // R3b §16.3.5 A0 fail-fast：四类工单（待启动/执行中/待人工/已收口）各 ≥1 且执行中 chats 非空
+  console.log('[e2e] 隔离断言：R3b 四类工单 ...')
+  await assertR3bTickets(`http://127.0.0.1:${PLW_PORT}`)
 
   console.log('[e2e] 服务 + 造数完成，开始跑样例')
 }
