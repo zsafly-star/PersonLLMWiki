@@ -2,17 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ChatEventRow, chatStatusLabel, useEventPolling } from '@/lib/chat'
 import {
   cancelTicket,
   decideTicketStep,
-  fetchChatEvents,
   fetchTicketDetail,
   fetchTickets,
   resumeTicket,
   sendTicketMessage,
   skipTicketStep,
   startTicket,
-  type ChatEvent,
   type TicketDetail,
   type TicketRow,
 } from '@/lib/api'
@@ -217,8 +216,6 @@ const STEP_FLAG: Record<string, string> = {
   need_human: '需人工',
 }
 
-const TERMINAL_CHAT = new Set(['done', 'failed', 'interrupted'])
-
 function stepSignatures(ticket: TicketMeta | undefined, step: string): Signature[] {
   return (ticket?.signatures ?? []).filter((s) => s.step === step)
 }
@@ -232,163 +229,6 @@ function stepState(ticket: TicketMeta | undefined, step: string): string {
   if (last && last.kind === 'need_human') return 'need_human'
   if (ticket?.current_step === step) return 'current'
   return 'todo'
-}
-
-function chatStatusLabel(c: { verdict?: string; status?: string }): string {
-  if (c.verdict === 'pass') return '通过'
-  if (c.verdict === 'fail') return '未通过'
-  if (c.verdict === 'rework') return '退回重做'
-  if (c.verdict === 'need_human') return '需人工'
-  if (c.status === 'running') return '运行中'
-  if (c.status === 'pending') return '未开始'
-  if (c.status === 'interrupted') return '已中断'
-  return c.status || '—'
-}
-
-// §16.7 Q23：单一 timer + 隐藏暂停 + 退避 2s→4s→8s + 终态停止
-function useEventPolling(
-  chatId: string | null,
-  chatStatus: string | undefined,
-  stage: string | undefined,
-) {
-  const [events, setEvents] = useState<ChatEvent[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const maxSeqRef = useRef(0)
-  const backoffRef = useRef(2000)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const eventsRef = useRef<ChatEvent[]>([])
-
-  useEffect(() => {
-    setEvents([])
-    setError(null)
-    setLoading(true)
-    eventsRef.current = []
-    maxSeqRef.current = 0
-    backoffRef.current = 2000
-
-    let cancelled = false
-
-    const clearTimer = () => {
-      if (timerRef.current != null) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-    }
-
-    const terminal =
-      !chatId || TERMINAL_CHAT.has(chatStatus ?? '') || stage === 'closed'
-
-    const isHidden = () => document.visibilityState === 'hidden'
-
-    function append(incoming: ChatEvent[]): boolean {
-      const bySeq = new Map(eventsRef.current.map((e) => [e.seq, e]))
-      let added = false
-      for (const ev of incoming) {
-        if (!bySeq.has(ev.seq)) {
-          bySeq.set(ev.seq, ev)
-          added = true
-        }
-      }
-      const merged = [...bySeq.values()].sort((a, b) => a.seq - b.seq)
-      eventsRef.current = merged
-      if (merged.length) maxSeqRef.current = merged[merged.length - 1].seq
-      setEvents(merged)
-      return added
-    }
-
-    async function tick() {
-      if (cancelled || isHidden()) return
-      if (!chatId) return
-      try {
-        const evs = await fetchChatEvents(chatId, maxSeqRef.current, 100)
-        if (cancelled || isHidden()) return
-        const added = append(evs)
-        backoffRef.current = added ? 2000 : Math.min(backoffRef.current * 2, 8000)
-        setLoading(false)
-        schedule(backoffRef.current)
-      } catch {
-        if (cancelled) return
-        setError('事件加载失败')
-        setLoading(false)
-        backoffRef.current = Math.min(backoffRef.current * 2, 8000)
-        schedule(backoffRef.current)
-      }
-    }
-
-    function schedule(delay: number) {
-      if (cancelled) return
-      clearTimer()
-      timerRef.current = setTimeout(() => {
-        void tick()
-      }, delay)
-    }
-
-    function onVisibility() {
-      if (document.visibilityState === 'visible') {
-        backoffRef.current = 2000
-        clearTimer()
-        void tick()
-      } else {
-        clearTimer()
-      }
-    }
-
-    if (terminal) {
-      setLoading(false)
-    } else {
-      void tick()
-      document.addEventListener('visibilitychange', onVisibility)
-    }
-
-    return () => {
-      cancelled = true
-      clearTimer()
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [chatId, chatStatus, stage])
-
-  return { events, loading, error }
-}
-
-function EventRow({ ev }: { ev: ChatEvent }) {
-  const p = ev.payload ?? {}
-  if (ev.type === 'text') {
-    const role = String(p.role ?? 'assistant')
-    const text = String(p.text ?? '')
-    return (
-      <div data-testid={`run-event-${ev.seq}`} className="mb-2 flex gap-2">
-        <span className="w-16 shrink-0 text-xs font-medium text-muted-foreground">
-          {role}
-        </span>
-        <span className="text-sm">{text}</span>
-      </div>
-    )
-  }
-  if (ev.type === 'final') {
-    return (
-      <div data-testid={`run-event-${ev.seq}`} className="mb-2 flex gap-2">
-        <Badge variant="secondary" className="h-5 shrink-0">
-          结论
-        </Badge>
-        <span className="text-sm">{String(p.text ?? p.summary ?? '')}</span>
-      </div>
-    )
-  }
-  const label =
-    ev.type === 'tool_call'
-      ? String(p.name ?? p.tool ?? '')
-      : ev.type === 'tool_result'
-        ? String(p.output ?? '')
-        : ''
-  return (
-    <div
-      data-testid={`run-event-${ev.seq}`}
-      className="mb-1 text-xs text-muted-foreground"
-    >
-      [{ev.type}] {label}
-    </div>
-  )
 }
 
 function TicketDetailView({ id }: { id: string }) {
@@ -799,7 +639,7 @@ function TicketDetailView({ id }: { id: string }) {
             ) : eventPoll.events.length === 0 ? (
               <p className="text-sm text-muted-foreground">暂无事件</p>
             ) : (
-              eventPoll.events.map((ev) => <EventRow key={ev.seq} ev={ev} />)
+              eventPoll.events.map((ev) => <ChatEventRow key={ev.seq} ev={ev} />)
             )}
           </div>
           {stage === 'working' && activeChat.status === 'running' && (

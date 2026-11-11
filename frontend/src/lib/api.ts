@@ -472,3 +472,75 @@ export function fetchChatEvents(
     `/api/traveler/chats/${encodeURIComponent(chatId)}/events?${q.toString()}`
   )
 }
+
+// ── R4a 会话详情契约（v1.7.0，见 contract/api.md §17）──
+
+export interface ChatDetail {
+  id: string
+  ticket_id: string | null
+  project: string | null
+  parent_id: string | null
+  step: string | null
+  role_id: string | null
+  dsh_session_id: string | null
+  status: string
+  verdict: string | null
+  verdict_raw: string | null
+  code: string | null
+  started_at: string | null
+  finished_at: string | null
+  tokens_in: number
+  tokens_out: number
+}
+
+export interface ChatSummaryRow {
+  id: string
+  step: string
+  round: number
+  status: string
+  verdict: string | null
+  role: string
+  started_at: string | null
+  finished_at: string | null
+  duration_ms: number | null
+  tokens_in: number
+  tokens_out: number
+  tokens_total: number
+  tools_count: number
+  conclusion: string
+  evidence: string[]
+}
+
+export interface TicketSummary {
+  ticket: {
+    id: string
+    status: string
+    stage: string
+    stage_label: string
+    stage_since: string
+    current_step: string
+    route: string
+    route_version: number | string
+    workspace: string
+  }
+  steps: { id: string; type: string }[]
+  chats: ChatSummaryRow[]
+  summary: {
+    total_ms: number | null
+    tokens_total: number
+    tools_total: number
+    deviations_count: number
+    rework_count: number
+    verifier: string
+  }
+}
+
+export function fetchChatDetail(chatId: string): Promise<ChatDetail> {
+  return apiGet<ChatDetail>(`/api/traveler/chat/${encodeURIComponent(chatId)}`)
+}
+
+export function fetchTicketSummary(ticketId: string): Promise<TicketSummary> {
+  return apiGet<TicketSummary>(
+    `/api/traveler/tickets/${encodeURIComponent(ticketId)}/summary`
+  )
+}

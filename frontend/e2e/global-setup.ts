@@ -180,6 +180,40 @@ async function assertR3bTickets(plwBase: string) {
   }
 }
 
+async function assertR4aChats(plwBase: string) {
+  // §17.7 A0：四条会话存在；正常有 final（≥4 事件）、回退无 final 有 verdict_raw、运行中 status=running
+  for (const id of ['csR4A_R2', 'csR4A_R1', 'csR4A_FB', 'csR4A_RUN']) {
+    const resp = await fetchJson(`${plwBase}/api/traveler/chat/${id}`)
+    if (!resp?.data?.id) {
+      throw new Error(`[e2e] 隔离断言失败：R4a 会话 ${id} 不存在`)
+    }
+  }
+
+  const mainEvents = await fetchJson(`${plwBase}/api/traveler/chats/csR4A_R2/events?limit=100`)
+  const mainEvs = mainEvents?.data ?? []
+  if (!Array.isArray(mainEvs) || mainEvs.length < 4 || !mainEvs.some((e: any) => e.type === 'final')) {
+    throw new Error(
+      `[e2e] 隔离断言失败：R4a 正常会话 csR4A_R2 事件应 ≥4 且含 final，实际=${JSON.stringify(mainEvs)}`,
+    )
+  }
+
+  const fallback = await fetchJson(`${plwBase}/api/traveler/chat/csR4A_FB`)
+  const fbEvents = await fetchJson(`${plwBase}/api/traveler/chats/csR4A_FB/events?limit=100`)
+  const fbEvs = fbEvents?.data ?? []
+  if (!fallback?.data?.verdict_raw || (Array.isArray(fbEvs) && fbEvs.some((e: any) => e.type === 'final'))) {
+    throw new Error(
+      `[e2e] 隔离断言失败：R4a 回退会话 csR4A_FB 应无 final 且有 verdict_raw`,
+    )
+  }
+
+  const running = await fetchJson(`${plwBase}/api/traveler/chat/csR4A_RUN`)
+  if (running?.data?.status !== 'running') {
+    throw new Error(
+      `[e2e] 隔离断言失败：R4a 运行中会话 csR4A_RUN status 应为 running，实际=${running?.data?.status}`,
+    )
+  }
+}
+
 function spawnServer(
   cmd: string,
   args: string[],
@@ -284,6 +318,10 @@ export default async function globalSetup() {
   // R3b §16.3.5 A0 fail-fast：四类工单（待启动/执行中/待人工/已收口）各 ≥1 且执行中 chats 非空
   console.log('[e2e] 隔离断言：R3b 四类工单 ...')
   await assertR3bTickets(`http://127.0.0.1:${PLW_PORT}`)
+
+  // R4a §17.7 A0 fail-fast：四条会话存在（正常有 final / 回退无 final 有 verdict_raw / 运行中）
+  console.log('[e2e] 隔离断言：R4a 四条会话 ...')
+  await assertR4aChats(`http://127.0.0.1:${PLW_PORT}`)
 
   console.log('[e2e] 服务 + 造数完成，开始跑样例')
 }

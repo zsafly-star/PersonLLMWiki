@@ -82,3 +82,21 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* R4a 打印视图（§17.4⑤）：只留标题、结论、事件流，隐藏左栏与操作按钮 */
+@media print {
+  [data-testid='left-rail'] {
+    display: none !important;
+  }
+  .print-hidden {
+    display: none !important;
+  }
+  [data-testid='shell'] {
+    height: auto;
+    overflow: visible;
+  }
+  [data-testid='chat-events'] {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

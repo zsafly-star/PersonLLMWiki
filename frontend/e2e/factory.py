@@ -64,6 +64,42 @@ R3B_TICKETS = [
 ]
 R3B_TS = '2026-11-11T10:00:00'
 
+# ── R4a：会话详情四条会话（§17.7，挂一张独立工单「R4a 会话详情」）────────────
+# (chat_id, step, status, verdict, verdict_raw, started_at, finished_at, events)
+# round 由 summary 按 step 内 id 升序聚合：csR4A_R1（制作, round1）→ csR4A_R2（制作, round2）。
+R4A_TS = '2026-11-11T11:00:00'
+R4A_CHATS = [
+    # 正常：final 首句 + 2 evidence（round=2）
+    ('csR4A_R2', '制作', 'done', 'pass', None,
+     '2026-11-11T11:00:00', '2026-11-11T11:05:00', [
+         (1, 'text', {'role': 'user', 'text': '请完成制作工序'}),
+         (2, 'tool_call', {'name': 'edit_file', 'args': {'path': 'src/app.py'}}),
+         (3, 'tool_result', {'ok': True, 'output': '已写入 src/app.py'}),
+         (4, 'final', {'text': '制作完成，产出符合预期。',
+                       'evidence': ['src/app.py#L10', 'tests/test_app.py#L5']}),
+     ]),
+    # 上一轮：同 step=制作，id 字典序更小（round=1），供「对比上一轮」
+    ('csR4A_R1', '制作', 'done', 'rework', None,
+     '2026-11-11T10:50:00', '2026-11-11T10:55:00', [
+         (1, 'text', {'role': 'user', 'text': '开始制作'}),
+         (2, 'final', {'text': '制作未通过，需要返工。', 'evidence': ['old.py#L1']}),
+     ]),
+    # 回退：无 final 事件，verdict_raw 直存纯 JSON（结论回退解析，A3）
+    ('csR4A_FB', '自检', 'done', 'fail',
+     '{"verdict":"fail","summary":"自检发现缺陷，需要修复。","evidence":["a.md#L3","b.py#L7"]}',
+     '2026-11-11T11:10:00', '2026-11-11T11:12:00', [
+         (1, 'text', {'role': 'user', 'text': '执行自检'}),
+         (2, 'tool_call', {'name': 'run_test', 'args': {}}),
+         (3, 'tool_result', {'ok': False, 'output': '2 项失败'}),
+     ]),
+    # 运行中：供 composer（A6 续话），末尾一条 text 事件
+    ('csR4A_RUN', '收口', 'running', None, None,
+     '2026-11-11T11:20:00', '', [
+         (1, 'text', {'role': 'user', 'text': '开始收口'}),
+         (2, 'text', {'role': 'assistant', 'text': '正在收口…'}),
+     ]),
+]
+
 
 def _png_bytes(width=4, height=4, rgb=(13, 148, 136)):
     """生成一张最小可用的 PNG（RGB，纯色），不依赖外部文件。"""
@@ -390,6 +426,46 @@ def main():
                 (R3B_EXEC_CHAT, seq, etype,
                  json.dumps(payload, ensure_ascii=False),
                  R3B_TS[:-2] + '%02d' % seq))
+        con.commit()
+        con.close()
+
+    # ── 3.6) R4a 会话详情（§17.7）：四条会话挂一张独立工单，直插 sqlite 幂等 ──
+    r4a_tid = None
+    if 'R4a 会话详情' not in existing_demands:
+        demand = _data(http_json(svc + '/api/traveler/demands',
+                                 {'title': 'R4a 会话详情', 'body': 'R4a 造数'}))
+        ticket = _data(http_json(svc + '/api/traveler/tickets', {
+            'demand_id': demand['id'],
+            'route': 'bugfix_v5',
+            'workspace': workspace,
+            'route_mode': 'fixed',
+        }))
+        r4a_tid = ticket['id']
+        created['tickets'] += 1
+    else:
+        items = (_data(http_json(svc + '/api/traveler/tickets?limit=200')) or {}).get('items', [])
+        for t in items:
+            if t.get('title') == 'R4a 会话详情':
+                r4a_tid = t['id']
+                break
+        skipped['tickets'] += 1
+
+    if r4a_tid:
+        con = sqlite3.connect(db_path, timeout=10)
+        for cid, step, status, verdict, verdict_raw, started, finished, events in R4A_CHATS:
+            con.execute(
+                'INSERT OR REPLACE INTO traveler_chat'
+                ' (id, ticket_id, step, role_id, status, verdict, verdict_raw,'
+                '  started_at, finished_at, tokens_in, tokens_out)'
+                ' VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                (cid, r4a_tid, step, 'developer', status, verdict, verdict_raw,
+                 started, finished, 128, 64))
+            for seq, etype, payload in events:
+                con.execute(
+                    'INSERT OR REPLACE INTO traveler_event (chat_id, seq, type, payload, ts)'
+                    ' VALUES (?,?,?,?,?)',
+                    (cid, seq, etype, json.dumps(payload, ensure_ascii=False),
+                     R4A_TS[:-2] + '%02d' % seq))
         con.commit()
         con.close()
 

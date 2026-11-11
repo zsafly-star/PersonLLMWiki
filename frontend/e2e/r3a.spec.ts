@@ -6,9 +6,9 @@ test('A1 · 看板：工单出现，每行带标题与阶段徽章', async ({ pa
   await page.goto('/app/run')
   await expect(page.getByTestId('run-list')).toBeVisible()
 
-  // 3 条 R0 + 5 条 R3b（§16.3.5 工厂扩展，含待人工空选项）
+  // 3 条 R0 + 5 条 R3b + 1 条 R4a（§16.3.5 / §17.7 工厂扩展）
   const rows = page.locator('[data-testid^="ticket-"]')
-  await expect(rows).toHaveCount(8)
+  await expect(rows).toHaveCount(9)
 
   for (const title of [
     '工单-A（R0 造数）',
@@ -19,6 +19,7 @@ test('A1 · 看板：工单出现，每行带标题与阶段徽章', async ({ pa
     'R3b 待人工',
     'R3b 待人工（无选项）',
     'R3b 已收口',
+    'R4a 会话详情',
   ]) {
     await expect(page.getByTestId('run-list')).toContainText(title)
   }

@@ -30,7 +30,7 @@
 ### 0.3 鉴权 / 跨域
 
 - 单机本地服务，无鉴权头；同源访问（前端挂在 `/app`，接口在同域名下）。
-- 事件流：`GET /api/traveler/chats/<chat_id>/events` 为 **SSE**（`text/event-stream`），其余为 JSON。
+- 事件流：`GET /api/traveler/chats/<chat_id>/events` 为 **JSON 数组轮询**（`?after_seq=&limit=`，非 SSE）；其余均为 JSON。
 
 ### 0.4 页面 → 数据接口映射总览
 
@@ -332,9 +332,15 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
-| `GET /api/traveler/chat/<id>` | → `data`：会话 + `events[]` | `[CHAT_NOT_FOUND]` |
-| `POST /api/traveler/chat/<id>/message` | `{message}` → 继续对话 | `[CHAT_NOT_FOUND]` |
-| `GET /api/traveler/chats/<id>/events` | **SSE** 事件流 | — |
+| `GET /api/traveler/chat/<id>` | → `data`：会话 dict（见下） | `[CHAT_NOT_FOUND]` |
+| `GET /api/traveler/chats/<id>/events?after_seq=&limit=` | → `data[]`：事件数组（JSON 轮询，非 SSE） | — |
+| `GET /api/traveler/tickets/<id>/summary` | → `data.ticket/steps/chats/summary` | `[TICKET_NOT_FOUND]` |
+
+> **实测发现（R4a，`traveler-svc/web/routes.py` + `domain/models.py` 实核）**：
+> - `GET /api/traveler/chat/<id>` → `data` 为 `TravelerChat.to_dict()`：`id/ticket_id/project/parent_id/step/role_id/dsh_session_id/status/verdict/verdict_raw/code/started_at/finished_at/tokens_in/tokens_out`。**无 `events[]`、无 `round`**（round 由 summary 聚合）。
+> - `GET /api/traveler/chats/<id>/events` → `data[]`（JSON 数组，非 SSE），`type ∈ {text/tool_call/tool_result/final}`，`payload` 按 type 不同：`text={role,text}`、`final={text,evidence}`、`tool_call={name,args}`、`tool_result={output,ok}`。
+> - `GET /api/traveler/tickets/<id>/summary` → `data.chats[]` 每项含 `id/step/round/status/verdict/role/started_at/finished_at/duration_ms/tokens_in/tokens_out/tokens_total/tools_count/conclusion/evidence`；`round` 按 step 内 `id` 升序 1 起聚合。
+> - 续话为 `POST /api/traveler/tickets/<id>/message`，body `{text}`（非 `{message}`），追加到 running 会话，见 §2.3。
 
 ### 附：ops 运行态
 
