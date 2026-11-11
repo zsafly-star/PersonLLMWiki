@@ -21,7 +21,10 @@ SSE（Content-Type 含 text/event-stream）用 stream_with_context 流式
 历史数据不迁移删除：PLW 库 traveler_chat/traveler_event/traveler_run
 三张旧表保留不动，数据迁出用 traveler-svc/tools/import_from_plw.py。
 """
-from flask import Blueprint, Response, jsonify, request, stream_with_context
+import os
+from urllib.parse import quote
+
+from flask import Blueprint, Response, jsonify, redirect, request, stream_with_context
 
 import requests
 
@@ -127,9 +130,65 @@ def _proxy(target=None):
     return resp
 
 
+def _redirect_to_app(sub):
+    """R5e 302 切流（§22.2 / 裁决 §22.0.1）：返回 302 目标 str 或 None（透传）。
+
+    只拦 GET 页面路径（forward_page 仅注册 GET）；/api/**、静态、打印页、
+    pool（legacy island #2）均透传。TRAVELER_LEGACY_REDIRECT=0 时整体关闭
+    （A10 线上回滚开关）。
+    """
+    if os.environ.get('TRAVELER_LEGACY_REDIRECT', '1') == '0':
+        return None
+
+    tab = request.args.get('tab')
+    ticket = request.args.get('ticket')
+
+    # 主入口 /traveler（无子路径）
+    if not sub:
+        if tab is None:
+            return '/app/run'          # Q1(a)：无 tab 默认落地 run（有意改 pool 语义）
+        if tab == 'run':
+            if ticket:
+                return '/app/run?ticket=' + quote(ticket, safe='')
+            return '/app/run'
+        if tab == 'roles':
+            return '/app/roles'
+        if tab == 'chats':
+            return '/app/chats'
+        if tab == 'routes':
+            return '/app/routes'
+        return None                    # tab=pool 及其它未知 tab → 透传
+
+    # 打印页优先保留（200 透传）
+    if sub.endswith('/print'):
+        return None
+    # 快捷路径（Q3：消双重 302）
+    if sub == 'routes':
+        return '/app/routes'
+    if sub == 'roles':
+        return '/app/roles'
+    # 工单详情 /traveler/ticket/<id>
+    if sub.startswith('ticket/') and '/' not in sub[len('ticket/'):]:
+        tid = sub[len('ticket/'):]
+        if tid:
+            return '/app/run?ticket=' + quote(tid, safe='')
+        return None
+    # 会话详情 /traveler/chat/<id>
+    if sub.startswith('chat/') and '/' not in sub[len('chat/'):]:
+        cid = sub[len('chat/'):]
+        if cid:
+            return '/app/chat/' + quote(cid, safe='')
+        return None
+    # 其它未知路径 → 透传（避免误伤）
+    return None
+
+
 @traveler_bp.route('/traveler')
 @traveler_bp.route('/traveler/<path:sub>')
 def forward_page(sub=''):
+    target = _redirect_to_app(sub)
+    if target:
+        return redirect(target, code=302)
     alive, _started, detail = ensure_svc()
     if not alive:
         return _FALLBACK_HTML % {'url': Config.TRAVELER_SVC_URL,

@@ -136,10 +136,10 @@ class TestProxySemantics:
         assert resp.get_json()['code'] == 502
 
     def test_page_svc_down_returns_fallback_html(self, client_full, monkeypatch):
-        """页面路由 svc 不可达 → 200 兜底 HTML（壳端判 <html 出兜底卡）。"""
+        """R5e：pool（legacy island #2）页面路由 svc 不可达 → 200 兜底 HTML。"""
         import modules.traveler as tv
         monkeypatch.setattr(tv, 'ensure_svc', lambda: (False, False, 'autostart disabled'))
-        resp = client_full.get('/traveler?tab=run')
+        resp = client_full.get('/traveler?tab=pool')
         assert resp.status_code == 200
         assert b'<html' in resp.data
 
@@ -245,3 +245,10 @@ class TestShellNavSource:
         js = self.get_nav_js(client_full)
         assert "addEventListener('error'" in js
         assert "addEventListener('unhandledrejection'" in js
+
+    def test_r5e_legacy_traveler_redirects_to_app(self, client_full):
+        """R5e Q5：壳内旧 /traveler* 内容导航改为整页跳转 /app/*（不再注入）。"""
+        js = self.get_nav_js(client_full)
+        assert 'function legacyToApp' in js
+        assert 'window.location.href = app' in js
+        assert "return '/app/run'" in js

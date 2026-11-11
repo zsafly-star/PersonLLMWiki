@@ -222,8 +222,45 @@
         return '/shell?page=' + encodeURIComponent(url);
     }
 
+    /* ── R5e Q5：已迁移到 SPA 的旧 /traveler* 内容导航 → 整页跳转 /app/*
+          （不再 fetch+frag 注入，避免 302 跟随把 SPA index.html 塞进 #pane-inner）。
+          pool（legacy island #2）、打印页、未知路径返回 null（仍走注入）。 ── */
+    function legacyToApp(url) {
+        if (url.indexOf('/traveler') !== 0) return null;
+        var noHash = url.split('#')[0];
+        var q = noHash.indexOf('?');
+        var path = q >= 0 ? noHash.slice(0, q) : noHash;
+        var query = q >= 0 ? noHash.slice(q + 1) : '';
+        var tab = null, ticket = null;
+        try {
+            var params = new URLSearchParams(query);
+            tab = params.get('tab');
+            ticket = params.get('ticket');
+        } catch (e) {}
+        if (path === '/traveler') {
+            if (tab === null) return '/app/run';
+            if (tab === 'run') return ticket ? '/app/run?ticket=' + encodeURIComponent(ticket) : '/app/run';
+            if (tab === 'roles') return '/app/roles';
+            if (tab === 'chats') return '/app/chats';
+            if (tab === 'routes') return '/app/routes';
+            return null;                       // tab=pool 及其它 → 保留注入
+        }
+        if (path === '/traveler/routes') return '/app/routes';
+        if (path === '/traveler/roles') return '/app/roles';
+        var m = path.match(/^\/traveler\/ticket\/([^/]+)$/);
+        if (m) return '/app/run?ticket=' + encodeURIComponent(m[1]);
+        m = path.match(/^\/traveler\/chat\/([^/]+)$/);
+        if (m) return '/app/chat/' + encodeURIComponent(m[1]);
+        return null;
+    }
+
     function navigate(url, opts) {
         opts = opts || {};
+        var app = legacyToApp(url);
+        if (app) {
+            window.location.href = app;        // R5e Q5：整页跳转，不再注入
+            return Promise.resolve(false);
+        }
         if (document.body.classList.contains('mode-dsh') && window.__shellSwitchMode) {
             window.__shellSwitchMode('wiki'); // 左栏在 DSH 模式下仍可点
         }
