@@ -50,7 +50,12 @@ test('A4 · /app/run 经 PLW 直连 200（无死循环）', async ({ page }) => 
 })
 
 test('A12 · 壳内点「角色」→ 整页跳 /app/roles（Q5）', async ({ page }) => {
-  await page.goto('/shell')
+  // /shell 头部有同步外链（fonts.googleapis ×2 + cdn.jsdelivr.net lucide）。
+  // lucide 是同步 <script>，会阻塞 HTML 解析；两段字体 CSS 又会阻塞其后的本地同步
+  // <script>——三者都拖住 DOMContentLoaded，网络偶发慢即 30s 超时（R5d.2 flake）。
+  // 本测试不依赖这些外链，拦截丢弃保证确定性；产品侧本地化记 O47 另行排期。
+  await page.route(/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/, r => r.abort())
+  await page.goto('/shell', { waitUntil: 'domcontentloaded' })
   await page.locator('[data-page="/traveler?tab=roles"]').click()
   await expect(page).toHaveURL(/\/app\/roles$/)
   await expect(page.getByTestId('roles-list')).toBeVisible()
