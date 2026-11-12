@@ -18,8 +18,14 @@
 调用约束：必须在 db.create_all() 之后调用（新装库的表由 ORM 负责建，
 本模块只负责补列/补表的历史增量）。
 """
+import datetime
 import os
+import shutil
 import sqlite3
+
+# v1.8.0 D0：traveler 拆分前导入 PLW 库的旧表，业务代码已不再读写，
+# 由 cleanup_traveler_tables() 兜底删除（先备份、支持 --check 干跑、幂等）。
+_TRAVELER_LEGACY_TABLES = ('traveler_chat', 'traveler_event', 'traveler_run')
 
 _SCHEMA_VERSION_DDL = (
     "CREATE TABLE IF NOT EXISTS schema_version ("
@@ -53,26 +59,6 @@ def _table_created(table):
     return probe
 
 
-def _index_created(name):
-    def probe(conn):
-        row = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='index' AND name=?",
-            (name,),
-        ).fetchone()
-        return row is not None
-    return probe
-
-
-def _traveler_run_reaped(conn):
-    """traveler_run.migrate 的 probe：无 running 行即视为已收口（幂等）。"""
-    if not _table_exists(conn, 'traveler_run'):
-        return True
-    row = conn.execute(
-        "SELECT COUNT(*) FROM traveler_run WHERE status='running'"
-    ).fetchone()
-    return row[0] == 0
-
-
 _AUTOMATION_TASK_DDL = """
     CREATE TABLE automation_task (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,50 +85,6 @@ _AUTOMATION_TASK_RUN_DDL = """
         status VARCHAR(20) DEFAULT 'running',
         result TEXT DEFAULT '',
         trigger VARCHAR(20) DEFAULT 'manual'
-    )
-"""
-
-_TRAVELER_RUN_DDL = """
-    CREATE TABLE traveler_run (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        card_id VARCHAR(20) NOT NULL,
-        step VARCHAR(50) NOT NULL,
-        trigger VARCHAR(20) DEFAULT 'manual',
-        status VARCHAR(20) DEFAULT 'running',
-        result TEXT DEFAULT '',
-        started_at DATETIME,
-        finished_at DATETIME
-    )
-"""
-
-# v1.4.0：会话元数据 + 会话事件（真源=DB，会话与事件不入文件）
-_TRAVELER_CHAT_DDL = """
-    CREATE TABLE traveler_chat (
-        id              TEXT PRIMARY KEY,
-        ticket_id       TEXT NOT NULL,
-        parent_id       TEXT,
-        step            TEXT NOT NULL DEFAULT '',
-        role_id         TEXT NOT NULL DEFAULT '',
-        dsh_session_id  TEXT,
-        status          TEXT NOT NULL DEFAULT 'pending',
-        verdict         TEXT,
-        verdict_raw     TEXT,
-        code            TEXT,
-        started_at      TEXT,
-        finished_at     TEXT,
-        tokens_in       INTEGER DEFAULT 0,
-        tokens_out      INTEGER DEFAULT 0
-    )
-"""
-
-_TRAVELER_EVENT_DDL = """
-    CREATE TABLE traveler_event (
-        chat_id  TEXT NOT NULL,
-        seq      INTEGER NOT NULL,
-        type     TEXT NOT NULL,
-        payload  TEXT NOT NULL DEFAULT '{}',
-        ts       TEXT NOT NULL,
-        PRIMARY KEY (chat_id, seq)
     )
 """
 
@@ -226,40 +168,55 @@ MIGRATIONS = [
         'probe': _table_created('automation_task_run'),
         'sql': _AUTOMATION_TASK_RUN_DDL,
     },
-    # traveler_run：随工单运行流水（v1.3.0 P3，D8 流水入库）
-    {
-        'id': 'traveler_run.table',
-        'probe': _table_created('traveler_run'),
-        'sql': _TRAVELER_RUN_DDL,
-    },
-    # v1.4.0：会话元数据 + 会话事件（真源=DB，C5/C6）
-    {
-        'id': 'traveler_chat.table',
-        'probe': _table_created('traveler_chat'),
-        'sql': _TRAVELER_CHAT_DDL,
-    },
-    {
-        'id': 'traveler_chat.idx_ticket',
-        'probe': _index_created('idx_chat_ticket'),
-        'sql': "CREATE INDEX idx_chat_ticket ON traveler_chat(ticket_id, started_at)",
-    },
-    {
-        'id': 'traveler_chat.idx_session',
-        'probe': _index_created('idx_chat_session'),
-        'sql': "CREATE INDEX idx_chat_session ON traveler_chat(dsh_session_id)",
-    },
-    {
-        'id': 'traveler_event.table',
-        'probe': _table_created('traveler_event'),
-        'sql': _TRAVELER_EVENT_DDL,
-    },
-    # v1.4.0：旧 traveler_run 的 running 收口为 interrupted（仅作历史，新代码不再写）
-    {
-        'id': 'traveler_run.migrate',
-        'probe': _traveler_run_reaped,
-        'sql': "UPDATE traveler_run SET status='interrupted', finished_at=CURRENT_TIMESTAMP WHERE status='running'",
-    },
 ]
+
+
+def cleanup_traveler_tables(db_path, check=False):
+    """删除 sseditor.db 里 traveler_* 残留表（v1.8.0 D0）。
+
+    安全模式（与 §1.1 一致）：
+    - 迁移前先自动备份 sseditor.db.bak-<ts>（落 db_path 同目录，即 instance/）；
+    - `check=True` 干跑：只报告「将删除 N 张表 / M 行」，不改库、不备份；
+    - 幂等：三表都已不存在时输出「已清理，无操作」。
+    返回 (removed_tables, removed_rows, backup_path)。
+    """
+    if not db_path or not os.path.isfile(db_path):
+        return [], 0, None
+
+    conn = sqlite3.connect(db_path)
+    try:
+        existing = [t for t in _TRAVELER_LEGACY_TABLES if _table_exists(conn, t)]
+        counts = {
+            t: conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]
+            for t in existing
+        }
+    finally:
+        conn.close()
+
+    if not existing:
+        print('Cleanup: 已清理，无操作')
+        return [], 0, None
+
+    total = sum(counts.values())
+    if check:
+        print(f'Cleanup: 将删除 {len(existing)} 张表 / {total} 行')
+        return existing, total, None
+
+    instance_dir = os.path.dirname(os.path.abspath(db_path))
+    ts = datetime.datetime.now().strftime('%Y%m%d%H%M%S')
+    backup_path = os.path.join(instance_dir, f'sseditor.db.bak-{ts}')
+    shutil.copy2(db_path, backup_path)
+    print(f'Cleanup: 备份已生成 {backup_path}')
+
+    conn = sqlite3.connect(db_path)
+    try:
+        for t in existing:
+            conn.execute(f'DROP TABLE {t}')
+            print(f'Cleanup: 已删除 {t} ({counts[t]} 行)')
+        conn.commit()
+    finally:
+        conn.close()
+    return existing, total, backup_path
 
 
 def run_migrations(db_path):
@@ -268,6 +225,7 @@ def run_migrations(db_path):
     - 库文件不存在：直接返回 (0, 0)（新装由 db.create_all() 建表）
     - 每项独立提交语义上原子（单连接顺序执行，末尾一次 commit）
     - 老库首启：probe 命中的项打基线（记入 schema_version 但不执行 SQL）
+    - 末尾兜底清理 traveler_* 残留表（v1.8.0 D0，先备份、幂等）
     """
     if not db_path or not os.path.isfile(db_path):
         return 0, 0
@@ -296,6 +254,27 @@ def run_migrations(db_path):
 
         skipped = len(MIGRATIONS) - applied - baseline
         print(f'Migration: applied = {applied}, baseline = {baseline}, skipped = {skipped}')
-        return applied, baseline
     finally:
         conn.close()
+
+    cleanup_traveler_tables(db_path)
+    return applied, baseline
+
+
+def _default_db_path():
+    """默认库路径：~/.personllmwiki/instance/sseditor.db（与 Config 一致）。"""
+    return os.path.join(
+        os.path.expanduser('~'), '.personllmwiki', 'instance', 'sseditor.db')
+
+
+if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description='清理 PLW 库中 traveler_* 残留表（traveler_chat/event/run）')
+    parser.add_argument('--check', action='store_true',
+                        help='干跑：只报告将删除的表/行数，不改库、不备份')
+    parser.add_argument('--db', default=None,
+                        help='数据库文件路径（默认 ~/.personllmwiki/instance/sseditor.db）')
+    args = parser.parse_args()
+    cleanup_traveler_tables(args.db or _default_db_path(), check=args.check)
