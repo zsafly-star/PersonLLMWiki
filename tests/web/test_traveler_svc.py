@@ -197,10 +197,10 @@ class TestLockDoubleCheck:
 
 
 class TestSvcDirPath:
-    """SVC_DIR 默认指向仓库根的 traveler-svc/（防上溯层级回归）。"""
+    """SVC_DIR 默认指向 apps/traveler-svc/（防上溯层级回归）。"""
 
     def test_svc_dir_points_to_repo_traveler_svc(self):
-        assert svc.SVC_DIR.endswith('traveler-svc')
+        assert svc.SVC_DIR.endswith(os.path.join('apps', 'traveler-svc'))
         assert os.path.isfile(os.path.join(svc.SVC_DIR, 'app.py'))
         assert not svc.SVC_DIR.endswith(os.path.join('apps', 'plw', 'traveler-svc'))
 

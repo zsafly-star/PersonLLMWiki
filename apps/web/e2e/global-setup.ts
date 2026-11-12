@@ -245,7 +245,7 @@ export default async function globalSetup() {
   fs.mkdirSync(plwHome, { recursive: true })
   fs.mkdirSync(workspace, { recursive: true })
 
-  const svc = spawnServer(python, ['app.py'], path.join(REPO_ROOT, 'traveler-svc'), {
+  const svc = spawnServer(python, ['app.py'], path.join(REPO_ROOT, 'apps', 'traveler-svc'), {
     TRAVELER_SVC_HOME: svcHome,
     TRAVELER_SVC_PORT: String(SVC_PORT),
     TRAVELER_SVC_HOST: '127.0.0.1',

@@ -28,7 +28,7 @@ Popen = subprocess.Popen
 # 本仓 traveler-svc/ 目录（固定路径，不从请求参数取）。
 # 仓库根按锚点上溯（repo_root 找 VERSION），不用固定层数 dirname（v1.7.0 R5d）。
 _REPO_ROOT = repo_root(__file__)
-SVC_DIR = os.path.normpath(os.path.join(_REPO_ROOT, 'traveler-svc'))
+SVC_DIR = os.path.normpath(os.path.join(_REPO_ROOT, 'apps', 'traveler-svc'))
 
 POLL = 0.2  # 秒；探活轮询间隔
 
