@@ -17,7 +17,7 @@ export default defineConfig({
   // 构建产物交给 Flask 静态托管（apps/plw/static/dist/，见 apps/plw/modules/spa/routes.py）
   base: '/static/dist/',
   build: {
-    outDir: path.resolve(dirname, '../apps/plw/static/dist'),
+    outDir: path.resolve(dirname, '../plw/static/dist'),
     emptyOutDir: true,
   },
   // 开发期把 /api 代理到 PLW 后端，避免 npm run dev 下前端打空（v1.7.0 R1 §11.5）
