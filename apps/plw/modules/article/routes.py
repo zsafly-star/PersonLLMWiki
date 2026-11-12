@@ -6,15 +6,13 @@ import urllib.parse
 from flask import Blueprint, request, send_from_directory, render_template, send_file, redirect
 from config import Config
 from common.response import success_response, error_response
+from common.paths import app_dir, repo_root
 from . import file_service, markdown_service
 from .services import ArticleService
 
 article_bp = Blueprint('article', __name__, template_folder='templates')
 
-STATIC_EMOJI_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    'static', 'emoji'
-)
+STATIC_EMOJI_DIR = os.path.join(app_dir(__file__), 'static', 'emoji')
 
 
 @article_bp.route('/article')
@@ -174,7 +172,7 @@ def create_folder():
     
     # 将相对路径转换为绝对路径
     if parent_path.startswith('/'):
-        parent_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), parent_path.lstrip('/'))
+        parent_path = os.path.join(repo_root(__file__), parent_path.lstrip('/'))
     
     if not os.path.isdir(parent_path):
         return error_response('父目录不存在', 404)

@@ -20,7 +20,7 @@ import sys
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(THIS_DIR)
-SRC_DIR = os.path.join(PROJECT_DIR, 'src')
+SRC_DIR = os.path.join(PROJECT_DIR, 'apps', 'plw')
 PACKAGING_DIR = THIS_DIR
 RELEASE_DIR = os.path.join(PROJECT_DIR, 'release')
 

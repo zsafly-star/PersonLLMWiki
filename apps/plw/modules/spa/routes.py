@@ -1,19 +1,19 @@
 """SPA 托管（v1.7.0 R0.2）。
 
 /app 与 /app/<path> → 返回前端构建产物 index.html（history fallback，不做 302）。
-前端静态资源走 Flask 默认静态挂载 /static/dist/*（src/static/dist/，见 src/app.py
-的 Flask(__name__) 默认 static_folder=src/static）。
+前端静态资源走 Flask 默认静态挂载 /static/dist/*（apps/plw/static/dist/，见 apps/plw/app.py
+的 Flask(__name__) 默认 static_folder=apps/plw/static）。
 """
 import os
 
 from flask import Blueprint, send_from_directory
 
+from common.paths import app_dir
+
 spa_bp = Blueprint('spa', __name__)
 
-# src/modules/spa/routes.py → 上溯 3 级到 src/，再拼 static/dist
-_DIST_DIR = os.path.normpath(os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    'static', 'dist'))
+# app 代码目录按锚点上溯（app_dir 找 app.py+config.py），再拼 static/dist（v1.7.0 R5d）。
+_DIST_DIR = os.path.normpath(os.path.join(app_dir(__file__), 'static', 'dist'))
 
 
 @spa_bp.route('/app')

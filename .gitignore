@@ -68,8 +68,8 @@ Thumbs.db
 node_modules/
 
 # 前端构建产物入库（v1.7.0 W4）：覆盖上方 Python 段的裸 `dist/` 规则
-!src/static/dist/
-!src/static/dist/**
+!apps/plw/static/dist/
+!apps/plw/static/dist/**
 
 # Coverage
 htmlcov/

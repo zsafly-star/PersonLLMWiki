@@ -17,7 +17,7 @@ from fetch_runtime import build_runtime
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(THIS_DIR)      # PersonLLMWiki/
-SRC_DIR = os.path.join(PROJECT_DIR, "src")    # PersonLLMWiki/src/
+SRC_DIR = os.path.join(PROJECT_DIR, "apps", "plw")    # PersonLLMWiki/apps/plw/
 BUILD_DIR = os.path.join(THIS_DIR, "build")
 DIST_DIR = os.path.join(THIS_DIR, "dist")
 
@@ -57,9 +57,9 @@ def copy_bat_scripts(target_root):
 
 def copy_env_example(target_root):
     """复制 .env.example"""
-    src = os.path.join(SRC_DIR, ".env.example")
-    if os.path.isfile(src):
-        shutil.copy2(src, target_root)
+    source = os.path.join(SRC_DIR, ".env.example")
+    if os.path.isfile(source):
+        shutil.copy2(source, target_root)
 
 
 def build_full(version):

@@ -42,7 +42,7 @@ function Get-TargetProcesses {
         $cl = $p.CommandLine
         if (-not $cl) { continue }
         if ($p.Name -eq 'msedgewebview2.exe') { continue }  # WebView2 子进程随主 EXE 退出，无需单独清理
-        if ($cl -match 'src/app\.py') {
+        if ($cl -match 'apps/plw/app\.py') {
             # 开发实例本体
             $targets += [pscustomobject]@{ Id = $p.ProcessId; Name = $p.Name; Kind = 'dev-app'; CommandLine = $cl }
         } elseif ($cl -match '\.personllmwiki\\mcp\\.*launcher\.py') {
@@ -124,7 +124,7 @@ function Start-Server {
     Write-Host "[PersonLLMWiki] http://127.0.0.1:$Port" -ForegroundColor Green
     Write-Host "[PersonLLMWiki] Press Ctrl+C to stop (残留子进程请用 .\dev.ps1 stop 清理)" -ForegroundColor DarkGray
     Write-Host ""
-    & $CondaPython src/app.py
+    & $CondaPython apps/plw/app.py
 }
 
 # ─── 命令分发 ──────────────────────────────────────────────

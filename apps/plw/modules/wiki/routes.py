@@ -4,6 +4,7 @@ import json
 from flask import Blueprint, request, render_template, current_app, redirect
 from config import Config
 from common.response import success_response, error_response
+from common.paths import repo_root
 from extensions import db
 from .models import WikiPage
 from .graph_builder import normalize_link
@@ -536,10 +537,7 @@ def import_sap_materials():
 
     # 默认路径：尝试 SAP MCP 的标准位置
     if not db_path:
-        import os
-        default = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-            os.path.dirname(os.path.abspath(__file__))))), '..', 'MCP', 'sap', 'data', 'materials.db')
-        default = os.path.normpath(default)
+        default = os.path.normpath(os.path.join(repo_root(__file__), '..', 'MCP', 'sap', 'data', 'materials.db'))
         if os.path.isfile(default):
             db_path = default
 

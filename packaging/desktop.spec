@@ -2,7 +2,7 @@
 """PyInstaller 打包配置 — PersonLLMWiki 桌面版
 
 用法：
-  cd src
+  cd apps/plw
   pyinstaller packaging/desktop.spec --noconfirm
 """
 
@@ -17,9 +17,9 @@ from PyInstaller.utils.hooks import (
 
 block_cipher = None
 # spec 位置：packaging/desktop.spec → 项目根 PersonLLMWiki/
-# 源码在 src/ 子目录
+# 源码在 apps/plw/ 子目录
 project_dir = os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
-src_dir = os.path.join(project_dir, 'src')
+src_dir = os.path.join(project_dir, 'apps', 'plw')
 
 # F8: 安装版版本标识 app_version.txt（build_desktop.py 打包前写入完整构建号）
 _app_version_txt = os.path.join(project_dir, 'app_version.txt')
@@ -147,7 +147,7 @@ a = Analysis(
     ],
     hookspath=[],
     hooksconfig={},
-    # pythonnet 的 .NET Framework 固定在 src/desktop.pyw 顶部设置（setdefault），
+    # pythonnet 的 .NET Framework 固定在 apps/plw/desktop.pyw 顶部设置（setdefault），
     # 不放 runtime hook：实测 runtime hook 未生效（PYZ 缓存命中时不重新编译）。
     runtime_hooks=[],
     excludes=['torch', 'transformers', 'hf_xet'],

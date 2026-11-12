@@ -3,6 +3,7 @@ from common.response import success_response, error_response
 from common.llm import LLMService
 from common.llm_config import LLMConfigService
 from common.embedding_config import EmbeddingConfigService
+from common.paths import app_dir, repo_root
 import os
 import sys
 import json
@@ -207,13 +208,13 @@ def _check_github_release():
 
 
 def _get_app_dir():
-    """获取 app 代码目录（src/）"""
-    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    """获取 app 代码目录（apps/plw/）—— 锚点上溯（app_dir 找 app.py+config.py，v1.7.0 R5d）。"""
+    return app_dir(__file__)
 
 
 def _get_project_root():
-    """获取项目根目录（PersonLLMWiki/PersonLLMWiki/，app 的上级）"""
-    return os.path.dirname(_get_app_dir())
+    """获取项目根目录（仓库根，app 的上级）—— 锚点上溯（repo_root 找 VERSION）。"""
+    return repo_root(__file__)
 
 
 def _get_version_file():

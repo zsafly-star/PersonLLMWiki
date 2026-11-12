@@ -14,6 +14,7 @@ import subprocess
 import hashlib
 
 from config import Config
+from common.paths import repo_root
 
 
 def _is_embedded_mode():
@@ -52,9 +53,8 @@ def _file_hash(path):
 
 
 def _get_requirements_path():
-    """获取 requirements.txt 路径"""
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(project_root, 'requirements.txt')
+    """获取 requirements.txt 路径（仓库根，锚点上溯 repo_root，v1.7.0 R5d）。"""
+    return os.path.join(repo_root(__file__), 'requirements.txt')
 
 
 def _get_requirements_hash_path():
@@ -103,7 +103,7 @@ def self_update():
     logs = []
 
     # Step 1: git pull 代码（仅非 embedded 模式）
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    project_root = repo_root(__file__)
     if os.path.isdir(os.path.join(project_root, '.git')) and not _is_embedded_mode():
         rc, out, err = _run_git(['pull', '--ff-only'], project_root)
         if rc == 0:

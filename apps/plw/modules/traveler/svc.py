@@ -20,14 +20,14 @@ import time
 import urllib.request
 
 from config import Config
+from common.paths import repo_root
 
 # 模块级引用，便于测试 monkeypatch（伪码 §11.8.1 的 subprocess.Popen）
 Popen = subprocess.Popen
 
 # 本仓 traveler-svc/ 目录（固定路径，不从请求参数取）。
-# __file__ = <repo>/src/modules/traveler/svc.py → 上溯 4 级到仓库根
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+# 仓库根按锚点上溯（repo_root 找 VERSION），不用固定层数 dirname（v1.7.0 R5d）。
+_REPO_ROOT = repo_root(__file__)
 SVC_DIR = os.path.normpath(os.path.join(_REPO_ROOT, 'traveler-svc'))
 
 POLL = 0.2  # 秒；探活轮询间隔

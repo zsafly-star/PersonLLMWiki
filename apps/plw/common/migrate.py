@@ -1,4 +1,4 @@
-"""数据库迁移（v1.3.0 R1.3 自 src/app.py 外置）。
+"""数据库迁移（v1.3.0 R1.3 自 apps/plw/app.py 外置）。
 
 设计：
 - 单一 MIGRATIONS 列表，每项 {id, probe, sql}；判重看 schema_version 版本表，

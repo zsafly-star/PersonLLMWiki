@@ -1,7 +1,7 @@
 """页面层测试 fixtures（v1.3.0 R1.5 新增）。
 
-app_full：注册全量 blueprint（与 src/app.py 同序），Config 路径全部指向
-tmp_path，模板/静态目录指向仓库内的 src/templates 与 src/static。
+app_full：注册全量 blueprint（与 apps/plw/app.py 同序），Config 路径全部指向
+tmp_path，模板/静态目录指向仓库内的 apps/plw/templates 与 apps/plw/static。
 本版覆盖：三段路由可达、/home 处置、/ 仍 302 到 /shell、侧栏分治（A3）。
 """
 import os
@@ -9,7 +9,7 @@ import os
 import pytest
 
 _SRC_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'src')
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'apps', 'plw')
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def app_full(tmp_path, monkeypatch):
     )
 
     _db.init_app(app)
-    # 与 src/app.py 同序注册全量 blueprint
+    # 与 apps/plw/app.py 同序注册全量 blueprint
     app.register_blueprint(article_bp)
     app.register_blueprint(picture_bp)
     app.register_blueprint(folder_bp)
@@ -84,20 +84,20 @@ def app_full(tmp_path, monkeypatch):
     app.register_blueprint(memory_bp)
     app.register_blueprint(traveler_bp)
 
-    # `/` → `/app` 的 302 住在 app 层（src/app.py，v1.7.0 R5b），
+    # `/` → `/app` 的 302 住在 app 层（apps/plw/app.py，v1.7.0 R5b），
     # 不属于任何 blueprint；此处镜像注册同一行为
     from flask import redirect
 
     @app.route('/')
-    def index():  # noqa: D401 - 与 src/app.py 的 index 同构
+    def index():  # noqa: D401 - 与 apps/plw/app.py 的 index 同构
         return redirect('/app', code=302)
 
     # `/home` → `/app/wiki` 的 302 同样住在 app 层（v1.3.0 R2.5 退役，R5b 改目标），
-    # 同样用变量拼接注册（与 src/app.py 同一写法，见 A4 注释）
+    # 同样用变量拼接注册（与 apps/plw/app.py 同一写法，见 A4 注释）
     _legacy_home = 'home'
 
     @app.route('/' + _legacy_home)
-    def legacy_home():  # noqa: D401 - 与 src/app.py 的 legacy_home 同构
+    def legacy_home():  # noqa: D401 - 与 apps/plw/app.py 的 legacy_home 同构
         return redirect('/app/wiki', code=302)
 
     with app.app_context():

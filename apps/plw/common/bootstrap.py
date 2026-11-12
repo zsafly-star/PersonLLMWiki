@@ -1,6 +1,6 @@
-"""应用启动序列（v1.3.0 R1.3 自 src/app.py 外置）。
+"""应用启动序列（v1.3.0 R1.3 自 apps/plw/app.py 外置）。
 
-src/app.py 只保留应用装配与路由；加播种源/启动步骤改这里，不再改启动流程主体。
+apps/plw/app.py 只保留应用装配与路由；加播种源/启动步骤改这里，不再改启动流程主体。
 顺序：self-update → 播种 → 目录 → 建表 → 迁移 → Phase2 → 调度器 → 内置服务 → DSH。
 
 必须在 Flask app_context 内调用。

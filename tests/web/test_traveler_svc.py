@@ -202,7 +202,7 @@ class TestSvcDirPath:
     def test_svc_dir_points_to_repo_traveler_svc(self):
         assert svc.SVC_DIR.endswith('traveler-svc')
         assert os.path.isfile(os.path.join(svc.SVC_DIR, 'app.py'))
-        assert not svc.SVC_DIR.endswith(os.path.join('src', 'traveler-svc'))
+        assert not svc.SVC_DIR.endswith(os.path.join('apps', 'plw', 'traveler-svc'))
 
 
 class TestAutostop:

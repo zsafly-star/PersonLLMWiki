@@ -12,6 +12,8 @@
 
 import os
 import json
+
+from common.paths import repo_root
 import logging
 from datetime import datetime, date, timedelta
 
@@ -37,8 +39,7 @@ def _sync_sap_and_import():
     if not sap_db_path:
         # 尝试默认路径
         from common.import_sap_materials import import_materials_from_sap_db
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        default_path = os.path.normpath(os.path.join(project_root, '..', 'MCP', 'sap', 'data', 'materials.db'))
+        default_path = os.path.normpath(os.path.join(repo_root(__file__), 'MCP', 'sap', 'data', 'materials.db'))
         if os.path.isfile(default_path):
             sap_db_path = default_path
 

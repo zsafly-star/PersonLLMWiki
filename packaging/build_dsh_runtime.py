@@ -136,8 +136,8 @@ def build_app_dir(workdir, version, node_version, registry):
             if len(parts) == 2 and parts[1]:
                 target = os.path.join(node_dir, parts[1].replace('/', os.sep))
                 os.makedirs(os.path.dirname(target), exist_ok=True)
-                with z.open(member) as src, open(target, 'wb') as dst:
-                    shutil.copyfileobj(src, dst)
+                with z.open(member) as source, open(target, 'wb') as dst:
+                    shutil.copyfileobj(source, dst)
 
     node_exe = os.path.join(node_dir, 'node.exe')
     if not os.path.isfile(node_exe):

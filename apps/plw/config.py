@@ -2,6 +2,8 @@ import os
 import sys as _sys
 from dotenv import load_dotenv
 
+from common.paths import repo_root
+
 # 用户数据目录（固定，不可自定义）
 _USER_HOME = os.path.expanduser('~')
 _USER_DATA_DIR = os.path.join(_USER_HOME, '.personllmwiki')
@@ -11,16 +13,43 @@ _env_path = os.path.join(_USER_DATA_DIR, '.env')
 if os.path.isfile(_env_path):
     load_dotenv(_env_path)
 
-# 种子数据目录（首次播种用，安装时自带）
-_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(_THIS_DIR)
+# 种子数据目录（首次播种用，安装时自带）。
+# 源码态仓库根用锚点上溯（repo_root 找 VERSION）；frozen 态 VERSION 不进包，
+# 用 _MEIPASS 上级作替身（seed 在 frozen 态不走 _PROJECT_ROOT，v1.7.0 R5d）。
+if getattr(_sys, 'frozen', False):
+    _PROJECT_ROOT = os.path.dirname(_sys._MEIPASS)
+else:
+    _PROJECT_ROOT = repo_root(__file__)
 if getattr(_sys, 'frozen', False):
     _SEED_DIR = os.path.join(os.path.dirname(_sys._MEIPASS), 'seed')
 else:
     _SEED_DIR = os.path.join(_PROJECT_ROOT, 'seed')
 
 
-APP_VERSION = '1.4.2'
+def _load_app_version():
+    """运行期读版本号（v1.7.0 R5d：真源 = 根 VERSION）。
+
+    frozen（安装版）时读打包进去的 app_version.txt（完整构建号）；否则读仓库根 VERSION。
+    """
+    if getattr(_sys, 'frozen', False):
+        bases = [getattr(_sys, '_MEIPASS', ''), os.path.dirname(_sys.executable)]
+        for base in bases:
+            if not base:
+                continue
+            vf = os.path.join(base, 'app_version.txt')
+            if os.path.isfile(vf):
+                with open(vf, 'r', encoding='utf-8') as f:
+                    v = f.read().strip()
+                if v:
+                    return v
+    vf = os.path.join(_PROJECT_ROOT, 'VERSION')
+    if os.path.isfile(vf):
+        with open(vf, 'r', encoding='utf-8') as f:
+            return f.read().strip()
+    return '0.0.0'
+
+
+APP_VERSION = _load_app_version()
 APP_NAME = 'PersonLLMWiki'
 
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PLW_PORT, SVC_PORT } from '../playwright.config'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(__dirname, '..', '..')
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..')
 
 const STATE_FILE = path.join(__dirname, '.e2e-state.json')
 
@@ -251,7 +251,7 @@ export default async function globalSetup() {
     TRAVELER_SVC_HOST: '127.0.0.1',
   })
 
-  const plw = spawnServer(python, ['app.py'], path.join(REPO_ROOT, 'src'), {
+  const plw = spawnServer(python, ['app.py'], path.join(REPO_ROOT, 'apps', 'plw'), {
     USERPROFILE: plwHome,
     PORT: String(PLW_PORT),
     FLASK_HOST: '127.0.0.1',
@@ -279,7 +279,7 @@ export default async function globalSetup() {
   await new Promise<void>((resolve, reject) => {
     const factory = spawn(
       python,
-      [path.join(REPO_ROOT, 'frontend', 'e2e', 'factory.py')],
+      [path.join(REPO_ROOT, 'apps', 'web', 'e2e', 'factory.py')],
       {
         cwd: REPO_ROOT,
         env: {
