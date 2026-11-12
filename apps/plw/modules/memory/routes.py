@@ -82,7 +82,7 @@ def api_memory_promote():
     safe_slug = storage._safe_slug(slug)
     body = mem.get('body', '') or ''
 
-    from modules.mcp.security import resolve_article_path
+    from common.paths import resolve_article_path
     rel_path = os.path.join('_promoted', safe_slug + '.md')
     try:
         article_path = resolve_article_path(rel_path)
