@@ -105,8 +105,8 @@ def import_materials_from_sap_db(sap_db_path, batch_size=None, dry_run=False):
     # 导入到 PersonLLMWiki
     # 延迟导入——确保在 Flask app context 内运行
     from extensions import db
-    from modules.wiki.models import WikiPage
-    from modules.wiki import wiki_service
+    from domains.knowledge.wiki.models import WikiPage
+    from domains.knowledge.wiki import wiki_service
 
     imported = 0
     skipped = 0
@@ -181,7 +181,7 @@ def import_materials_from_sap_db(sap_db_path, batch_size=None, dry_run=False):
 
     # 异步更新向量索引
     try:
-        from modules.wiki.compiler.retrieval import update_page_embeddings
+        from domains.knowledge.wiki.compiler.retrieval import update_page_embeddings
         update_page_embeddings()
     except Exception:
         pass

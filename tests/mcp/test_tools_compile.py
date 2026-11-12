@@ -15,7 +15,7 @@ class TestCompileWiki:
 
     def test_starts_compile_and_returns_started(self, app):
         with app.app_context():
-            with patch('modules.wiki.compiler.pipeline.compile_wiki',
+            with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        return_value={'status': 'started'}) as mock_compile:
                 from modules.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
@@ -35,7 +35,7 @@ class TestCompileWiki:
                 captured['init'] = init
                 return {'status': 'started'}
 
-            with patch('modules.wiki.compiler.pipeline.compile_wiki',
+            with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=fake_compile):
                 from modules.mcp.tools_write import handle_compile_wiki
                 handle_compile_wiki({})
@@ -51,7 +51,7 @@ class TestCompileWiki:
                 captured['init'] = init
                 return {'status': 'started'}
 
-            with patch('modules.wiki.compiler.pipeline.compile_wiki',
+            with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=fake_compile):
                 from modules.mcp.tools_write import handle_compile_wiki
                 handle_compile_wiki({'init': True})
@@ -61,7 +61,7 @@ class TestCompileWiki:
     def test_already_running_returns_started_false(self, app):
         """编译已在进行中时返回 started=false。"""
         with app.app_context():
-            with patch('modules.wiki.compiler.pipeline.compile_wiki',
+            with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        return_value={'status': 'already_running'}):
                 from modules.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
@@ -72,7 +72,7 @@ class TestCompileWiki:
     def test_compile_failure_returns_isError_with_cost_warning(self, app):
         """编译失败时返回 isError 并提示可能已消耗 LLM 配额。"""
         with app.app_context():
-            with patch('modules.wiki.compiler.pipeline.compile_wiki',
+            with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=RuntimeError('LLM error')):
                 from modules.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
@@ -93,7 +93,7 @@ class TestGetCompileStatus:
             'total': 10,
         }
         with app.app_context():
-            with patch('modules.wiki.compiler.pipeline.get_compile_status',
+            with patch('domains.knowledge.wiki.compiler.pipeline.get_compile_status',
                        return_value=fake_status):
                 from modules.mcp.tools_read import handle_get_compile_status
                 result = handle_get_compile_status({})
@@ -114,7 +114,7 @@ class TestGetCompileStatus:
             'total': 0,
         }
         with app.app_context():
-            with patch('modules.wiki.compiler.pipeline.get_compile_status',
+            with patch('domains.knowledge.wiki.compiler.pipeline.get_compile_status',
                        return_value=fake_status):
                 from modules.mcp.tools_read import handle_get_compile_status
                 result = handle_get_compile_status({})

@@ -62,7 +62,7 @@ def _sync_sap_and_import():
 def _idle_memory_settle():
     """定时检查 _raw 暂存，空闲超时后批量沉降记忆（多信号沉降通道，轨道 B）。"""
     try:
-        from modules.memory.settle import settle_if_idle
+        from domains.knowledge.memory.settle import settle_if_idle
         result = settle_if_idle()
         if result and result.get('written'):
             logger.info(
@@ -200,7 +200,7 @@ def _execute_automation_task(task_id):
     try:
         from app import app
         with app.app_context():
-            from modules.automation.models import AutomationTask
+            from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
             task = AutomationTask.query.get(task_id)
             if task and _is_traveler_task(task):
                 _execute_traveler_task(task)
@@ -241,7 +241,7 @@ def _make_auto_wrapper(task_id):
         try:
             from app import app
             with app.app_context():
-                from modules.automation.models import AutomationTask
+                from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
                 task = AutomationTask.query.get(task_id)
                 if task and task.schedule_config:
                     cfg = json.loads(task.schedule_config)
@@ -266,7 +266,7 @@ def reload_automation_jobs():
 
     from app import app
     with app.app_context():
-        from modules.automation.models import AutomationTask
+        from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
         from apscheduler.triggers.cron import CronTrigger
 
         # 移除旧的自动化任务

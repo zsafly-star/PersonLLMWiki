@@ -22,7 +22,7 @@ def run_task(task_id, trigger='scheduled'):
         task_id: 任务 ID
         trigger: 'manual' | 'scheduled'
     """
-    from modules.automation.models import AutomationTask, TaskRun
+    from modules.automation.models import AutomationTask, TaskRun  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
 
     task = AutomationTask.query.get(task_id)
     if not task:

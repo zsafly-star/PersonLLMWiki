@@ -167,9 +167,9 @@ def run_startup(app):
 
     # ===== 建表与迁移 =====
     # 导入全部 model，让 db.create_all() 能建全量表（自 app.py 迁入）
-    from modules.wiki.models import WikiPage  # noqa: F401
-    from modules.automation.models import AutomationTask, TaskRun  # noqa: F401
-    from modules.weather.models import WeatherConfig  # noqa: F401
+    from domains.knowledge.wiki.models import WikiPage  # noqa: F401
+    from modules.automation.models import AutomationTask, TaskRun  # noqa: F401  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
+    from modules.weather.models import WeatherConfig  # noqa: F401  # ARCH-ALLOW: 分层遗留 common→modules.weather 反向依赖，本批只冻结不治理
     from common.llm_config import LLMProviderConfig  # noqa: F401
     from common.embedding_config import EmbeddingConfig  # noqa: F401
     db.create_all()

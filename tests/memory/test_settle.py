@@ -23,8 +23,8 @@ def memory_env(monkeypatch, tmp_path):
     monkeypatch.setattr('config.Config.MEMORIES_DIR', str(mem_dir))
     monkeypatch.setattr('config.Config.MEMORIES_RAW_DIR', str(raw_dir))
     # 无 embedding 环境：语义检索返回空、增量向量更新为空操作，保证测试确定性
-    monkeypatch.setattr('modules.memory.retrieval.search_memory', lambda *a, **k: [])
-    monkeypatch.setattr('modules.memory.retrieval.update_memory_embedding', lambda *a, **k: None)
+    monkeypatch.setattr('domains.knowledge.memory.retrieval.search_memory', lambda *a, **k: [])
+    monkeypatch.setattr('domains.knowledge.memory.retrieval.update_memory_embedding', lambda *a, **k: None)
     return {'mem_dir': mem_dir, 'raw_dir': raw_dir}
 
 
@@ -37,7 +37,7 @@ def _read_frontmatter(slug, mem_dir):
 
 
 def test_settle_writes_auto_with_source(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     items = [
         {'body': '用户偏好深色主题', 'kind': 'preference', 'source': 'trace'},
         {'body': '用户使用 Windows 系统', 'kind': 'fact', 'source': 'trace'},
@@ -54,7 +54,7 @@ def test_settle_writes_auto_with_source(memory_env):
 
 
 def test_settle_dedup_exact_and_near(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     items = [
         {'body': '用户偏好使用深色主题显示界面', 'kind': 'preference'},
         {'body': '用户偏好使用深色主题显示界面', 'kind': 'preference'},
@@ -68,7 +68,7 @@ def test_settle_dedup_exact_and_near(memory_env):
 
 
 def test_settle_skips_empty_and_invalid_kind(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     items = [
         {'body': '   ', 'kind': 'preference'},
         {'body': '正文', 'kind': 'bogus'},
@@ -82,16 +82,16 @@ def test_settle_skips_empty_and_invalid_kind(memory_env):
 
 
 def test_settle_semantic_dedup(memory_env, monkeypatch):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     monkeypatch.setattr(
-        'modules.memory.retrieval.search_memory',
+        'domains.knowledge.memory.retrieval.search_memory',
         lambda *a, **k: [{'score': 0.95}],
     )
     assert settle._is_duplicate('任意正文', []) is True
 
 
 def test_stage_and_settle_pending_raw(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     settle.stage_raw_trace([
         {'body': '用户偏好深色主题', 'kind': 'preference', 'source': 'trace'},
         {'body': '用户使用 Windows 系统', 'kind': 'fact', 'source': 'trace'},
@@ -107,14 +107,14 @@ def test_stage_and_settle_pending_raw(memory_env):
 
 
 def test_settle_if_idle_not_idle_returns_none(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     settle.stage_raw_trace([{'body': '用户偏好深色主题', 'kind': 'preference'}])
     # 刚写入，未超过空闲阈值
     assert settle.settle_if_idle() is None
 
 
 def test_settle_if_idle_settles_after_timeout(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     settle.stage_raw_trace([{'body': '用户偏好深色主题', 'kind': 'preference'}])
 
     staging = memory_env['raw_dir'] / 'pending.jsonl'
@@ -128,7 +128,7 @@ def test_settle_if_idle_settles_after_timeout(memory_env):
 
 
 def test_stage_memory_signals_filters(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     items = [
         {'body': '   ', 'kind': 'preference'},               # empty
         {'body': '正文', 'kind': 'bogus'},                   # invalid kind
@@ -153,7 +153,7 @@ def test_stage_memory_signals_filters(memory_env):
 
 
 def test_stage_memory_signals_dedup_batch_and_pending(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     # 批内重复：只暂存一条
     r1 = settle.stage_memory_signals([
         {'body': '用户偏好深色主题', 'kind': 'preference'},
@@ -170,7 +170,7 @@ def test_stage_memory_signals_dedup_batch_and_pending(memory_env):
 
 
 def test_stage_memory_signals_dedup_against_memories(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     settle.stage_memory_signals([{'body': '用户偏好深色主题', 'kind': 'preference'}])
     settle.settle_pending_raw()
 
@@ -183,7 +183,7 @@ def test_stage_memory_signals_dedup_against_memories(memory_env):
 
 
 def test_stage_memory_signals_end_to_end_settle(memory_env):
-    from modules.memory import settle
+    from domains.knowledge.memory import settle
     settle.stage_memory_signals([
         {'body': '用户偏好深色主题', 'kind': 'preference', 'source': 'signal'},
         {'body': '用户使用 Windows 系统', 'kind': 'fact', 'source': 'signal'},

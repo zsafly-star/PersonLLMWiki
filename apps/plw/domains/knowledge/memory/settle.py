@@ -17,7 +17,7 @@ import threading
 import time
 import uuid
 
-from modules.memory.storage import (
+from domains.knowledge.memory.storage import (
     ensure_memory_dirs,
     get_memories_raw_dir,
     list_memories,
@@ -65,7 +65,7 @@ def _is_duplicate(body, existing_bodies):
     """
     # 1) 语义检索（embedding 未配置时安全返回空）
     try:
-        from modules.memory.retrieval import search_memory
+        from domains.knowledge.memory.retrieval import search_memory
         hits = search_memory(body, top_k=3)
     except Exception:
         hits = []
@@ -161,7 +161,7 @@ def settle_memories(items, source='idle_settle'):
 
         # 增量更新向量（失败不阻断，embedding 未配置时自动降级）
         try:
-            from modules.memory.retrieval import update_memory_embedding
+            from domains.knowledge.memory.retrieval import update_memory_embedding
             update_memory_embedding(slug)
         except Exception:
             pass

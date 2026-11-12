@@ -14,7 +14,7 @@ class TestListWikiPages:
 
     def test_returns_approved_pages_from_db(self, app, db):
         # 准备：往 DB 插入已审批的 WikiPage
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             for title in ['概念A', '概念B']:
                 page = WikiPage(
@@ -40,7 +40,7 @@ class TestListWikiPages:
         assert '概念B' in titles
 
     def test_excludes_pending_pages(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             approved = WikiPage(
                 title='已审批', slug='approved1', body='x', sources='[]',
@@ -63,7 +63,7 @@ class TestListWikiPages:
         assert '待审批' not in titles
 
     def test_respects_limit_and_offset(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             for i in range(5):
                 page = WikiPage(
@@ -87,7 +87,7 @@ class TestListWikiPages:
         assert data == []
 
     def test_each_page_has_required_fields(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='测试概念', slug='test_concept', summary='摘要',
@@ -112,7 +112,7 @@ class TestListWikiPages:
 class TestReadWikiPage:
 
     def test_read_existing_page_returns_content_and_sources(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='向量检索',

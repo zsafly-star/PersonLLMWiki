@@ -301,7 +301,7 @@ def analyze_concept():
 @wiki_bp.route('/api/wiki/graph', methods=['GET'])
 def get_graph():
     def _merge_memory(nodes, edges, slug_set):
-        from modules.memory.graph import collect_memory_nodes, build_memory_edges
+        from domains.knowledge.memory.graph import collect_memory_nodes, build_memory_edges
         mem_nodes = collect_memory_nodes()
         for n in mem_nodes:
             nodes.append({'id': n['id'], 'label': n['title'], 'kind': 'memory', 'size': n['size'], 'source': 'local'})

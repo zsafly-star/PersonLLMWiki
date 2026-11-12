@@ -114,7 +114,7 @@ class TestWorkBuddyFullFlow:
         sid = rpc(client, 'initialize')[1].get('Mcp-Session-Id')
 
         # compile_wiki（mock 真实编译）
-        with patch('modules.wiki.compiler.pipeline.compile_wiki',
+        with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                    return_value={'status': 'started'}):
             status, _, payload = rpc(client, 'tools/call', {
                 'name': 'compile_wiki', 'arguments': {'incremental': True},
@@ -124,7 +124,7 @@ class TestWorkBuddyFullFlow:
         assert result['started'] is True
 
         # get_compile_status（mock）
-        with patch('modules.wiki.compiler.pipeline.get_compile_status',
+        with patch('domains.knowledge.wiki.compiler.pipeline.get_compile_status',
                    return_value={'running': True, 'progress': '提取中', 'completed': 2, 'total': 5, 'errors': []}):
             status, _, payload = rpc(client, 'tools/call', {
                 'name': 'get_compile_status', 'arguments': {},
@@ -134,7 +134,7 @@ class TestWorkBuddyFullFlow:
         assert status_data['running'] is True
 
         # 准备一个 pending 候选页
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='LLM 生成的概念', slug='llm_concept', body='# 内容',

@@ -13,7 +13,7 @@ import pytest
 class TestSearchKb:
 
     def test_returns_ranked_results_with_snippet_and_score(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             # 准备：DB 里有几页，retrieval 会查到
             for slug, title, body in [
@@ -29,7 +29,7 @@ class TestSearchKb:
 
             # mock hybrid_search 返回 [(slug, title, score)]
             fake_results = [('vec', '向量检索', 0.92), ('bm25', '关键词匹配', 0.65)]
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=fake_results):
                 from modules.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '向量检索'})
@@ -58,7 +58,7 @@ class TestSearchKb:
                 handle_search_kb({'query': '   '})
 
     def test_top_k_default_5(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='x', slug='x1', body='y', summary='',
@@ -73,7 +73,7 @@ class TestSearchKb:
                 captured_args['top_k'] = top_k
                 return []
 
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=fake_hybrid):
                 from modules.mcp.tools_search import handle_search_kb
                 handle_search_kb({'query': 'something'})
@@ -81,7 +81,7 @@ class TestSearchKb:
         assert captured_args['top_k'] == 5
 
     def test_top_k_capped_at_10(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='x', slug='x2', body='y', summary='',
@@ -96,7 +96,7 @@ class TestSearchKb:
                 captured['top_k'] = top_k
                 return []
 
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=fake_hybrid):
                 from modules.mcp.tools_search import handle_search_kb
                 # 用户请求 100，应被限制到 10
@@ -106,7 +106,7 @@ class TestSearchKb:
 
     def test_empty_results_returns_empty_list(self, app, db):
         with app.app_context():
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=[]):
                 from modules.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '不存在的内容'})
@@ -114,7 +114,7 @@ class TestSearchKb:
         assert data == []
 
     def test_returns_source_type_field(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='概念', slug='concept', body='正文', summary='摘要',
@@ -123,7 +123,7 @@ class TestSearchKb:
             db.session.add(page)
             db.session.commit()
 
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=[('concept', '概念', 0.8)]):
                 from modules.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '概念'})
@@ -135,7 +135,7 @@ class TestSearchKb:
     def test_retrieval_failure_returns_isError_with_cost_warning(self, app):
         """检索失败时返回 isError 并提示可能已消耗 Embedding 配额。"""
         with app.app_context():
-            with patch('modules.wiki.compiler.retrieval.hybrid_search',
+            with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=RuntimeError('OpenAI API error')):
                 from modules.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': 'x'})

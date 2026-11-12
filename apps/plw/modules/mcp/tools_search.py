@@ -41,7 +41,7 @@ def handle_search_kb(args: dict) -> dict:
 
     # ── Step 1: 本地检索 ──
     try:
-        from modules.wiki.compiler.retrieval import hybrid_search
+        from domains.knowledge.wiki.compiler.retrieval import hybrid_search
         local_results = hybrid_search(query, top_k=top_k)
     except Exception as e:
         return error_content(
@@ -49,7 +49,7 @@ def handle_search_kb(args: dict) -> dict:
         )
 
     # 加载本地页面正文做 snippet
-    from modules.wiki.models import WikiPage
+    from domains.knowledge.wiki.models import WikiPage
     slug_to_page = {p.slug: p for p in WikiPage.query.all()}
 
     output = []
@@ -74,7 +74,7 @@ def handle_search_kb(args: dict) -> dict:
             snippet = best_para[:200]
         else:
             try:
-                from modules.wiki import wiki_service
+                from domains.knowledge.wiki import wiki_service
                 file_data = wiki_service.read_concept_page(slug)
                 if file_data:
                     snippet = file_data.get('body', '')[:200]
@@ -95,7 +95,7 @@ def handle_search_kb(args: dict) -> dict:
     try:
         from config import Config
         if Config.INSTANCE_MODE == 'personal' and Config.COMMON_RESOURCE_PATH:
-            from modules.wiki.wiki_service import list_common_concept_pages, read_common_concept_page
+            from domains.knowledge.wiki.wiki_service import list_common_concept_pages, read_common_concept_page
             common_pages = list_common_concept_pages()
             query_lower = query.lower()
             common_hits = []

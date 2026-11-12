@@ -83,6 +83,8 @@ a = Analysis(
         (os.path.join(src_dir, 'templates'), 'templates'),
         # 模块级模板目录（Flask blueprint template_folder）
         (os.path.join(src_dir, 'modules'), 'modules'),
+        # 业务域包（v1.8.0 D2 起 knowledge 域迁入，blueprint 模板目录仍在 domains/**/templates 下）
+        (os.path.join(src_dir, 'domains'), 'domains'),
         # 图标文件（desktop.pyw 托盘/窗口图标）
         (os.path.join(src_dir, 'static', 'img', 'app.ico'), 'static/img'),
         # 安装版版本标识（完整构建号，打进 _internal/app_version.txt）

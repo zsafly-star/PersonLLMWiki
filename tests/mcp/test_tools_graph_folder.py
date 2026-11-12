@@ -14,7 +14,7 @@ import pytest
 class TestGetGraph:
 
     def test_returns_nodes_and_edges(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             # 两个互相链接的概念
             p1 = WikiPage(
@@ -53,7 +53,7 @@ class TestGetGraph:
 
     def test_node_count_hard_cap_80(self, app, db):
         """超过 80 个节点时必须截断到 80。"""
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             for i in range(100):
                 p = WikiPage(
@@ -72,7 +72,7 @@ class TestGetGraph:
 
     def test_seed_returns_local_neighborhood(self, app, db):
         """seed 模式只返回种子节点及其邻居。"""
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             # 中心节点连到多个其他节点
             center = WikiPage(

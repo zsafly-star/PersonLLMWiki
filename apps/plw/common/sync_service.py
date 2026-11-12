@@ -77,14 +77,14 @@ def _clone_or_pull():
 
 def _count_common_pages():
     """统计公共库概念页数量"""
-    from modules.wiki import wiki_service
+    from domains.knowledge.wiki import wiki_service
     pages = wiki_service.list_common_concept_pages()
     return len(pages)
 
 
 def _update_local_index():
     """同步后更新本地向量索引 + BM25 索引"""
-    from modules.wiki.compiler.retrieval import update_page_embeddings
+    from domains.knowledge.wiki.compiler.retrieval import update_page_embeddings
     try:
         update_page_embeddings()
         return True, '向量索引更新完成'

@@ -12,8 +12,8 @@ import threading
 from functools import lru_cache
 
 from config import Config
-from modules.memory.storage import list_memories, read_memory, _safe_slug
-from modules.wiki.compiler.retrieval import compute_embedding, compute_embedding_batch
+from domains.knowledge.memory.storage import list_memories, read_memory, _safe_slug
+from domains.knowledge.wiki.compiler.retrieval import compute_embedding, compute_embedding_batch
 
 _logger = logging.getLogger(__name__)
 

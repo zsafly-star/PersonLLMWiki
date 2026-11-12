@@ -24,7 +24,7 @@ def handle_search_memory(args: dict) -> dict:
 
     kind = args.get('kind')
 
-    from modules.memory.retrieval import search_memory
+    from domains.knowledge.memory.retrieval import search_memory
     return text_content(search_memory(query, top_k=top_k, kind=kind))
 
 
@@ -41,7 +41,7 @@ def handle_list_memories(args: dict) -> dict:
         offset = 0
     limit = min(limit, 200)
 
-    from modules.memory.storage import list_memories
+    from domains.knowledge.memory.storage import list_memories
     memories = list_memories(kind=kind, status=status)
     return text_content(memories[offset:offset + limit])
 
@@ -59,8 +59,8 @@ def handle_remember(args: dict) -> dict:
     if not slug:
         slug = 'manual_' + str(int(time.time()))
 
-    from modules.memory.storage import save_memory, _safe_slug
-    from modules.memory.retrieval import update_memory_embedding
+    from domains.knowledge.memory.storage import save_memory, _safe_slug
+    from domains.knowledge.memory.retrieval import update_memory_embedding
 
     path = save_memory(slug, args['body'], kind=kind, status='auto')
     safe_slug = _safe_slug(slug)
@@ -75,7 +75,7 @@ def handle_settle_memory(args: dict) -> dict:
     if not isinstance(items, list) or not items:
         raise MCPError(INVALID_PARAMS, 'items 必须是包含 {body, kind} 的非空列表')
 
-    from modules.memory.settle import settle_memories
+    from domains.knowledge.memory.settle import settle_memories
     return text_content(settle_memories(items, source='mcp_settle'))
 
 
@@ -85,7 +85,7 @@ def handle_stage_memory_signals(args: dict) -> dict:
     if not isinstance(items, list) or not items:
         raise MCPError(INVALID_PARAMS, 'items 必须是包含 {body} 的非空列表')
 
-    from modules.memory.settle import stage_memory_signals
+    from domains.knowledge.memory.settle import stage_memory_signals
     return text_content(stage_memory_signals(items, source='mcp_signal'))
 
 
@@ -94,7 +94,7 @@ def handle_forget_memory(args: dict) -> dict:
     if 'slug' not in args or not args['slug']:
         raise MCPError(INVALID_PARAMS, 'slug 参数必填')
 
-    from modules.memory.storage import update_memory_status
+    from domains.knowledge.memory.storage import update_memory_status
 
     ok = update_memory_status(args['slug'], 'revoked')
     if not ok:

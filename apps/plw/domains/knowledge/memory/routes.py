@@ -13,7 +13,7 @@ import time
 from flask import Blueprint, redirect, request
 
 from common.response import success_response, error_response
-from modules.memory import storage
+from domains.knowledge.memory import storage
 
 memory_bp = Blueprint('memory', __name__, template_folder='templates')
 
@@ -98,7 +98,7 @@ def api_memory_promote():
     # 异步编译 Wiki（后台线程），产出待审批候选
     compile_status = 'started'
     try:
-        from modules.wiki.compiler.pipeline import compile_wiki
+        from domains.knowledge.wiki.compiler.pipeline import compile_wiki
         from app import app
         compile_wiki(app, incremental=True)
     except Exception:
@@ -130,7 +130,7 @@ def api_memory_remember():
     safe_slug = storage._safe_slug(slug) if slug else os.path.splitext(os.path.basename(path))[0]
 
     try:
-        from modules.memory.retrieval import update_memory_embedding
+        from domains.knowledge.memory.retrieval import update_memory_embedding
         update_memory_embedding(safe_slug)
     except Exception:
         pass

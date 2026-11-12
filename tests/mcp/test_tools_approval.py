@@ -15,7 +15,7 @@ import pytest
 class TestListCandidates:
 
     def test_returns_pending_pages(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             pending1 = WikiPage(
                 title='待审1', slug='pend1', body='内容1', summary='摘要1',
@@ -50,7 +50,7 @@ class TestListCandidates:
         assert data == []
 
     def test_each_candidate_has_preview_and_id(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='预览测试', slug='preview1', body='正文内容',
@@ -71,7 +71,7 @@ class TestListCandidates:
         assert 'preview' in item
 
     def test_string_array_sources_returns_first_title(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='字符串来源', slug='str_src', body='正文',
@@ -89,7 +89,7 @@ class TestListCandidates:
         assert item['source_file'] == '人物_傻傻'
 
     def test_empty_sources_returns_empty_string(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='空来源', slug='empty_src', body='正文',
@@ -110,7 +110,7 @@ class TestListCandidates:
 class TestApproveCandidate:
 
     def test_approve_changes_status_to_approved(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='审批', slug='approve_test', body='正文',
@@ -140,7 +140,7 @@ class TestApproveCandidate:
         assert result.get('isError') is True
 
     def test_approve_already_approved_returns_isError(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='已审批', slug='already_appr', body='x',
@@ -168,7 +168,7 @@ class TestApproveCandidate:
 class TestRejectCandidate:
 
     def test_reject_deletes_page_from_db(self, app, db):
-        from modules.wiki.models import WikiPage
+        from domains.knowledge.wiki.models import WikiPage
         with app.app_context():
             page = WikiPage(
                 title='拒绝', slug='reject_test', body='x',

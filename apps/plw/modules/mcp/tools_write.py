@@ -122,7 +122,7 @@ def handle_compile_wiki(args: dict) -> dict:
     app_ref = current_app._get_current_object()
 
     try:
-        from modules.wiki.compiler.pipeline import compile_wiki
+        from domains.knowledge.wiki.compiler.pipeline import compile_wiki
         result = compile_wiki(app_ref, incremental=incremental, init=init)
     except Exception as e:
         return {
@@ -170,8 +170,8 @@ def handle_approve_candidate(args: dict) -> dict:
         raise MCPError(INVALID_PARAMS, 'id 必须是正整数')
 
     from extensions import db
-    from modules.wiki.models import WikiPage
-    from modules.wiki import wiki_service
+    from domains.knowledge.wiki.models import WikiPage
+    from domains.knowledge.wiki import wiki_service
 
     page = db.session.get(WikiPage, page_id)
     if not page or page.review_status != 'pending':
@@ -194,7 +194,7 @@ def handle_approve_candidate(args: dict) -> dict:
         def _bg_update():
             with app_ref.app_context():
                 try:
-                    from modules.wiki.compiler.retrieval import update_page_embeddings
+                    from domains.knowledge.wiki.compiler.retrieval import update_page_embeddings
                     update_page_embeddings()
                 except Exception:
                     pass
@@ -233,8 +233,8 @@ def handle_reject_candidate(args: dict) -> dict:
         raise MCPError(INVALID_PARAMS, 'id 必须是正整数')
 
     from extensions import db
-    from modules.wiki.models import WikiPage
-    from modules.wiki import wiki_service
+    from domains.knowledge.wiki.models import WikiPage
+    from domains.knowledge.wiki import wiki_service
 
     page = db.session.get(WikiPage, page_id)
     if not page or page.review_status != 'pending':
@@ -342,8 +342,8 @@ def handle_submit_to_public(args: dict) -> dict:
 
     from config import Config
     from extensions import db
-    from modules.wiki.models import WikiPage
-    from modules.wiki import wiki_service
+    from domains.knowledge.wiki.models import WikiPage
+    from domains.knowledge.wiki import wiki_service
 
     title = args['title']
     body = args['body']

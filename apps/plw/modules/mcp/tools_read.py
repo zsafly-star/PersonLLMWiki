@@ -165,7 +165,7 @@ def handle_list_wiki_pages(args: dict) -> dict:
         offset = 0
     limit = min(limit, 200)  # 硬上限
 
-    from modules.wiki.models import WikiPage
+    from domains.knowledge.wiki.models import WikiPage
 
     pages = (
         WikiPage.query
@@ -190,7 +190,7 @@ def handle_list_wiki_pages(args: dict) -> dict:
     # DB 空时回退到文件系统（与现有 routes.py 行为一致）
     if not result and offset == 0:
         try:
-            from modules.wiki import wiki_service
+            from domains.knowledge.wiki import wiki_service
             file_pages = wiki_service.list_concept_pages()
             for fm in file_pages:
                 result.append({
@@ -222,7 +222,7 @@ def handle_read_wiki_page(args: dict) -> dict:
 
     slug = args['slug']
 
-    from modules.wiki.models import WikiPage
+    from domains.knowledge.wiki.models import WikiPage
     page = WikiPage.query.filter_by(slug=slug).first()
 
     # 优先用 DB 的元数据
@@ -232,7 +232,7 @@ def handle_read_wiki_page(args: dict) -> dict:
         # body 优先从文件系统读（与 routes.py 一致：DB 存的是生成时的快照）
         content = page.body or ''
         try:
-            from modules.wiki import wiki_service
+            from domains.knowledge.wiki import wiki_service
             file_data = wiki_service.read_concept_page(slug)
             if file_data:
                 content = file_data['body']
@@ -252,7 +252,7 @@ def handle_read_wiki_page(args: dict) -> dict:
 
     # DB 没有 → 回退到文件系统
     try:
-        from modules.wiki import wiki_service
+        from domains.knowledge.wiki import wiki_service
         file_data = wiki_service.read_concept_page(slug)
     except Exception as e:
         return error_content(f'读取失败: {e}')
@@ -285,7 +285,7 @@ def handle_get_compile_status(args: dict) -> dict:
     Returns:
         {running, progress, total, completed, errors: []}
     """
-    from modules.wiki.compiler.pipeline import get_compile_status
+    from domains.knowledge.wiki.compiler.pipeline import get_compile_status
     status = get_compile_status()
     return text_content(status)
 
@@ -306,7 +306,7 @@ def handle_list_candidates(args: dict) -> dict:
         limit = 20
     limit = min(limit, 100)
 
-    from modules.wiki.models import WikiPage
+    from domains.knowledge.wiki.models import WikiPage
 
     pages = (
         WikiPage.query
@@ -361,8 +361,8 @@ def handle_get_graph(args: dict) -> dict:
         depth = 1
     depth = min(depth, 2)
 
-    from modules.wiki.models import WikiPage
-    from modules.wiki.graph_builder import build_adjacency
+    from domains.knowledge.wiki.models import WikiPage
+    from domains.knowledge.wiki.graph_builder import build_adjacency
 
     pages = WikiPage.query.filter(
         WikiPage.review_status.in_(['approved', 'chat'])
@@ -376,7 +376,7 @@ def handle_get_graph(args: dict) -> dict:
     adjacency, slug_title_map = build_adjacency(pages)
 
     # 记忆节点（只读合并，计入预算）
-    from modules.memory.graph import collect_memory_nodes, build_memory_edges
+    from domains.knowledge.memory.graph import collect_memory_nodes, build_memory_edges
     mem_nodes = collect_memory_nodes()
     mem_edges = build_memory_edges(mem_nodes, set(slug_to_page.keys()))
 

@@ -7,7 +7,7 @@ def _norm(s):
 
 def collect_memory_nodes():
     """扫 list_memories()，纳入 status != revoked 且 (kind=='decision' 或 related_entities 非空) 的记忆。"""
-    from modules.memory.storage import list_memories
+    from domains.knowledge.memory.storage import list_memories
 
     nodes = []
     for m in list_memories():
