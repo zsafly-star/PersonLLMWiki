@@ -66,13 +66,15 @@ class Config:
 
     # ===== 路径体系 =====
     # USER_DATA_DIR       ~/.personllmwiki/       固定，不可自定义
-    # INSTANCE_PATH       USER_DATA_DIR/instance/  数据库、配置
+    # INSTANCE_PATH       USER_DATA_DIR/instance/  数据库
+    # CONFIG_DIR          USER_DATA_DIR/config/    LLM / embedding 配置（JSON）
     # MCP_DIR             USER_DATA_DIR/mcp/       MCP 二进制
     # SKILLS_DIR          USER_DATA_DIR/skills/    技能定义
     # RESOURCE_BASE_PATH  从 .env 读取，默认 USER_DATA_DIR/resource/  用户可自定义
 
     USER_DATA_DIR = _USER_DATA_DIR
     INSTANCE_PATH = os.path.join(USER_DATA_DIR, 'instance')
+    CONFIG_DIR = os.path.join(USER_DATA_DIR, 'config')
     MCP_DIR = os.path.join(USER_DATA_DIR, 'mcp')
     SKILLS_DIR = os.path.join(USER_DATA_DIR, 'skills')
     # 随工单运行事实目录（卡/路线/角色，v1.3.0 P3）：与 RESOURCE_BASE_PATH 分开，
