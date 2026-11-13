@@ -200,12 +200,12 @@ def _execute_automation_task(task_id):
     try:
         from app import app
         with app.app_context():
-            from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
+            from domains.ops.automation.models import AutomationTask  # ARCH-ALLOW: orchestrator 例外
             task = AutomationTask.query.get(task_id)
             if task and _is_traveler_task(task):
                 _execute_traveler_task(task)
                 return
-            from common.automation_runner import run_task
+            from domains.ops.automation.runner import run_task  # ARCH-ALLOW: orchestrator 例外
             run_task(task_id, trigger='scheduled')
     except Exception as e:
         logger.error(f'[Scheduler] 自动化任务 #{task_id} 执行失败: {e}')
@@ -241,7 +241,7 @@ def _make_auto_wrapper(task_id):
         try:
             from app import app
             with app.app_context():
-                from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
+                from domains.ops.automation.models import AutomationTask  # ARCH-ALLOW: orchestrator 例外
                 task = AutomationTask.query.get(task_id)
                 if task and task.schedule_config:
                     cfg = json.loads(task.schedule_config)
@@ -266,7 +266,7 @@ def reload_automation_jobs():
 
     from app import app
     with app.app_context():
-        from modules.automation.models import AutomationTask  # ARCH-ALLOW: 分层遗留 common→modules.automation 反向依赖，本批只冻结不治理
+        from domains.ops.automation.models import AutomationTask  # ARCH-ALLOW: orchestrator 例外
         from apscheduler.triggers.cron import CronTrigger
 
         # 移除旧的自动化任务

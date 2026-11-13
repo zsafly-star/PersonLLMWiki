@@ -398,7 +398,7 @@ def handle_create_todo(args: dict) -> dict:
     if not title:
         raise INVALID_PARAMS.with_message('title 不能为空')
 
-    from modules.todo.models import TodoItem
+    from domains.ops.todo.models import TodoItem
     from extensions import db
 
     item = TodoItem(

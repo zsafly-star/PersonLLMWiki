@@ -237,7 +237,7 @@ class TestSchedulerApiOwnership:
         assert resp.get_json()['code'] == 400
 
     def test_endpoints_owned_by_automation_bp(self, app_full):
-        from modules.automation import automation_bp
+        from domains.ops.automation import automation_bp
         endpoints = {
             rule.rule: rule.endpoint
             for rule in app_full.url_map.iter_rules()

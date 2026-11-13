@@ -19,18 +19,19 @@ def app_full(tmp_path, monkeypatch):
     from extensions import db as _db
     from config import Config
     from modules import (
-        folder_bp, picture_bp,
-        todo_bp, plan_bp, settings_bp,
+        folder_bp, plan_bp, settings_bp,
         agent_bp, shared_bp,
         traveler_bp,
     )
     from domains.knowledge.article import article_bp
     from domains.knowledge.memory import memory_bp
     from domains.knowledge.wiki import wiki_bp
+    from domains.ops.picture import picture_bp
+    from domains.ops.todo import todo_bp
     from modules.weather import weather_bp
     from modules.mcp import mcp_bp
     from modules.mcp.client_routes import mcp_client_bp
-    from modules.automation import automation_bp
+    from domains.ops.automation import automation_bp
 
     resource_dir = tmp_path / 'resource'
     resource_dir.mkdir()

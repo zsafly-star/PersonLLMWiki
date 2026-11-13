@@ -1,7 +1,7 @@
 """自动化任务路由。"""
 import threading
 from datetime import datetime, date
-from flask import Blueprint, render_template, request, jsonify, redirect
+from flask import Blueprint, render_template, request, jsonify, redirect, current_app
 from extensions import db
 from common.response import success_response, error_response
 from .models import AutomationTask, TaskRun
@@ -122,11 +122,12 @@ def run_task_manual(task_id):
     if running:
         return error_response('任务正在执行中')
 
+    app = current_app._get_current_object()
+
     def _bg_run():
         try:
-            from app import app
             with app.app_context():
-                from common.automation_runner import run_task
+                from domains.ops.automation.runner import run_task
                 run_task(task_id, trigger='manual')
         except Exception as e:
             print(f'[automation] 手动执行 #{task_id} 异常: {e}')

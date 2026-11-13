@@ -5,13 +5,14 @@ from flask_cors import CORS
 from config import Config, APP_NAME, APP_VERSION
 from extensions import db
 from modules import (
-    folder_bp, picture_bp,
-    todo_bp, plan_bp, settings_bp,
+    folder_bp, plan_bp, settings_bp,
     agent_bp, shared_bp,
     traveler_bp
 )
 from domains.knowledge.article import article_bp
 from domains.knowledge.memory import memory_bp
+from domains.ops.picture import picture_bp
+from domains.ops.todo import todo_bp
 app = Flask(__name__)
 app.config.from_object(Config)
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0  # 开发环境禁用静态文件缓存
@@ -29,7 +30,7 @@ from domains.knowledge.wiki import wiki_bp
 from modules.weather import weather_bp
 from modules.mcp import mcp_bp
 from modules.mcp.client_routes import mcp_client_bp
-from modules.automation import automation_bp
+from domains.ops.automation import automation_bp
 from modules.spa import spa_bp
 
 CORS(app)
