@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-// v1.7.0 R1 竖切 e2e：左栏 7 项 + 文章列表/详情接真数据（判据 A1–A14，见 task/v1.7.0.md §11.6）。
+// v1.7.0 R1 竖切 e2e：左栏 6 项 + 文章列表/详情接真数据（判据 A1–A14，见 task/v1.7.0.md §11.6）。
 // global-setup 起 PLW + traveler-svc（临时 HOME）→ 造数（3 篇 R1 文件型文章）→ 跑用例。
 
 const R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
 const NAV_LABELS = ['文章', '图片', '知识库', '角色', '待办（需求）', '定时任务']
 
-test('A1 · 左栏 7 项文本与顺序，且不含旧导航项', async ({ page }) => {
+test('A1 · 左栏 6 项文本与顺序，且不含旧导航项', async ({ page }) => {
   await page.goto('/app')
   await expect(page.getByTestId('shell')).toBeVisible()
 
@@ -14,13 +14,14 @@ test('A1 · 左栏 7 项文本与顺序，且不含旧导航项', async ({ page 
     .getByTestId('nav')
     .getByRole('link')
     .allTextContents()
+  expect(labels).toHaveLength(6)
   expect(labels).toEqual(NAV_LABELS)
 
   // 项目区（R1 只渲染空态）
   await expect(page.getByText('项目', { exact: true })).toBeVisible()
   await expect(page.getByTestId('project-empty')).toContainText('项目区为空')
 
-  // 设置（底栏，独立于 7 项）
+  // 设置（底栏，独立于 6 项）
   await expect(page.getByRole('link', { name: '设置' })).toBeVisible()
 
   // O17 反向断言：旧导航项不得出现
