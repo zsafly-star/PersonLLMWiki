@@ -99,8 +99,8 @@ def api_memory_promote():
     compile_status = 'started'
     try:
         from domains.knowledge.wiki.compiler.pipeline import compile_wiki
-        from app import app
-        compile_wiki(app, incremental=True)
+        from flask import current_app
+        compile_wiki(current_app._get_current_object(), incremental=True)
     except Exception:
         compile_status = 'failed'
 

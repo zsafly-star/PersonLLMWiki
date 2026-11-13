@@ -2,9 +2,9 @@
 
 用 `ast` 静态扫描（不 import 被测模块，避免副作用），立三条规则：
 
-- R1：`domains/knowledge/**` 禁止 import `modules.*` 或 `domains.<其它域>.*`；
+- R1：`domains/knowledge/**` 禁止 import `modules.*`、`domains.<其它域>.*` 或 `app`；
   允许 stdlib/三方、`common.*`、`domains.knowledge.*`，以及壳层顶层
-  `config` / `extensions` / `app`。
+  `config` / `extensions`（`app` 会暴露全部蓝图与其它域，故禁止）。
 - R2：`common/**` 禁止新增 `from modules.` / `import modules.`。现有 8 处
   （v1.8.0 D2 迁移后，15 处中 7 处已转走 `domains.knowledge.*`）必须在
   `ARCH_ALLOW_WHITELIST` 里逐行登记，且每处带 `# ARCH-ALLOW:` 注释。
@@ -59,7 +59,9 @@ def _r1_violations_in_source(rel, source):
         for lineno, mod in refs:
             parts = mod.split('.')
             top = parts[0]
-            illegal = top == 'modules'
+            # knowledge 域允许依赖的壳层顶层：common / config / extensions / domains.knowledge；
+            # 其余项目内顶层（modules、app、domains.<其它域>）一律禁止。
+            illegal = top in ('modules', 'app')
             if top == 'domains' and (len(parts) < 2 or parts[1] != 'knowledge'):
                 illegal = True
             if illegal:
@@ -151,11 +153,18 @@ def test_r3_negative_case_detects_illegal_import():
     assert v_other_domain, '守卫应当报出 domains.<其它域> 违规'
     assert 'domains.ops' in v_other_domain[0]
 
+    v_app = _r1_violations_in_source(
+        rel, 'from app import app\n'
+    )
+    assert v_app, '守卫应当报出 app 违规'
+    assert 'app' in v_app[0]
+
     # 合法 import 不应被误报（防止守卫过度敏感）
     v_ok = _r1_violations_in_source(
         rel,
         'from domains.knowledge.memory import storage\n'
         'from common.paths import resolve_article_path\n'
-        'from config import Config\n',
+        'from config import Config\n'
+        'from extensions import db\n',
     )
     assert v_ok == [], f'合法 import 被误报: {v_ok}'
