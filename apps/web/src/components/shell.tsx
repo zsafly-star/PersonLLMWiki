@@ -1,15 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import {
-  BookOpen,
-  Clock,
-  FileText,
-  ImageIcon,
-  ListTodo,
-  Plus,
-  Settings,
-  Users,
-} from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,16 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-
-// v1.7.0 R1 左栏 7 项（不含 记忆/共享中心/自动化，见 O17/A1）。
-const NAV_ITEMS = [
-  { to: '/article', label: '文章', icon: FileText },
-  { to: '/picture', label: '图片', icon: ImageIcon },
-  { to: '/wiki', label: '知识库', icon: BookOpen },
-  { to: '/roles', label: '角色', icon: Users },
-  { to: '/todo', label: '待办（需求）', icon: ListTodo },
-  { to: '/scheduler', label: '定时任务', icon: Clock },
-] as const
+import { FOOTER, RAIL } from '@/registry'
 
 const PROJECT_VIEW_KEY = 'plw.project-view'
 
@@ -56,11 +38,11 @@ export function Shell() {
           data-testid="nav"
           className="flex flex-col gap-1 overflow-y-auto p-2"
         >
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {RAIL.map(({ path, label, icon: Icon }) => (
             <NavLink
-              key={to}
-              to={to}
-              data-testid={`nav${to.replace('/', '-')}`}
+              key={path}
+              to={`/${path}`}
+              data-testid={`nav/${path}`.replace('/', '-')}
               className={({ isActive }) =>
                 cn(
                   'flex h-[34px] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
@@ -129,21 +111,24 @@ export function Shell() {
         <Separator className="my-2" />
 
         <div className="mt-auto flex flex-col gap-1 p-2">
-          <NavLink
-            to="/settings"
-            data-testid="nav-settings"
-            className={({ isActive }) =>
-              cn(
-                'flex h-[34px] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-              )
-            }
-          >
-            <Settings className="size-4 shrink-0" aria-hidden />
-            <span>设置</span>
-          </NavLink>
+          {FOOTER.map(({ path, label, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={`/${path}`}
+              data-testid={`nav/${path}`.replace('/', '-')}
+              className={({ isActive }) =>
+                cn(
+                  'flex h-[34px] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                )
+              }
+            >
+              <Icon className="size-4 shrink-0" aria-hidden />
+              <span>{label}</span>
+            </NavLink>
+          ))}
         </div>
       </aside>
 
