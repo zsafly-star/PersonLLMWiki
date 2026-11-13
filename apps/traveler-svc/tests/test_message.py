@@ -45,11 +45,11 @@ def _reply_jobs(seeded):
 
 
 class TestAppendMessage:
-    def test_two_messages_one_job_same_chat(self, seeded):
+    def test_two_messages_one_job_same_chat(self, seeded_paused):
         """A16 主体：两条消息 → 无新 chat、dsh_session_id 不变、一条 pending
         reply（D26 攒批）、两条 user 事件都在该 chat。"""
-        client = seeded.test_client()
-        tid, cs = _mk_ticket_with_running_chat(seeded)
+        client = seeded_paused.test_client()
+        tid, cs = _mk_ticket_with_running_chat(seeded_paused)
         r1 = _post_msg(client, tid, '先跑单测')
         assert r1.status_code == 200, r1.get_json()
         body1 = r1.get_json()['data']
@@ -57,7 +57,7 @@ class TestAppendMessage:
         r2 = _post_msg(client, tid, '再补一条', client_msg_id='cmi-1')
         assert r2.get_json()['data']['job_id'] == body1['job_id']  # D26：同一条作业
 
-        with seeded.app_context():
+        with seeded_paused.app_context():
             chats = session_driver.list_ticket_chats(tid)
             assert len(chats) == 1                       # D25：无新 chat 行
             assert chats[0]['id'] == cs
@@ -69,7 +69,7 @@ class TestAppendMessage:
             assert [u['payload']['text'] for u in users] == ['先跑单测', '再补一条']
             assert users[1]['payload'].get('client_msg_id') == 'cmi-1'
             first_seq = users[0]['seq']
-        rjs = _reply_jobs(seeded)
+        rjs = _reply_jobs(seeded_paused)
         assert len(rjs) == 1                             # D26：只一条
         assert rjs[0]['state'] == 'pending'
         assert rjs[0]['step'] == '制作'

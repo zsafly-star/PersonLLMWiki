@@ -114,6 +114,13 @@ def seeded(app_full):
 
 
 @pytest.fixture
+def seeded_paused(seeded):
+    """seeded 基础上停掉后台消费者（v1.8.1 E3：消 runner 抢跑，断言入队即 pending）。"""
+    seeded.extensions['job_runner'].stop(timeout=5)
+    return seeded
+
+
+@pytest.fixture
 def seeded_v5(seeded):
     """seeded 基础上再加 bugfix_v5 路线（v1.5.1 P1 计划漂移用例共用）。"""
     from settings import Config
