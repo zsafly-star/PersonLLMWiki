@@ -2,7 +2,7 @@ import os
 import json
 import re
 import threading
-from datetime import datetime
+from common.timeutil import utcnow
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from flask import current_app
@@ -437,7 +437,7 @@ def _generate_page(adapter, model, concept_name, entries, existing_pages, known_
             page.sources = json.dumps(source_titles, ensure_ascii=False)
             page.links = json.dumps(wikilinks, ensure_ascii=False)
             page.content_hash = content_hash
-            page.updated_at = datetime.utcnow()
+            page.updated_at = utcnow()
         else:
             page = WikiPage(
                 title=concept_name,

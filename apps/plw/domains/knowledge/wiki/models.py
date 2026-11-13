@@ -1,4 +1,4 @@
-from datetime import datetime
+from common.timeutil import utcnow
 from extensions import db
 
 
@@ -18,8 +18,8 @@ class WikiPage(db.Model):
     content_hash = db.Column(db.String(64), default='')
     review_status = db.Column(db.String(20), default='approved')
     author = db.Column(db.String(100), default='')  # Phase 3: 提交者标识
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self):
         import json

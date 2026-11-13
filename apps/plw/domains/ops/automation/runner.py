@@ -7,7 +7,7 @@
 
 import json
 import logging
-from datetime import datetime
+from common.timeutil import utcnow
 
 from extensions import db
 from common import dsh_bridge
@@ -66,7 +66,7 @@ def run_task(task_id, trigger='scheduled'):
 
 def _finish_run(run, status='ok', response='', error='', tool_calls=None):
     """完成运行记录。"""
-    run.finished_at = datetime.utcnow()
+    run.finished_at = utcnow()
     run.status = status
     run.result = json.dumps({
         'status': status,
@@ -80,7 +80,7 @@ def _finish_run(run, status='ok', response='', error='', tool_calls=None):
 
 def _update_task_last(task, status='ok'):
     """更新任务本身的 last_run / last_result。"""
-    task.last_run = datetime.utcnow()
+    task.last_run = utcnow()
     task.last_result = json.dumps({
         'status': status,
         'response': '完整记录见运行记录',

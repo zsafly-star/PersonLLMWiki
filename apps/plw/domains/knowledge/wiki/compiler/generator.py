@@ -1,7 +1,7 @@
 import json
 import re
 import threading
-from datetime import datetime
+from common.timeutil import utcnow
 
 from flask import current_app
 from extensions import db
@@ -66,7 +66,7 @@ def generate_page(adapter, model, concept_name, entries, existing_pages, known_c
             page.provenance_refs = json.dumps(provenance_refs, ensure_ascii=False)
             page.content_hash = content_hash
             page.review_status = 'pending'
-            page.updated_at = datetime.utcnow()
+            page.updated_at = utcnow()
         else:
             page = WikiPage(
                 title=concept_name,

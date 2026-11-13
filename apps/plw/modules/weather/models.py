@@ -1,4 +1,4 @@
-from datetime import datetime
+from common.timeutil import utcnow
 from extensions import db
 
 
@@ -10,8 +10,8 @@ class WeatherConfig(db.Model):
     api_key = db.Column(db.String(500), default='')
     city_name = db.Column(db.String(100), default='')
     location_id = db.Column(db.String(50), default='')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self):
         return {

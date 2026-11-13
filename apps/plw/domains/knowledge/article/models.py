@@ -1,4 +1,4 @@
-from datetime import datetime
+from common.timeutil import utcnow
 from extensions import db
 
 class Article(db.Model):
@@ -6,8 +6,8 @@ class Article(db.Model):
     title = db.Column(db.String(200), nullable=False)
     content = db.Column(db.Text)
     folder_id = db.Column(db.Integer, db.ForeignKey('folder.id'))
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     folder = db.relationship('Folder', backref=db.backref('articles', lazy=True))
 

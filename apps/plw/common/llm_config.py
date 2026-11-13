@@ -5,7 +5,7 @@ v1.8.0 D1 起，配置存到 `~/.personllmwiki/config/llm.json`，SQLite 表仅�
 返回值不变，19 处调用方零改动。
 """
 import os
-from datetime import datetime
+from common.timeutil import utcnow
 from types import SimpleNamespace
 
 from config import Config
@@ -28,8 +28,8 @@ class LLMProviderConfig(db.Model):
     base_url = db.Column(db.String(500), default='')
     model = db.Column(db.String(100), default='')
     is_active = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
 
 def _store():
@@ -41,7 +41,7 @@ def _dt_iso(v):
 
 
 def _now_iso():
-    return datetime.utcnow().isoformat()
+    return utcnow().isoformat()
 
 
 def _row_to_dict(row):

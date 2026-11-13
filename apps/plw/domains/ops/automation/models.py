@@ -2,7 +2,7 @@
 
 定时 AI Agent 任务：按 cron 表达式定时执行，用 LLM 调用 MCP 工具完成任务。
 """
-from datetime import datetime
+from common.timeutil import utcnow
 from extensions import db
 
 
@@ -20,8 +20,8 @@ class AutomationTask(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     last_run = db.Column(db.DateTime, nullable=True)
     last_result = db.Column(db.Text, default='')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self):
         return {
@@ -47,7 +47,7 @@ class TaskRun(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     task_id = db.Column(db.Integer, db.ForeignKey('automation_task.id', ondelete='CASCADE'), nullable=False)
-    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    started_at = db.Column(db.DateTime, default=utcnow)
     finished_at = db.Column(db.DateTime, nullable=True)
     status = db.Column(db.String(20), default='running')  # running | ok | error
     result = db.Column(db.Text, default='')  # JSON: {response, tool_calls, rounds, error}
