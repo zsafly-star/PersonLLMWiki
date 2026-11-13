@@ -8,7 +8,7 @@
 """
 import os
 
-from modules.traveler import svc  # noqa: E402
+from domains.shell.traveler import svc  # noqa: E402
 
 
 def _reset_state(monkeypatch):

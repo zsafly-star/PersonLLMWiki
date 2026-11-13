@@ -129,7 +129,7 @@ class TestToolsList:
         assert isinstance(result['tools'], list)
 
     def test_listed_tool_has_required_fields(self, client):
-        from modules.mcp.registry import register_tool, clear_registry, Tool
+        from domains.tools.mcp.registry import register_tool, clear_registry, Tool
         clear_registry()
         register_tool(Tool(
             name='dummy',
@@ -154,7 +154,7 @@ class TestToolsList:
 class TestToolsCall:
 
     def test_call_invokes_handler_and_returns_content(self, client):
-        from modules.mcp.registry import register_tool, clear_registry, Tool
+        from domains.tools.mcp.registry import register_tool, clear_registry, Tool
         clear_registry()
         register_tool(Tool(
             name='echo',
@@ -179,7 +179,7 @@ class TestToolsCall:
             clear_registry()
 
     def test_call_unknown_tool_returns_invalid_params(self, client):
-        from modules.mcp.registry import clear_registry
+        from domains.tools.mcp.registry import clear_registry
         clear_registry()
         resp = rpc(client, 'tools/call', params={
             'name': 'does_not_exist',
@@ -188,8 +188,8 @@ class TestToolsCall:
         assert_rpc_error(resp, -32602)
 
     def test_call_handler_raises_mcperror_returns_error(self, client):
-        from modules.mcp.registry import register_tool, clear_registry, Tool
-        from modules.mcp.errors import MCPError, INVALID_PARAMS
+        from domains.tools.mcp.registry import register_tool, clear_registry, Tool
+        from domains.tools.mcp.errors import MCPError, INVALID_PARAMS
         clear_registry()
 
         def bad_handler(args):
@@ -209,7 +209,7 @@ class TestToolsCall:
 
     def test_call_handler_raises_generic_exception_returns_isError(self, client):
         """工具内部异常按 MCP 规范返回 isError=true（非 JSON-RPC error）。"""
-        from modules.mcp.registry import register_tool, clear_registry, Tool
+        from domains.tools.mcp.registry import register_tool, clear_registry, Tool
         clear_registry()
 
         def crash_handler(args):

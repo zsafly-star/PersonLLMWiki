@@ -23,7 +23,7 @@ def _make_data_uri(mime: str, raw: bytes) -> str:
 class TestExtractInlineImages:
 
     def test_single_png_extracted_and_path_replaced(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         raw = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32  # 伪 PNG 头
         data_uri = _make_data_uri('image/png', raw)
@@ -43,7 +43,7 @@ class TestExtractInlineImages:
         assert '![图片]' in new_content
 
     def test_multiple_images_get_sequential_names(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         raw1 = b'\x89PNG' + b'\x01' * 10
         raw2 = b'\x89PNG' + b'\x02' * 10
@@ -65,7 +65,7 @@ class TestExtractInlineImages:
         assert 'base64' not in new_content
 
     def test_jpeg_and_svg_and_webp_supported(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         svg_raw = b'<svg xmlns="http://www.w3.org/2000/svg"><circle/></svg>'
         jpg_raw = b'\xff\xd8\xff\xe0' + b'\x00' * 10
@@ -85,7 +85,7 @@ class TestExtractInlineImages:
         assert '.webp' in exts
 
     def test_svg_script_tags_filtered(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         # 带 script 的恶意 SVG
         evil_svg = (
@@ -104,7 +104,7 @@ class TestExtractInlineImages:
         assert b'<rect' in saved_content  # 其他内容保留
 
     def test_no_images_returns_content_unchanged(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         original = '# 纯文本\n\n无图片\n\n![](img/existing.png)\n'
         new_content, images = extract_inline_images(original, str(tmp_path))
@@ -113,7 +113,7 @@ class TestExtractInlineImages:
         assert images == []
 
     def test_normal_http_url_not_touched(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         content = '![外链](https://example.com/x.png)\n![](/api/article/image?img=x.png)\n'
         new_content, images = extract_inline_images(content, str(tmp_path))
@@ -122,7 +122,7 @@ class TestExtractInlineImages:
         assert images == []
 
     def test_creates_image_dir_if_missing(self, tmp_path):
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         target_dir = os.path.join(str(tmp_path), 'new_folder')
         assert not os.path.exists(target_dir)
@@ -137,7 +137,7 @@ class TestExtractInlineImages:
 
     def test_filename_pattern_is_timestamp_and_index(self, tmp_path):
         """图片文件名格式应为 YYYYMMDD_HHMMSS_NNN.<ext>"""
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
         import re
 
         raw = b'\x89PNG' + b'\x00' * 8
@@ -151,7 +151,7 @@ class TestExtractInlineImages:
 
     def test_markdown_alt_text_preserved_in_replacement(self, tmp_path):
         """替换后的 Markdown 必须保留原始 alt 文本"""
-        from modules.mcp.image_extractor import extract_inline_images
+        from domains.tools.mcp.image_extractor import extract_inline_images
 
         raw = b'\x89PNG' + b'\x00' * 8
         content = f'![我的示意图]({_make_data_uri("image/png", raw)})\n'

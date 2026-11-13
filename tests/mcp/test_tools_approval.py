@@ -32,7 +32,7 @@ class TestListCandidates:
             db.session.add_all([pending1, pending2, approved])
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_candidates
+            from domains.tools.mcp.tools_read import handle_list_candidates
             result = handle_list_candidates({})
 
         data = json.loads(result['content'][0]['text'])
@@ -44,7 +44,7 @@ class TestListCandidates:
 
     def test_no_pending_returns_empty_list(self, app, db):
         with app.app_context():
-            from modules.mcp.tools_read import handle_list_candidates
+            from domains.tools.mcp.tools_read import handle_list_candidates
             result = handle_list_candidates({})
         data = json.loads(result['content'][0]['text'])
         assert data == []
@@ -60,7 +60,7 @@ class TestListCandidates:
             db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_candidates
+            from domains.tools.mcp.tools_read import handle_list_candidates
             result = handle_list_candidates({})
 
         data = json.loads(result['content'][0]['text'])
@@ -81,7 +81,7 @@ class TestListCandidates:
             db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_candidates
+            from domains.tools.mcp.tools_read import handle_list_candidates
             result = handle_list_candidates({})
 
         data = json.loads(result['content'][0]['text'])
@@ -99,7 +99,7 @@ class TestListCandidates:
             db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_candidates
+            from domains.tools.mcp.tools_read import handle_list_candidates
             result = handle_list_candidates({})
 
         data = json.loads(result['content'][0]['text'])
@@ -121,7 +121,7 @@ class TestApproveCandidate:
             db.session.commit()
             page_id = page.id
 
-            from modules.mcp.tools_write import handle_approve_candidate
+            from domains.tools.mcp.tools_write import handle_approve_candidate
             result = handle_approve_candidate({'id': page_id})
 
         data = json.loads(result['content'][0]['text'])
@@ -135,7 +135,7 @@ class TestApproveCandidate:
 
     def test_approve_nonexistent_returns_isError(self, app, db):
         with app.app_context():
-            from modules.mcp.tools_write import handle_approve_candidate
+            from domains.tools.mcp.tools_write import handle_approve_candidate
             result = handle_approve_candidate({'id': 9999})
         assert result.get('isError') is True
 
@@ -151,15 +151,15 @@ class TestApproveCandidate:
             db.session.commit()
             page_id = page.id
 
-            from modules.mcp.tools_write import handle_approve_candidate
+            from domains.tools.mcp.tools_write import handle_approve_candidate
             result = handle_approve_candidate({'id': page_id})
 
         assert result.get('isError') is True
 
     def test_missing_id_arg_raises_mcperror(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.app_context():
-            from modules.mcp.tools_write import handle_approve_candidate
+            from domains.tools.mcp.tools_write import handle_approve_candidate
             with pytest.raises(MCPError) as exc:
                 handle_approve_candidate({})
             assert exc.value.code == -32602
@@ -179,7 +179,7 @@ class TestRejectCandidate:
             db.session.commit()
             page_id = page.id
 
-            from modules.mcp.tools_write import handle_reject_candidate
+            from domains.tools.mcp.tools_write import handle_reject_candidate
             result = handle_reject_candidate({'id': page_id})
 
         data = json.loads(result['content'][0]['text'])
@@ -191,14 +191,14 @@ class TestRejectCandidate:
 
     def test_reject_nonexistent_returns_isError(self, app, db):
         with app.app_context():
-            from modules.mcp.tools_write import handle_reject_candidate
+            from domains.tools.mcp.tools_write import handle_reject_candidate
             result = handle_reject_candidate({'id': 9999})
         assert result.get('isError') is True
 
     def test_missing_id_arg_raises_mcperror(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.app_context():
-            from modules.mcp.tools_write import handle_reject_candidate
+            from domains.tools.mcp.tools_write import handle_reject_candidate
             with pytest.raises(MCPError) as exc:
                 handle_reject_candidate({})
             assert exc.value.code == -32602

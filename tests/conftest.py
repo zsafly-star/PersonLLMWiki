@@ -8,7 +8,7 @@
 import os
 import sys
 
-# 把 apps/plw/ 加入 sys.path，让测试能直接 import modules.*
+# 把 apps/plw/ 加入 sys.path，让测试能直接 import domains.*
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'apps', 'plw')
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)

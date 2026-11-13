@@ -78,7 +78,7 @@ class TestPageRoutesReachable:
 
 
 class _FakeUpstream:
-    """假上游响应（配合 monkeypatch modules.traveler.requests.request）。"""
+    """假上游响应（配合 monkeypatch domains.shell.traveler.requests.request）。"""
 
     def __init__(self, status_code=200, content=b'ok', headers=None, chunks=None):
         self.status_code = status_code
@@ -104,7 +104,7 @@ class TestTravelerForward:
         assert resp.headers['Location'] == '/app/run?ticket=T001'
 
     def test_traveler_proxy_keeps_sub_path(self, client_full, monkeypatch):
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         seen = {}
 
         def fake_request(method, url, **kw):
@@ -119,7 +119,7 @@ class TestTravelerForward:
 
     def test_traveler_static_strips_traveler_prefix(self, client_full, monkeypatch):
         """/traveler/static/X → 上游 /static/X（svc 真实路径）。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         seen = {}
 
         def fake_request(method, url, **kw):
@@ -134,7 +134,7 @@ class TestTravelerForward:
 
     def test_traveler_pool_fallback_page_when_svc_down(self, client_full, monkeypatch):
         """R5e：pool（legacy island #2）仍走代理，svc 不可达 → 200 提示页。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         monkeypatch.setattr(tv, 'ensure_svc',
                             lambda: (False, False, 'autostart disabled'))
         resp = client_full.get('/traveler?tab=pool')
@@ -145,7 +145,7 @@ class TestTravelerForward:
 
     def test_ops_status_proxied_not_redirected(self, client_full, monkeypatch):
         """ops API 走代理（不触发拉起）；上游断连 → 502 JSON。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         monkeypatch.setattr(tv.requests, 'request',
                             lambda *a, **kw: _FakeUpstream(
                                 headers={'Content-Type': 'application/json'},
@@ -192,7 +192,7 @@ class TestTravelerRedirect:
         '/traveler/unknown/path',                        # 未知路径透传
     ])
     def test_keeps_passthrough(self, client_full, monkeypatch, path):
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         seen = {}
 
         def fake_request(method, url, **kw):
@@ -207,7 +207,7 @@ class TestTravelerRedirect:
 
     def test_env_switch_disables_redirect(self, client_full, monkeypatch):
         """A10：TRAVELER_LEGACY_REDIRECT=0 时整体关闭，回到透传。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         monkeypatch.setenv('TRAVELER_LEGACY_REDIRECT', '0')
         seen = {}
 

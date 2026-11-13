@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-from modules.traveler import svc  # noqa: E402
+from domains.shell.traveler import svc  # noqa: E402
 
 
 class _FakeProc:

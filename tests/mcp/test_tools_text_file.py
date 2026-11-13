@@ -20,7 +20,7 @@ if _SRC_DIR not in sys.path:
 
 def _call(app, args):
     """Helper: 在 app context 中调用 handle_save_text_file。"""
-    from modules.mcp.tools_write import handle_save_text_file
+    from domains.tools.mcp.tools_write import handle_save_text_file
     with app.app_context():
         return handle_save_text_file(args)
 
@@ -93,7 +93,7 @@ class TestSaveTextFileOverwrite:
         assert os.path.isfile(file_path)
 
     def test_overwrite_without_create_folders_fails(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {
                 'path': 'nonexistent/dir/file.md',
@@ -174,7 +174,7 @@ class TestSaveTextFileAppend:
 
     def test_append_same_root_as_write_note(self, app):
         """验证 save_text_file append 写入与 write_note 同物理文件。"""
-        from modules.mcp.tools_write import handle_write_note
+        from domains.tools.mcp.tools_write import handle_write_note
 
         with app.app_context():
             # write_note 创建文章
@@ -199,14 +199,14 @@ class TestSaveTextFileAppend:
 
 
 def _import_handler():
-    from modules.mcp.tools_write import handle_save_text_file
+    from domains.tools.mcp.tools_write import handle_save_text_file
     return handle_save_text_file
 
 
 class TestSaveTextFilePathSecurity:
 
     def test_path_traversal_rejected(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {
                 'path': '../../../etc/passwd',
@@ -215,7 +215,7 @@ class TestSaveTextFilePathSecurity:
         assert exc.value.code == -32602
 
     def test_windows_absolute_path_rejected(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError):
             _call(app, {
                 'path': 'C:\\Windows\\system32\\evil.txt',
@@ -223,7 +223,7 @@ class TestSaveTextFilePathSecurity:
             })
 
     def test_empty_path_rejected(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {
                 'path': '',
@@ -235,31 +235,31 @@ class TestSaveTextFilePathSecurity:
 class TestSaveTextFileParamValidation:
 
     def test_missing_path(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {'content': 'hello'})
         assert exc.value.code == -32602
 
     def test_missing_content(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {'path': 'test.md'})
         assert exc.value.code == -32602
 
     def test_content_not_string(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {'path': 'test.md', 'content': 123})
         assert exc.value.code == -32602
 
     def test_invalid_mode(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {'path': 'test.md', 'content': 'x', 'mode': 'superwrite'})
         assert exc.value.code == -32602
 
     def test_invalid_root(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with pytest.raises(MCPError) as exc:
             _call(app, {'path': 'test.md', 'content': 'x', 'root': 'invalid'})
         assert exc.value.code == -32602

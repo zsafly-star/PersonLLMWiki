@@ -46,7 +46,7 @@ class TestListFolders:
         os.makedirs(os.path.join(article_root, '学习'))
 
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_list_folders
+            from domains.tools.mcp.tools_read import handle_list_folders
             result = handle_list_folders({})
 
         assert 'content' in result
@@ -61,7 +61,7 @@ class TestListFolders:
         os.makedirs(os.path.join(article_root, '项目'))
 
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_list_folders
+            from domains.tools.mcp.tools_read import handle_list_folders
             result = handle_list_folders({})
 
         data = json.loads(result['content'][0]['text'])
@@ -71,7 +71,7 @@ class TestListFolders:
 
     def test_empty_article_root_returns_empty_list(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_list_folders
+            from domains.tools.mcp.tools_read import handle_list_folders
             result = handle_list_folders({})
         data = json.loads(result['content'][0]['text'])
         assert data == []
@@ -84,7 +84,7 @@ class TestListFolders:
             f.write('# 散落')
 
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_list_folders
+            from domains.tools.mcp.tools_read import handle_list_folders
             result = handle_list_folders({})
         data = json.loads(result['content'][0]['text'])
         names = [f['name'] for f in data]
@@ -104,7 +104,7 @@ class TestReadNote:
             f.write('# 测试标题\n\n这是正文内容。\n')
 
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_read_note
+            from domains.tools.mcp.tools_read import handle_read_note
             result = handle_read_note({'path': '测试.md'})
 
         data = json.loads(result['content'][0]['text'])
@@ -121,7 +121,7 @@ class TestReadNote:
             f.write('# 完整文章\n\n## 章节\n\n详细内容。\n')
 
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_read_note
+            from domains.tools.mcp.tools_read import handle_read_note
             result = handle_read_note({'path': '笔记/完整.md', 'full': True})
 
         data = json.loads(result['content'][0]['text'])
@@ -129,23 +129,23 @@ class TestReadNote:
 
     def test_read_nonexistent_note_returns_isError(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_read_note
+            from domains.tools.mcp.tools_read import handle_read_note
             result = handle_read_note({'path': '不存在.md'})
 
         assert result.get('isError') is True
 
     def test_read_missing_path_arg_raises_mcperror(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_read_note
+            from domains.tools.mcp.tools_read import handle_read_note
             with pytest.raises(MCPError) as exc:
                 handle_read_note({})
             assert exc.value.code == -32602
 
     def test_read_path_traversal_raises_mcperror(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_read import handle_read_note
+            from domains.tools.mcp.tools_read import handle_read_note
             with pytest.raises(MCPError) as exc:
                 handle_read_note({'path': '../../../etc/passwd'})
             assert exc.value.code == -32602
@@ -157,7 +157,7 @@ class TestWriteNote:
 
     def test_create_new_note_writes_file_and_returns_path(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '新笔记.md',
                 'content': '# 新笔记\n\n内容。',
@@ -176,7 +176,7 @@ class TestWriteNote:
             f.write('# 原内容\n')
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '已存在.md',
                 'content': '# 新内容\n',
@@ -191,7 +191,7 @@ class TestWriteNote:
 
     def test_create_folders_true_creates_parent_dirs(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '深/层/目录/笔记.md',
                 'content': '# 深\n',
@@ -205,9 +205,9 @@ class TestWriteNote:
         assert os.path.isfile(os.path.join(article_root, '深', '层', '目录', '笔记.md'))
 
     def test_create_folders_false_missing_parent_raises(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             with pytest.raises(MCPError):
                 handle_write_note({
                     'path': '不存在/目录/笔记.md',
@@ -216,9 +216,9 @@ class TestWriteNote:
                 })
 
     def test_write_path_traversal_raises(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             with pytest.raises(MCPError) as exc:
                 handle_write_note({
                     'path': '../../../etc/evil.md',
@@ -227,9 +227,9 @@ class TestWriteNote:
             assert exc.value.code == -32602
 
     def test_write_non_md_extension_raises(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             with pytest.raises(MCPError) as exc:
                 handle_write_note({
                     'path': 'evil.py',
@@ -238,9 +238,9 @@ class TestWriteNote:
             assert exc.value.code == -32602
 
     def test_write_missing_required_args_raises(self, app, client):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             with pytest.raises(MCPError):
                 handle_write_note({'path': 'x.md'})  # 缺 content
             with pytest.raises(MCPError):
@@ -248,7 +248,7 @@ class TestWriteNote:
 
     def test_write_returns_word_count(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '字数.md',
                 'content': '一二三四五',
@@ -277,7 +277,7 @@ class TestWriteNoteInlineImages:
         content = f'# 带\n\n![图]({data_uri})\n\n正文\n'
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '图片笔记.md',
                 'content': content,
@@ -308,7 +308,7 @@ class TestWriteNoteInlineImages:
         content = f'![]({self._make_data_uri("image/png", raw)})\n'
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '工作/子目录/报告.md',
                 'content': content,
@@ -334,7 +334,7 @@ class TestWriteNoteInlineImages:
         )
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '多图.md', 'content': content,
             })
@@ -347,7 +347,7 @@ class TestWriteNoteInlineImages:
 
     def test_no_images_returns_empty_list(self, app, client):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '无图.md',
                 'content': '# 纯文本\n\n![](img/existing.png)\n',
@@ -361,7 +361,7 @@ class TestWriteNoteInlineImages:
         """http(s) URL 不应被当作内联图片提取。"""
         content = '![外链](https://example.com/a.png)\n'
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             result = handle_write_note({
                 'path': '外链.md', 'content': content,
             })
@@ -377,7 +377,7 @@ class TestWriteNoteInlineImages:
         content = f'![示意图]({self._make_data_uri("image/png", raw)})\n'
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_write_note
+            from domains.tools.mcp.tools_write import handle_write_note
             handle_write_note({'path': '检查.md', 'content': content})
 
         with open(os.path.join(article_root, '检查.md'), 'r', encoding='utf-8') as f:

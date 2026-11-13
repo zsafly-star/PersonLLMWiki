@@ -17,7 +17,7 @@ def app(tmp_path, monkeypatch):
     """
     from flask import Flask
     from extensions import db as _db
-    from modules.mcp import mcp_bp
+    from domains.tools.mcp import mcp_bp
     from config import Config
 
     resource_dir = tmp_path / 'resource'

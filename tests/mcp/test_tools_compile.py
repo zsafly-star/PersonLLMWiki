@@ -17,7 +17,7 @@ class TestCompileWiki:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        return_value={'status': 'started'}) as mock_compile:
-                from modules.mcp.tools_write import handle_compile_wiki
+                from domains.tools.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
 
         data = json.loads(result['content'][0]['text'])
@@ -37,7 +37,7 @@ class TestCompileWiki:
 
             with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=fake_compile):
-                from modules.mcp.tools_write import handle_compile_wiki
+                from domains.tools.mcp.tools_write import handle_compile_wiki
                 handle_compile_wiki({})
 
         assert captured['incremental'] is True
@@ -53,7 +53,7 @@ class TestCompileWiki:
 
             with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=fake_compile):
-                from modules.mcp.tools_write import handle_compile_wiki
+                from domains.tools.mcp.tools_write import handle_compile_wiki
                 handle_compile_wiki({'init': True})
 
         assert captured['init'] is True
@@ -63,7 +63,7 @@ class TestCompileWiki:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        return_value={'status': 'already_running'}):
-                from modules.mcp.tools_write import handle_compile_wiki
+                from domains.tools.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
 
         data = json.loads(result['content'][0]['text'])
@@ -74,7 +74,7 @@ class TestCompileWiki:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.pipeline.compile_wiki',
                        side_effect=RuntimeError('LLM error')):
-                from modules.mcp.tools_write import handle_compile_wiki
+                from domains.tools.mcp.tools_write import handle_compile_wiki
                 result = handle_compile_wiki({})
 
         assert result.get('isError') is True
@@ -95,7 +95,7 @@ class TestGetCompileStatus:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.pipeline.get_compile_status',
                        return_value=fake_status):
-                from modules.mcp.tools_read import handle_get_compile_status
+                from domains.tools.mcp.tools_read import handle_get_compile_status
                 result = handle_get_compile_status({})
 
         data = json.loads(result['content'][0]['text'])
@@ -116,7 +116,7 @@ class TestGetCompileStatus:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.pipeline.get_compile_status',
                        return_value=fake_status):
-                from modules.mcp.tools_read import handle_get_compile_status
+                from domains.tools.mcp.tools_read import handle_get_compile_status
                 result = handle_get_compile_status({})
 
         data = json.loads(result['content'][0]['text'])

@@ -4,11 +4,12 @@ from flask import Flask, request, redirect, url_for
 from flask_cors import CORS
 from config import Config, APP_NAME, APP_VERSION
 from extensions import db
-from modules import (
-    folder_bp, plan_bp, settings_bp,
-    agent_bp, shared_bp,
-    traveler_bp
-)
+from domains.knowledge.folder import folder_bp
+from domains.ops.plan import plan_bp
+from domains.shell.settings import settings_bp
+from domains.shell.agent import agent_bp
+from domains.shell.shared import shared_bp
+from domains.shell.traveler import traveler_bp
 from domains.knowledge.article import article_bp
 from domains.knowledge.memory import memory_bp
 from domains.ops.picture import picture_bp
@@ -27,11 +28,11 @@ def _no_cache_static(response):
     return response
 
 from domains.knowledge.wiki import wiki_bp
-from modules.weather import weather_bp
-from modules.mcp import mcp_bp
-from modules.mcp.client_routes import mcp_client_bp
+from domains.shell.weather import weather_bp
+from domains.tools.mcp import mcp_bp
+from domains.tools.mcp.client_routes import mcp_client_bp
 from domains.ops.automation import automation_bp
-from modules.spa import spa_bp
+from domains.shell.spa import spa_bp
 
 CORS(app)
 

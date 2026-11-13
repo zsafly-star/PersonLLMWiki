@@ -30,7 +30,7 @@ class TestGetGraph:
             db.session.add_all([p1, p2])
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_get_graph
+            from domains.tools.mcp.tools_read import handle_get_graph
             result = handle_get_graph({})
 
         data = json.loads(result['content'][0]['text'])
@@ -45,7 +45,7 @@ class TestGetGraph:
 
     def test_empty_db_returns_empty_graph(self, app):
         with app.app_context():
-            from modules.mcp.tools_read import handle_get_graph
+            from domains.tools.mcp.tools_read import handle_get_graph
             result = handle_get_graph({})
         data = json.loads(result['content'][0]['text'])
         assert data['nodes'] == []
@@ -64,7 +64,7 @@ class TestGetGraph:
                 db.session.add(p)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_get_graph
+            from domains.tools.mcp.tools_read import handle_get_graph
             result = handle_get_graph({})
 
         data = json.loads(result['content'][0]['text'])
@@ -92,7 +92,7 @@ class TestGetGraph:
             db.session.add(center)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_get_graph
+            from domains.tools.mcp.tools_read import handle_get_graph
             result = handle_get_graph({'seed': 'center'})
 
         data = json.loads(result['content'][0]['text'])
@@ -106,7 +106,7 @@ class TestGetGraph:
 
     def test_seed_nonexistent_returns_isError_or_empty(self, app, db):
         with app.app_context():
-            from modules.mcp.tools_read import handle_get_graph
+            from domains.tools.mcp.tools_read import handle_get_graph
             result = handle_get_graph({'seed': 'does_not_exist'})
         # seed 不存在时返回空图或 isError
         if result.get('isError'):
@@ -122,7 +122,7 @@ class TestCreateFolder:
 
     def test_creates_folder_under_article_root(self, app):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             result = handle_create_folder({'path': '新目录'})
 
         data = json.loads(result['content'][0]['text'])
@@ -137,7 +137,7 @@ class TestCreateFolder:
         os.makedirs(os.path.join(article_root, '已存在'))
 
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             result = handle_create_folder({'path': '已存在'})
 
         data = json.loads(result['content'][0]['text'])
@@ -145,7 +145,7 @@ class TestCreateFolder:
 
     def test_nested_path_creates_parents(self, app):
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             result = handle_create_folder({'path': '父/子/孙'})
 
         data = json.loads(result['content'][0]['text'])
@@ -155,24 +155,24 @@ class TestCreateFolder:
         assert os.path.isdir(os.path.join(article_root, '父', '子', '孙'))
 
     def test_path_traversal_raises(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             with pytest.raises(MCPError) as exc:
                 handle_create_folder({'path': '../../../etc'})
             assert exc.value.code == -32602
 
     def test_missing_path_arg_raises(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             with pytest.raises(MCPError):
                 handle_create_folder({})
 
     def test_icon_written_to_meta(self, app):
         """create_folder 时如果传 icon，应写入 .zsnote.json。"""
         with app.test_request_context():
-            from modules.mcp.tools_write import handle_create_folder
+            from domains.tools.mcp.tools_write import handle_create_folder
             result = handle_create_folder({'path': '带图标', 'icon': '📁'})
 
         article_root = app.config['ARTICLE_PATH']

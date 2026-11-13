@@ -29,7 +29,7 @@ from flask import Blueprint, Response, jsonify, redirect, request, stream_with_c
 import requests
 
 from config import Config
-from modules.traveler.svc import ensure_svc, pending_hint
+from domains.shell.traveler.svc import ensure_svc, pending_hint
 
 traveler_bp = Blueprint('traveler', __name__)
 
@@ -59,7 +59,7 @@ def _read_timeout():
 
 def _svc_alive():
     """探活（保留为模块级入口，供旧调用方/测试引用）。"""
-    from modules.traveler.svc import svc_alive
+    from domains.shell.traveler.svc import svc_alive
     return svc_alive()
 
 

@@ -31,7 +31,7 @@ class TestSearchKb:
             fake_results = [('vec', '向量检索', 0.92), ('bm25', '关键词匹配', 0.65)]
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=fake_results):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '向量检索'})
 
         data = json.loads(result['content'][0]['text'])
@@ -43,17 +43,17 @@ class TestSearchKb:
         assert 'snippet' in data[0]
 
     def test_missing_query_arg_raises_mcperror(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.app_context():
-            from modules.mcp.tools_search import handle_search_kb
+            from domains.tools.mcp.tools_search import handle_search_kb
             with pytest.raises(MCPError) as exc:
                 handle_search_kb({})
             assert exc.value.code == -32602
 
     def test_empty_query_raises_mcperror(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.app_context():
-            from modules.mcp.tools_search import handle_search_kb
+            from domains.tools.mcp.tools_search import handle_search_kb
             with pytest.raises(MCPError):
                 handle_search_kb({'query': '   '})
 
@@ -75,7 +75,7 @@ class TestSearchKb:
 
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=fake_hybrid):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 handle_search_kb({'query': 'something'})
 
         assert captured_args['top_k'] == 5
@@ -98,7 +98,7 @@ class TestSearchKb:
 
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=fake_hybrid):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 # 用户请求 100，应被限制到 10
                 handle_search_kb({'query': 'x', 'top_k': 100})
 
@@ -108,7 +108,7 @@ class TestSearchKb:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=[]):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '不存在的内容'})
         data = json.loads(result['content'][0]['text'])
         assert data == []
@@ -125,7 +125,7 @@ class TestSearchKb:
 
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        return_value=[('concept', '概念', 0.8)]):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': '概念'})
         data = json.loads(result['content'][0]['text'])
         assert 'source_type' in data[0]
@@ -137,7 +137,7 @@ class TestSearchKb:
         with app.app_context():
             with patch('domains.knowledge.wiki.compiler.retrieval.hybrid_search',
                        side_effect=RuntimeError('OpenAI API error')):
-                from modules.mcp.tools_search import handle_search_kb
+                from domains.tools.mcp.tools_search import handle_search_kb
                 result = handle_search_kb({'query': 'x'})
 
         assert result.get('isError') is True

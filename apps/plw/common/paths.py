@@ -6,8 +6,8 @@
 - app_dir(start)：向上找同时含 app.py 与 config.py 的目录 → app 代码目录（apps/plw/）
 
 v1.8.0 D2 追加：`resolve_article_path` 等纯路径安全工具（无业务语义），
-自 modules/mcp/security.py 抽取，供 mcp / knowledge 等域共用；本模块不 import 任何
-`modules.*`（分层正确性）。
+自 domains/tools/mcp/security.py 抽取，供 mcp / knowledge 等域共用；本模块不 import 任何
+`domains.*`（分层正确性）。
 """
 import os
 

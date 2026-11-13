@@ -1,7 +1,7 @@
 """MCP 工具注册入口。
 
 在模块导入时把所有工具 handler 注册到 TOOL_REGISTRY。
-app.py 只要 from modules.mcp import mcp_bp 即可自动注册全部工具。
+app.py 只要 from domains.tools.mcp import mcp_bp 即可自动注册全部工具。
 """
 from .registry import Tool, register_tool
 from .tools_read import (

@@ -84,7 +84,7 @@ class TestProxySemantics:
     """R1.1：代理转 method/Content-Type/body，SSE 流式，断连 502。"""
 
     def test_forwards_method_body_and_content_type(self, client_full, monkeypatch):
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         seen = {}
 
         def fake_request(method, url, headers=None, data=None, **kw):
@@ -106,7 +106,7 @@ class TestProxySemantics:
 
     def test_sse_streamed_not_buffered(self, client_full, monkeypatch):
         """D2：text/event-stream 必须流式透传（is_streamed，不整读）。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         chunks = [b'data: {"a":1}\n\n', b'data: {"a":2}\n\n']
 
         def fake_request(*a, **kw):
@@ -124,7 +124,7 @@ class TestProxySemantics:
 
     def test_api_unreachable_returns_502_json(self, client_full, monkeypatch):
         """API 路由不触发拉起；连接失败 → 502 JSON（fetch 侧兜底）。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         import requests as _rq
 
         def boom(*a, **kw):
@@ -137,7 +137,7 @@ class TestProxySemantics:
 
     def test_page_svc_down_returns_fallback_html(self, client_full, monkeypatch):
         """R5e：pool（legacy island #2）页面路由 svc 不可达 → 200 兜底 HTML。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         monkeypatch.setattr(tv, 'ensure_svc', lambda: (False, False, 'autostart disabled'))
         resp = client_full.get('/traveler?tab=pool')
         assert resp.status_code == 200
@@ -145,7 +145,7 @@ class TestProxySemantics:
 
     def test_svc_hint_stays_local(self, client_full, monkeypatch):
         """/api/traveler/svc_hint 保留本地实现（不透传、不拉起）。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
 
         def fail(*a, **kw):
             raise AssertionError('svc_hint 不应转发上游')
@@ -158,7 +158,7 @@ class TestProxySemantics:
     def test_read_timeout_split_sse_vs_fast(self, client_full, monkeypatch):
         """O6：SSE 候选（/events 端点、Accept: text/event-stream）读不限时；
         其余请求读超时 30s——上游僵死不永久挂住。"""
-        import modules.traveler as tv
+        import domains.shell.traveler as tv
         seen = {}
 
         def fake_request(method, url, headers=None, data=None, timeout=None, **kw):

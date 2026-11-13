@@ -275,7 +275,7 @@ class MCPClientBus:
 
         # 本地工具
         try:
-            from modules.mcp.registry import list_tools  # ARCH-ALLOW: 分层遗留 common→modules.mcp 反向依赖，本批只冻结不治理
+            from domains.tools.mcp.registry import list_tools  # ARCH-ALLOW: orchestrator 例外（common→domains.tools.mcp）
             for tool in list_tools():
                 tools.append({
                     'name': tool.name,
@@ -331,7 +331,7 @@ class MCPClientBus:
             }
 
         # 本地工具
-        from modules.mcp.registry import get_tool  # ARCH-ALLOW: 分层遗留 common→modules.mcp 反向依赖，本批只冻结不治理
+        from domains.tools.mcp.registry import get_tool  # ARCH-ALLOW: orchestrator 例外（common→domains.tools.mcp）
         tool = get_tool(full_name)
         if tool is None:
             return {

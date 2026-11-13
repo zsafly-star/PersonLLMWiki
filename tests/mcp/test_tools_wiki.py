@@ -29,7 +29,7 @@ class TestListWikiPages:
                 db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_wiki_pages
+            from domains.tools.mcp.tools_read import handle_list_wiki_pages
             result = handle_list_wiki_pages({})
 
         data = json.loads(result['content'][0]['text'])
@@ -54,7 +54,7 @@ class TestListWikiPages:
             db.session.add(pending)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_wiki_pages
+            from domains.tools.mcp.tools_read import handle_list_wiki_pages
             result = handle_list_wiki_pages({})
 
         data = json.loads(result['content'][0]['text'])
@@ -73,7 +73,7 @@ class TestListWikiPages:
                 db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_wiki_pages
+            from domains.tools.mcp.tools_read import handle_list_wiki_pages
             result = handle_list_wiki_pages({'limit': 2, 'offset': 0})
 
         data = json.loads(result['content'][0]['text'])
@@ -81,7 +81,7 @@ class TestListWikiPages:
 
     def test_empty_db_returns_empty_list(self, app):
         with app.app_context():
-            from modules.mcp.tools_read import handle_list_wiki_pages
+            from domains.tools.mcp.tools_read import handle_list_wiki_pages
             result = handle_list_wiki_pages({})
         data = json.loads(result['content'][0]['text'])
         assert data == []
@@ -97,7 +97,7 @@ class TestListWikiPages:
             db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_list_wiki_pages
+            from domains.tools.mcp.tools_read import handle_list_wiki_pages
             result = handle_list_wiki_pages({})
 
         data = json.loads(result['content'][0]['text'])
@@ -126,7 +126,7 @@ class TestReadWikiPage:
             db.session.add(page)
             db.session.commit()
 
-            from modules.mcp.tools_read import handle_read_wiki_page
+            from domains.tools.mcp.tools_read import handle_read_wiki_page
             result = handle_read_wiki_page({'slug': 'vector_search'})
 
         data = json.loads(result['content'][0]['text'])
@@ -137,14 +137,14 @@ class TestReadWikiPage:
 
     def test_read_nonexistent_page_returns_isError(self, app):
         with app.app_context():
-            from modules.mcp.tools_read import handle_read_wiki_page
+            from domains.tools.mcp.tools_read import handle_read_wiki_page
             result = handle_read_wiki_page({'slug': 'does_not_exist'})
         assert result.get('isError') is True
 
     def test_missing_slug_arg_raises_mcperror(self, app):
-        from modules.mcp.errors import MCPError
+        from domains.tools.mcp.errors import MCPError
         with app.app_context():
-            from modules.mcp.tools_read import handle_read_wiki_page
+            from domains.tools.mcp.tools_read import handle_read_wiki_page
             with pytest.raises(MCPError) as exc:
                 handle_read_wiki_page({})
             assert exc.value.code == -32602
@@ -167,7 +167,7 @@ class TestReadWikiPage:
             f.write(content)
 
         with app.app_context():
-            from modules.mcp.tools_read import handle_read_wiki_page
+            from domains.tools.mcp.tools_read import handle_read_wiki_page
             result = handle_read_wiki_page({'slug': 'file_concept'})
 
         data = json.loads(result['content'][0]['text'])
