@@ -65,7 +65,7 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 |---|---|---|
 | `GET /shell` | 页面渲染（`active_view` 无，壳不设） | — |
 | `GET /agent` | 页面渲染 | — |
-| `GET /api/agent/status` | → `data.status`(running/stopped)、`data.port`、`data.pid` | — |
+| `GET /api/agent/status` | → `data.status`、`data.installed`、`data.version`、`data.running`、`data.url` | — |
 | `POST /api/agent/start` | → 启动结果 | 500 |
 
 ### 1.2 文章 `/article`
@@ -73,7 +73,7 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
 | `GET /article` | 页面渲染（`active_view=article`） | — |
-| `GET /api/articles` | → `data[]`：`id`、`title`、`status`、`updated_at` | — |
+| `GET /api/articles` | → `data[]`：`id`、`title`、`content`、`folder_id`、`created_at`、`updated_at` | — |
 | `GET /api/articles/<id>` | → 单篇 | 404 |
 | `POST /api/articles` | `{title}` → 新建 | 400 |
 | `PUT /api/articles/<id>` | `{title,...}` → 更新 | 404 |
@@ -111,8 +111,8 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | `GET /api/wiki/stats` | → `data`：`db_pages`（概念）、`pending_candidates`（候选）、`local_concepts`（本地概念）、`common_concepts`（公共库） | — |
 | `GET /api/wiki/sources` | → `data[]`：数据源 | — |
 | `POST /api/wiki/compile` | → 触发编译 | 400 |
-| `GET /api/wiki/status` | → `data.status` | — |
-| `GET /api/wiki/embeddings/status` | → `data.status` | — |
+| `GET /api/wiki/status` | → `data.running`、`data.progress`、`data.completed`、`data.total` | — |
+| `GET /api/wiki/embeddings/status` | → `data.indexed_count`、`data.index_exists`、`data.configured`、`data.engine` | — |
 | `POST /api/wiki/embeddings/build` | → 构建向量 | 400 |
 | `GET /api/wiki/pages` | → `data[]`：`slug`、`title`、`summary` | — |
 | `GET /api/wiki/pages/<slug>` | → 详情 | 404 |
@@ -143,7 +143,7 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
 | `GET /memory` | 页面渲染（`active_view=memory`） | — |
-| `GET /api/memory/list` | → `data[]`：`content`、`importance`、`created_at` | — |
+| `GET /api/memory/list` | → `data.items[]`：`slug`、`kind`、`status`、`summary`、`body_length`、`created_at` | — |
 | `POST /api/memory/remember` | `{content}` → 记忆 | 400 |
 | `POST /api/memory/forget` | `{id}` → 遗忘 | 404 |
 | `POST /api/memory/promote` | `{id}` → 提升重要性 | 404 |
@@ -199,7 +199,7 @@ DSH 桌面壳；R3 起由 SPA `/app` 承载，接口先脱壳为 JSON。
 | 接口 | 关键字段（请求 → 响应） | 错误码 |
 |---|---|---|
 | `GET /automation` | 页面渲染（`active_view=automation`） | — |
-| `GET /api/automation/tasks` | → `data[]`：`id`、`name`、`enabled` | — |
+| `GET /api/automation/tasks` | → `data[]`：`id`、`name`、`is_active` | — |
 | `POST /api/automation/tasks` | `{name, schedule, ...}` → 新建 | 400 |
 | `PUT /api/automation/tasks/<id>` | 更新 | 404 |
 | `DELETE /api/automation/tasks/<id>` | 删除 | 404 |
