@@ -10,7 +10,7 @@ from common.paths import app_dir, repo_root
 from . import file_service, markdown_service
 from .services import ArticleService
 
-article_bp = Blueprint('article', __name__, template_folder='templates')
+article_bp = Blueprint('article', __name__)
 
 STATIC_EMOJI_DIR = os.path.join(app_dir(__file__), 'static', 'emoji')
 

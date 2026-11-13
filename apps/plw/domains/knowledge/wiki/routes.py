@@ -11,7 +11,7 @@ from .graph_builder import normalize_link
 from . import wiki_service
 from .compiler import pipeline as wiki_compiler
 
-wiki_bp = Blueprint('wiki', __name__, template_folder='templates')
+wiki_bp = Blueprint('wiki', __name__)
 
 
 @wiki_bp.route('/wiki')

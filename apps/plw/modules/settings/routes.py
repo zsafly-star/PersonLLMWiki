@@ -10,7 +10,7 @@ import json
 import shutil
 import threading
 
-settings_bp = Blueprint('settings', __name__, template_folder='templates')
+settings_bp = Blueprint('settings', __name__)
 
 # ──────────── Profile ────────────
 

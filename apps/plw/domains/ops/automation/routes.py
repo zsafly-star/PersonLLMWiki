@@ -6,7 +6,7 @@ from extensions import db
 from common.response import success_response, error_response
 from .models import AutomationTask, TaskRun
 
-automation_bp = Blueprint('automation', __name__, template_folder='templates')
+automation_bp = Blueprint('automation', __name__)
 
 
 @automation_bp.route('/automation')

@@ -7,7 +7,7 @@ from werkzeug.utils import secure_filename
 from config import Config
 from common.response import success_response, error_response
 
-picture_bp = Blueprint('picture', __name__, template_folder='templates')
+picture_bp = Blueprint('picture', __name__)
 
 ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg'}
 

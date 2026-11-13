@@ -4,7 +4,7 @@ from extensions import db
 from datetime import datetime
 from .models import TodoItem
 
-todo_bp = Blueprint('todo', __name__, template_folder='templates')
+todo_bp = Blueprint('todo', __name__)
 
 
 @todo_bp.route('/todo')

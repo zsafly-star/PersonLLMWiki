@@ -269,6 +269,10 @@ def _default_db_path():
 
 if __name__ == '__main__':
     import argparse
+    import sys
+
+    # GBK 控制台中文输出乱码加固（与 traveler-svc/domain/migrate.py:290 一致）
+    sys.stdout.reconfigure(encoding='utf-8')
 
     parser = argparse.ArgumentParser(
         description='清理 PLW 库中 traveler_* 残留表（traveler_chat/event/run）')

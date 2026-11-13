@@ -2,7 +2,7 @@ from flask import Blueprint, request
 from .services import FolderService
 from common.response import success_response, error_response
 
-folder_bp = Blueprint('folder', __name__, template_folder='templates')
+folder_bp = Blueprint('folder', __name__)
 
 @folder_bp.route('/api/folders', methods=['GET'])
 def get_folders():

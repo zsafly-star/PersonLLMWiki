@@ -15,7 +15,7 @@ from flask import Blueprint, redirect, request
 from common.response import success_response, error_response
 from domains.knowledge.memory import storage
 
-memory_bp = Blueprint('memory', __name__, template_folder='templates')
+memory_bp = Blueprint('memory', __name__)
 
 
 @memory_bp.route('/memory')
