@@ -4,9 +4,29 @@ app_full：只注册 traveler_bp 的隔离 Flask app，Config 数据根指向 tm
 （不碰真实 ~/.traveler），模板/静态目录指向本服务 web/。
 """
 import os
+import sys
+import tempfile
 
 import pytest
 import yaml
+
+# O58（v1.8.1 E0）：svc 测试必须用临时 HOME，否则会污染真实 ~/.traveler。
+# settings.py 在 import 时就把 TRAVELER_SVC_HOME 解析成真实路径，故必须在收集用例前拦截。
+_HOME = os.environ.get('TRAVELER_SVC_HOME')
+_TMP = os.path.realpath(tempfile.gettempdir()).casefold()
+if not _HOME:
+    sys.exit(
+        '[svc 测试] 必须设置临时 TRAVELER_SVC_HOME，否则会污染真实 ~/.traveler。\n'
+        'Windows: $env:TRAVELER_SVC_HOME = Join-Path $env:TEMP ("svc_" + [guid]::NewGuid().ToString(\'N\').Substring(0,6))\n'
+        'POSIX  : TRAVELER_SVC_HOME=$(mktemp -d) python -m pytest tests -q'
+    )
+if not os.path.realpath(_HOME).casefold().startswith(_TMP):
+    sys.exit(
+        f'[svc 测试] TRAVELER_SVC_HOME={_HOME!r} 不在系统临时目录（{tempfile.gettempdir()}）下，'
+        '拒绝运行以免污染真实 ~/.traveler。\n'
+        'Windows: $env:TRAVELER_SVC_HOME = Join-Path $env:TEMP ("svc_" + [guid]::NewGuid().ToString(\'N\').Substring(0,6))\n'
+        'POSIX  : TRAVELER_SVC_HOME=$(mktemp -d) python -m pytest tests -q'
+    )
 
 _SVC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
