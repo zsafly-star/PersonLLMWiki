@@ -12,11 +12,13 @@ import yaml
 
 # O58（v1.8.1 E0）：svc 测试必须用临时 HOME，否则会污染真实 ~/.traveler。
 # settings.py 在 import 时就把 TRAVELER_SVC_HOME 解析成真实路径，故必须在收集用例前拦截。
-# 守卫提示含中文，GBK 控制台会乱码（E0.1）：打印前先转 utf-8，与 common/migrate.py 同源。
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except (AttributeError, ValueError):
-    pass
+# 守卫提示含中文，GBK 控制台会乱码（E0.1）。
+# 关键：sys.exit(msg) 把 msg 打印到 stderr（不是 stdout），两条流都要转，且逐条独立容错。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8')
+    except (AttributeError, ValueError):
+        pass
 
 _HOME = os.environ.get('TRAVELER_SVC_HOME')
 _TMP = os.path.realpath(tempfile.gettempdir()).casefold()
