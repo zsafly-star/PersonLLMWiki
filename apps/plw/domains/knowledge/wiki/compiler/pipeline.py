@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -16,7 +17,9 @@ from .status import (
 from .hasher import get_compiled_hashes, save_file_hashes, detect_changed_files
 from .extractor import get_llm, extract_concepts, batch_extract_concepts, merge_concepts
 from .generator import generate_page, generate_candidate_page
-from .retrieval import hybrid_search, update_page_embeddings
+from .retrieval import (
+    ACTIVE_REVIEW_STATUSES, hybrid_search, invalidate_bm25, update_page_embeddings,
+)
 from ..models import WikiPage
 from .. import wiki_service
 
@@ -38,6 +41,7 @@ def _init_wiki():
     WikiPage.query.delete()
     db.session.commit()
     wiki_service.save_source_hashes({})
+    invalidate_bm25()
 
 
 def compile_wiki(app, incremental=True, init=False):
@@ -132,10 +136,11 @@ def _phase1_extract(adapter, model, changed_files):
     batch_size = 5
     total_files = len(changed_files)
     processed_count = 0
+    processed_chars = 0
 
     while processed_count < total_files:
         if processed_count > 0 and batch_size < 10:
-            avg_len = sum(len(f['content']) for f in changed_files[:processed_count]) / processed_count
+            avg_len = processed_chars / processed_count
             if avg_len < 2000:
                 batch_size = min(10, batch_size + 1)
             elif avg_len > 5000:
@@ -150,6 +155,7 @@ def _phase1_extract(adapter, model, changed_files):
             concepts = batch_extract_concepts(adapter, model, batch_files)
             all_concepts.extend(concepts)
             increment_completed(len(batch_files))
+            processed_chars += sum(len(f['content']) for f in batch_files)
             processed_count = batch_end
         except RuntimeError:
             set_progress('批量提取失败，降级为逐个提取')
@@ -171,6 +177,7 @@ def _phase1_extract(adapter, model, changed_files):
                 except Exception as ee:
                     add_error(f'{f["title"]}: {str(ee)}')
 
+                processed_chars += len(f['content'])
                 processed_count += 1
                 increment_completed()
 
@@ -183,6 +190,7 @@ def _phase2_generate(app_ref, adapter, model, merged, existing_pages, known_conc
     merged_list = list(merged.items())
     total_concepts = len(merged_list)
     completed_count = 0
+    completed_lock = threading.Lock()
     error_stop = threading.Event()
     first_error = [None]
 
@@ -194,8 +202,10 @@ def _phase2_generate(app_ref, adapter, model, merged, existing_pages, known_conc
         with app_ref.app_context():
             try:
                 slug = generate_page(adapter, model, concept_name, entries, existing_pages, known_concepts_str)
-                completed_count += 1
-                set_progress(f'生成页面 ({completed_count}/{total_concepts}): {concept_name}')
+                with completed_lock:
+                    completed_count += 1
+                    progress_count = completed_count
+                set_progress(f'生成页面 ({progress_count}/{total_concepts}): {concept_name}')
                 return slug
             except RuntimeError as e:
                 error_stop.set()
@@ -237,9 +247,17 @@ def query_wiki(question, save=False):
         results = []
 
     if results:
+        # 一次查询取回全部命中页面，按检索排序组装，避免逐条 N+1 查询
+        slugs = [slug for slug, _, _ in results]
+        pages = WikiPage.query.filter(
+            WikiPage.slug.in_(slugs),
+            WikiPage.review_status.in_(ACTIVE_REVIEW_STATUSES),
+        ).all()
+        page_by_slug = {p.slug: p for p in pages}
+
         pages_data = []
         for slug, title, score in results:
-            page = WikiPage.query.filter_by(slug=slug).first()
+            page = page_by_slug.get(slug)
             if page:
                 pages_data.append({
                     'title': page.title,
@@ -262,7 +280,6 @@ def query_wiki(question, save=False):
     answer = adapter.chat(messages, model=model)
 
     if save:
-        import time
         slug = f"q_{int(time.time())}"
         wiki_service.save_query_page(slug, question, answer)
 
@@ -270,7 +287,13 @@ def query_wiki(question, save=False):
 
 
 def _fallback_context():
-    pages = WikiPage.query.order_by(WikiPage.updated_at.desc()).limit(10).all()
+    pages = (
+        WikiPage.query
+        .filter(WikiPage.review_status.in_(ACTIVE_REVIEW_STATUSES))
+        .order_by(WikiPage.updated_at.desc())
+        .limit(10)
+        .all()
+    )
     context_parts = []
     for p in pages:
         context_parts.append(f"## {p.title}\n{p.body[:500]}")

@@ -48,9 +48,21 @@ def handle_search_kb(args: dict) -> dict:
             f'检索失败: {e}（注意：本次可能已消耗部分 OpenAI Embedding 配额）'
         )
 
-    # 加载本地页面正文做 snippet
+    # 只加载命中页面正文做 snippet（仅已入库页面，待审批候选不可暴露）
     from domains.knowledge.wiki.models import WikiPage
-    slug_to_page = {p.slug: p for p in WikiPage.query.all()}
+    from domains.knowledge.wiki.compiler.retrieval import ACTIVE_REVIEW_STATUSES
+
+    hit_slugs = [slug for slug, _, _ in local_results]
+    pages = (
+        WikiPage.query
+        .filter(
+            WikiPage.slug.in_(hit_slugs),
+            WikiPage.review_status.in_(ACTIVE_REVIEW_STATUSES),
+        )
+        .all()
+        if hit_slugs else []
+    )
+    slug_to_page = {p.slug: p for p in pages}
 
     output = []
     seen_slugs = set()
@@ -108,28 +120,31 @@ def handle_search_kb(args: dict) -> dict:
                 # 简单关键词匹配
                 title_lower = title.lower()
                 if query_lower in title_lower or any(w in title_lower for w in query_lower.split()):
-                    common_hits.append((slug, title, 0.5))
+                    common_hits.append((slug, title, 0.5, ''))
                 else:
                     # 也搜索正文
                     try:
                         page_data = read_common_concept_page(slug)
                         if page_data:
-                            body_lower = (page_data.get('body', '') or '').lower()
+                            body = page_data.get('body', '') or ''
+                            body_lower = body.lower()
                             if query_lower in body_lower or any(w in body_lower for w in query_lower.split()):
-                                common_hits.append((slug, title, 0.3))
+                                # 命中正文时缓存正文，避免输出 snippet 时二次读盘
+                                common_hits.append((slug, title, 0.3, body))
                     except Exception:
                         pass
 
             # 按分数排序，取 top_k
             common_hits.sort(key=lambda x: -x[2])
-            for slug, title, score in common_hits[:top_k]:
-                snippet = ''
-                try:
-                    page_data = read_common_concept_page(slug)
-                    if page_data:
-                        snippet = (page_data.get('body', '') or '')[:200]
-                except Exception:
-                    pass
+            for slug, title, score, body in common_hits[:top_k]:
+                if not body:
+                    try:
+                        page_data = read_common_concept_page(slug)
+                        if page_data:
+                            body = page_data.get('body', '') or ''
+                    except Exception:
+                        pass
+                snippet = body[:200]
                 output.append({
                     'slug': slug,
                     'title': title,

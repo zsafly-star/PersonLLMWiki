@@ -10,12 +10,17 @@ v1.8.0 D2 追加：`resolve_article_path` 等纯路径安全工具（无业务�
 `domains.*`（分层正确性）。
 """
 import os
+import sys
 
 from flask import current_app
 
 
 def repo_root(start):
     """从 start 向上找含 VERSION 的目录，作为仓库根。"""
+    if getattr(sys, 'frozen', False):
+        # frozen 态 VERSION 不进包（desktop.spec），仓库根 = _MEIPASS 上一级，
+        # 与 config.py 的 _PROJECT_ROOT 定义一致。
+        return os.path.dirname(sys._MEIPASS)
     cur = os.path.abspath(start)
     if os.path.isfile(cur):
         cur = os.path.dirname(cur)
@@ -30,6 +35,10 @@ def repo_root(start):
 
 def app_dir(start):
     """从 start 向上找同时含 app.py 与 config.py 的目录，作为 app 代码目录。"""
+    if getattr(sys, 'frozen', False):
+        # frozen 态 app.py/config.py 在 PYZ 里（非磁盘文件，找不到标记），
+        # 而 domains/static/templates 等包内数据都在 _MEIPASS 下，app 代码目录即 _MEIPASS。
+        return sys._MEIPASS
     cur = os.path.abspath(start)
     if os.path.isfile(cur):
         cur = os.path.dirname(cur)

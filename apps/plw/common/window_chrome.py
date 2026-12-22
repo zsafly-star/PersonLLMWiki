@@ -45,6 +45,7 @@ WM_CLOSE = 0x0010
 WM_SETICON = 0x0080
 WM_SIZE = 0x0005
 WM_APP_RESTORE = 0x8001  # WM_APP+1：托盘恢复（pystray 线程 → PostMessage → UI 线程处理）
+WM_APP_HIDE = 0x8002     # WM_APP+2：关闭到托盘（closing 事件 → PostMessage → 关闭流程结束后隐藏）
 GWL_WNDPROC = -4
 SW_HIDE = 0
 SW_SHOWNORMAL = 1
@@ -139,6 +140,44 @@ dwmapi.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.
 dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
 
 
+# ── 应用主窗口查找 ────────────────────────────────────────────────
+def _is_app_window(hwnd):
+    """是否为 pywebview/WinForms 创建的应用主窗口（类名 + 标题双重判定）。
+
+    只用标题不够：Win11 任务栏会为每个运行中的应用创建同名
+    `Windows.Internal.Shell.TabProxyWindow`（属于 explorer.exe），
+    `FindWindowW(None, 'PersonLLMWiki')` 会先命中它——隐藏/关闭/几何操作就全
+    打在系统代理窗口上（1.4.2.005 实测：找到 10422882 是 TabProxyWindow（pid
+    2216），真实窗口是 2951678 / WindowsForms10.Window.8...）。
+    """
+    cls_buf = ctypes.create_unicode_buffer(256)
+    if not user32.GetClassNameW(hwnd, cls_buf, 256):
+        return False
+    if not cls_buf.value.startswith('WindowsForms10.Window'):
+        return False
+    title_buf = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(hwnd, title_buf, 256)
+    return title_buf.value == WINDOW_TITLE
+
+
+def find_app_window():
+    """查找本机运行中的应用主窗口句柄；找不到返回 None。
+
+    用于「第二次启动激活已有实例」与 install() 的兜底，不依赖
+    FindWindowW（会被 Win11 TabProxyWindow 截胡）。
+    """
+    found = []
+
+    def _cb(hwnd, _lparam):
+        if _is_app_window(hwnd):
+            found.append(hwnd)
+        return True
+
+    callback = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)(_cb)
+    user32.EnumWindows(callback, 0)
+    return found[0] if found else None
+
+
 class WindowChrome:
     """承载原生窗口壳的全部状态与消息/几何逻辑。
 
@@ -147,7 +186,7 @@ class WindowChrome:
     """
 
     def __init__(self):
-        self.hwnd = None                     # 父窗口句柄（FindWindowW 找到后写入）
+        self.hwnd = None                     # 应用主窗口句柄（pywebview 视图优先，枚举兜底）
         self.allow_close = False             # closing 事件里是否真正关闭（否则隐藏到托盘）
         self.was_minimized = False           # 是否处于最小化（WM_SIZE 跟踪，区分「从最小化恢复」与普通 resize）
         self.pywebview_window = None         # pywebview Window（用于切换 WebView2 Visible / maximize / minimize）
@@ -155,6 +194,24 @@ class WindowChrome:
         self._original_wndproc = None        # 子类化前原始 WndProc（CallWindowProcW 链回 WinForms）
 
     # ── 对外（desktop.pyw / 托盘 / JS 桥调用）────────────────────────
+
+    def _resolve_hwnd(self, window):
+        """解析应用主窗口句柄：优先 pywebview 视图（WinForms Form），枚举兜底。
+
+        pywebview 的 BrowserView 就是 WinForms Form 本身，取它的 Handle 最准确；
+        枚举走 _is_app_window（类名 WindowsForms10.Window + 标题），避免 Win11
+        TabProxyWindow 同名截胡。
+        """
+        try:
+            from webview.platforms import winforms as _wf
+            bv = _wf.BrowserView.instances.get(window.uid) if window is not None else None
+            if bv is not None:
+                handle = int(bv.Handle.ToInt64())
+                if handle:
+                    return handle
+        except Exception as e:
+            _dbg(f"[Desktop] _resolve_hwnd: pywebview 句柄不可用 {e}", force=True)
+        return find_app_window()
 
     def install(self, window, icon_path, restore_bounds, restore_maximized):
         """找句柄 → 设图标 → 子类化父窗口 → 圆角 → show → 几何恢复。
@@ -165,7 +222,7 @@ class WindowChrome:
         try:
             print("[Desktop] _install_hook: 开始查找窗口...", flush=True)
             for i in range(15):
-                self.hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+                self.hwnd = self._resolve_hwnd(window)
                 if self.hwnd:
                     print(f"[Desktop] _install_hook: 找到窗口句柄 {self.hwnd} (第{i + 1}次尝试)", flush=True)
                     break
@@ -219,7 +276,7 @@ class WindowChrome:
 
         pystray 回调在自己线程，不能直接操作 WinForms 控件；PostMessage 到
         UI 线程（WndProc）处理：SW_HIDE 期间 WebView2 controller 已被挂起，
-        SW_RESTORE 后 resume 是异步的且偶发不触发重绘 → 白屏（需等待甚至再
+        恢复后 resume 是异步的且偶发不触发重绘 → 白屏（需等待甚至再
         点一次）。恢复时显式翻转 WebView2 可见性，强制 controller resume +
         重绘（等价于用户观察到的"第二次打开就好了"，自动完成）。
         """
@@ -227,9 +284,19 @@ class WindowChrome:
             user32.PostMessageW(self.hwnd, WM_APP_RESTORE, 0, 0)
 
     def hide_to_tray(self):
-        """关闭到托盘：隐藏窗口（window.events.closing 回调调用）。"""
-        if self.hwnd:
-            user32.ShowWindow(self.hwnd, SW_HIDE)
+        """关闭到托盘：投递 WM_APP_HIDE，等 closing 事件走完再由 UI 线程隐藏。
+
+        不能在 FormClosing 回调里直接 ShowWindow(SW_HIDE)：WinForms 取消关闭后
+        会把窗口重新显示（它记录的 Visible 仍是 true），表现为「点 ✕ 没反应、
+        页面还在」——1.4.2.004 实测：日志连续 6 次 ShowWindow(SW_HIDE) 成功、窗口
+        却一直留在屏幕上。投递消息让隐藏发生在关闭流程之后；隐藏走 WinForms
+        Form.Hide（同步 Visible 状态），失败再兜底 ShowWindow。
+        """
+        if not self.hwnd:
+            _dbg("[Desktop] hide_to_tray: hwnd 为空，无法隐藏", force=True)
+            return
+        user32.PostMessageW(self.hwnd, WM_APP_HIDE, 0, 0)
+        _dbg("[Desktop] hide_to_tray: 已投递 WM_APP_HIDE", force=True)
 
     def request_close(self):
         """真正退出：放行 closing 并投递关闭消息（不再隐藏到托盘）。"""
@@ -241,6 +308,50 @@ class WindowChrome:
         # 走 closing 事件：非退出态隐藏到托盘，与系统 ✕ 语义一致
         if self.hwnd:
             user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
+
+    def _hide_impl(self):
+        """UI 线程真正隐藏窗口（WM_APP_HIDE 处理）。
+
+        优先 Form.Hide()：WinForms 同步更新 Visible 状态，避免「原生已隐藏、
+        Form 仍认为可见」导致下一次布局/激活把窗口重新显示。
+        """
+        t0 = time.time()
+        try:
+            from webview.platforms import winforms as _wf
+            w = self.pywebview_window
+            bv = _wf.BrowserView.instances.get(w.uid) if w is not None else None
+            if bv is not None:
+                bv.Hide()
+                _dbg(f"[Desktop] hide_to_tray: Form.Hide 完成 {time.time() - t0:.3f}s", force=True)
+                return
+            _dbg("[Desktop] hide_to_tray: 无 BrowserView，回退 ShowWindow", force=True)
+        except Exception as e:
+            _dbg(f"[Desktop] hide_to_tray: Form.Hide 失败 {e}，回退 ShowWindow", force=True)
+        user32.ShowWindow(self.hwnd, SW_HIDE)
+
+    def _show_impl(self):
+        """UI 线程恢复窗口（WM_APP_RESTORE 处理）。
+
+        与 _hide_impl 对称：优先 Form.Show()（同步 Visible），再翻转 WebView2
+        可见性强制重绘；无 pywebview 视图时兜底原生 ShowWindow。
+        """
+        try:
+            from webview.platforms import winforms as _wf
+            w = self.pywebview_window
+            bv = _wf.BrowserView.instances.get(w.uid) if w is not None else None
+            if bv is not None:
+                bv.Show()
+                bv.Activate()
+                self._set_webview_visible(False)
+                self._set_webview_visible(True)
+                return
+        except Exception as e:
+            _dbg(f"[Desktop] restore_window: Form.Show 失败 {e}，回退 ShowWindow", force=True)
+        if self.hwnd:
+            user32.ShowWindow(self.hwnd, SW_RESTORE)
+            user32.SetForegroundWindow(self.hwnd)
+            self._set_webview_visible(False)
+            self._set_webview_visible(True)
 
     def save_state(self):
         """返回当前窗口状态 (bounds, maximized)，由调用方落盘。
@@ -320,18 +431,18 @@ class WindowChrome:
     def _wndproc(self, hwnd, msg, wparam, lparam):
         """父窗口子类化消息处理。
 
-        只处理逃不掉的原生消息：WM_APP_RESTORE（托盘恢复）、WM_SIZE（最小化白屏重绘）。
-        WM_CLOSE（关闭到托盘）已改用 window.events.closing（见 desktop.pyw）——它是
-        should_lock=True 事件，在 UI 线程同步回调。minimized/restored 事件是后台线程
-        异步回调，而 _set_webview_visible 需在 UI 线程操作 WinForms 控件，故最小化白屏
-        仍保留 WM_SIZE 子类化。
+        只处理逃不掉的原生消息：WM_APP_RESTORE（托盘恢复）、WM_APP_HIDE（关闭到
+        托盘）、WM_SIZE（最小化白屏重绘）。WM_CLOSE 仍走 window.events.closing
+        （should_lock=True，UI 线程同步回调）；关闭到托盘的隐藏由 closing 回调投递
+        WM_APP_HIDE 完成，避免在 FormClosing 里直接 ShowWindow 被 WinForms 回滚。
         """
         if msg == WM_APP_RESTORE:
             # UI 线程：恢复窗口 + 强制 WebView2 唤醒（见 restore_window 注释）
-            user32.ShowWindow(self.hwnd, SW_RESTORE)
-            user32.SetForegroundWindow(self.hwnd)
-            self._set_webview_visible(False)
-            self._set_webview_visible(True)
+            self._show_impl()
+            return 0
+        if msg == WM_APP_HIDE:
+            # UI 线程：关闭流程已结束，这时隐藏不会再被回滚
+            self._hide_impl()
             return 0
         if msg == WM_SIZE:
             if wparam == 1:  # SIZE_MINIMIZED

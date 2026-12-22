@@ -3,17 +3,16 @@ import { Pencil, Plug, Plus, Trash2 } from 'lucide-react'
 import {
   createLlmConfig,
   deleteLlmConfig,
-  fetchDsh,
   fetchEmbeddingConfig,
   fetchLlmConfigs,
   fetchLlmProviders,
   fetchPath,
   fetchVersion,
   saveEmbeddingConfig,
+  savePath,
   testEmbedding,
   testLlmConfig,
   updateLlmConfig,
-  type DshInfo,
   type EmbeddingConfig,
   type LlmConfig,
   type LlmProviders,
@@ -46,8 +45,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-// v1.7.0 R5a · 设置页（settings.html 等价）：版本与路径（只读）/ LLM 配置（增改删测）/ 向量（读存测）/ DSH（只读）。
-// ⛔ 四类危险动作（在线升级 / 静默安装器 / DSH 插件安装 / DSH 启停）本批不做入口（§18.3，A6）。
+// v1.7.0 R5a · 设置页（settings.html 等价）：版本与路径（资源路径可编辑）/ LLM 配置（增改删测）/ 向量（读存测）。
+// v2.1：DSH 管理区块移除（DSH 由 bootstrap auto_start 自拉起，状态见壳顶服务灯）；
+// 在线升级 / 静默安装器 / DSH 插件安装仍无入口。
 
 interface LlmFormState {
   provider: string
@@ -67,19 +67,13 @@ const EMPTY_LLM: LlmFormState = {
   is_active: true,
 }
 
-function dshStatusLabel(status: Record<string, unknown>): string {
-  const s = String(status?.status ?? '')
-  if (s === 'running') return '运行中'
-  if (s === 'starting') return '启动中'
-  if (s === 'not_installed') return '未安装'
-  if (s === 'version_low') return '版本过低'
-  if (s === 'not_running') return '未运行'
-  return s || '未关联'
-}
-
 export default function SettingsPage() {
   const [version, setVersion] = useState<VersionInfo | null>(null)
   const [path, setPath] = useState<PathInfo | null>(null)
+  const [pathInput, setPathInput] = useState('')
+  const [savingPath, setSavingPath] = useState(false)
+  const [pathMsg, setPathMsg] = useState<string | null>(null)
+  const [pathError, setPathError] = useState<string | null>(null)
 
   const [providers, setProviders] = useState<LlmProviders | null>(null)
   const [llmConfigs, setLlmConfigs] = useState<LlmConfig[]>([])
@@ -94,8 +88,6 @@ export default function SettingsPage() {
   const [embedMsg, setEmbedMsg] = useState<string | null>(null)
   const [embedResult, setEmbedResult] = useState<string | null>(null)
 
-  const [dsh, setDsh] = useState<DshInfo | null>(null)
-
   useEffect(() => {
     void (async () => {
       try {
@@ -104,7 +96,9 @@ export default function SettingsPage() {
         /* 区块独立失败不影响其它区块 */
       }
       try {
-        setPath(await fetchPath())
+        const p = await fetchPath()
+        setPath(p)
+        setPathInput(p.saved_resource_path || p.resource_path)
       } catch {
         /* ignore */
       }
@@ -125,13 +119,35 @@ export default function SettingsPage() {
       } catch {
         /* ignore */
       }
-      try {
-        setDsh(await fetchDsh())
-      } catch {
-        /* ignore */
-      }
     })()
   }, [])
+
+  const saveResourcePath = async () => {
+    const v = pathInput.trim()
+    if (!v) {
+      setPathError('路径不能为空')
+      setPathMsg(null)
+      return
+    }
+    setSavingPath(true)
+    setPathMsg(null)
+    setPathError(null)
+    try {
+      const res = await savePath({ resource_path: v })
+      const p = await fetchPath()
+      setPath(p)
+      setPathInput(p.saved_resource_path || p.resource_path)
+      setPathMsg(
+        res.restart_required
+          ? '路径已保存；请重启应用生效（重启后使用新目录的数据库 / 配置 / MCP / 技能，旧目录数据不会自动搬迁或删除）'
+          : '路径已保存',
+      )
+    } catch (e) {
+      setPathError(e instanceof Error ? e.message : '保存失败')
+    } finally {
+      setSavingPath(false)
+    }
+  }
 
   const reloadLlm = useCallback(async () => {
     try {
@@ -235,16 +251,19 @@ export default function SettingsPage() {
     }
   }
 
+  // 按钮可用性由 DSH 状态机推导：只有「已安装且未运行」才能启动，「运行中」才能停止/打开页面，
+  // 「启动中」可停止（取消首次初始化），未安装/版本过低三按钮全灰。
+
   return (
     <div className="h-full overflow-y-auto p-4">
       <div className="mx-auto max-w-3xl space-y-4">
         <h1 className="text-xl font-semibold">设置</h1>
 
-        {/* ① 版本与路径（只读） */}
+        {/* ① 版本与路径（资源路径可编辑） */}
         <Card>
           <CardHeader>
             <CardTitle>版本与路径</CardTitle>
-            <CardDescription>当前运行环境信息（只读）</CardDescription>
+            <CardDescription>当前运行环境信息（资源路径可编辑）</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex items-center gap-2">
@@ -267,9 +286,40 @@ export default function SettingsPage() {
             </div>
             <div className="flex items-start gap-2">
               <span className="w-24 shrink-0 text-muted-foreground">资源路径</span>
-              <span data-testid="settings-path-resource" className="break-all font-medium">
-                {path?.resource_path || '—'}
-              </span>
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center gap-2">
+                  <Input
+                    data-testid="settings-path-resource"
+                    value={pathInput}
+                    onChange={(e) => setPathInput(e.target.value)}
+                    placeholder="输入资源目录绝对路径"
+                    className="flex-1 font-mono text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    data-testid="settings-path-save"
+                    disabled={savingPath || !pathInput.trim()}
+                    onClick={saveResourcePath}
+                  >
+                    {savingPath ? '保存中…' : '保存'}
+                  </Button>
+                </div>
+                {path?.restart_required && !pathMsg && (
+                  <p className="text-xs text-amber-600">
+                    已保存新路径，重启应用后生效：{path.saved_resource_path}
+                  </p>
+                )}
+                {pathMsg && (
+                  <p data-testid="settings-path-msg" className="text-xs text-muted-foreground">
+                    {pathMsg}
+                  </p>
+                )}
+                {pathError && (
+                  <p data-testid="settings-path-error" className="text-xs text-destructive">
+                    {pathError}
+                  </p>
+                )}
+              </div>
             </div>
             <div className="flex items-start gap-2">
               <span className="w-24 shrink-0 text-muted-foreground">数据目录</span>
@@ -443,30 +493,6 @@ export default function SettingsPage() {
               <p data-testid="settings-embedding-result" className="text-xs text-muted-foreground">
                 {embedResult}
               </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ④ DSH（只读） */}
-        <Card>
-          <CardHeader>
-            <CardTitle>DeepSeek Harness</CardTitle>
-            <CardDescription>DSH 关联状态（只读）</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="w-24 shrink-0 text-muted-foreground">状态</span>
-              <span data-testid="settings-dsh-status" className="font-medium">
-                {dsh ? dshStatusLabel(dsh.status) : '加载中…'}
-              </span>
-            </div>
-            {dsh?.status?.version != null && (
-              <div className="flex items-center gap-2">
-                <span className="w-24 shrink-0 text-muted-foreground">版本</span>
-                <span data-testid="settings-dsh-version" className="font-medium">
-                  {String(dsh.status.version)}
-                </span>
-              </div>
             )}
           </CardContent>
         </Card>

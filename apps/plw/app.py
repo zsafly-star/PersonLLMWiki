@@ -4,16 +4,13 @@ from flask import Flask, request, redirect, url_for
 from flask_cors import CORS
 from config import Config, APP_NAME, APP_VERSION
 from extensions import db
-from domains.knowledge.folder import folder_bp
-from domains.ops.plan import plan_bp
 from domains.shell.settings import settings_bp
-from domains.shell.agent import agent_bp
 from domains.shell.shared import shared_bp
-from domains.shell.traveler import traveler_bp
 from domains.knowledge.article import article_bp
+from domains.knowledge.artifact import artifact_bp
+from domains.knowledge.artifact.plugins import ensure_seed_plugins, plugin_bp
 from domains.knowledge.memory import memory_bp
 from domains.ops.picture import picture_bp
-from domains.ops.todo import todo_bp
 app = Flask(__name__)
 app.config.from_object(Config)
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0  # 开发环境禁用静态文件缓存
@@ -28,31 +25,24 @@ def _no_cache_static(response):
     return response
 
 from domains.knowledge.wiki import wiki_bp
-from domains.shell.weather import weather_bp
 from domains.tools.mcp import mcp_bp
-from domains.tools.mcp.client_routes import mcp_client_bp
-from domains.ops.automation import automation_bp
 from domains.shell.spa import spa_bp
+from domains.shell.hub import hub_bp
 
 CORS(app)
 
 db.init_app(app)
 
 app.register_blueprint(article_bp)
+app.register_blueprint(artifact_bp)
+app.register_blueprint(plugin_bp)
 app.register_blueprint(picture_bp)
-app.register_blueprint(folder_bp)
-app.register_blueprint(todo_bp)
-app.register_blueprint(plan_bp)
 app.register_blueprint(settings_bp)
 app.register_blueprint(wiki_bp)
-app.register_blueprint(weather_bp)
 app.register_blueprint(mcp_bp)
-app.register_blueprint(mcp_client_bp)
-app.register_blueprint(automation_bp)
-app.register_blueprint(agent_bp)
 app.register_blueprint(shared_bp)
 app.register_blueprint(memory_bp)
-app.register_blueprint(traveler_bp)
+app.register_blueprint(hub_bp)
 app.register_blueprint(spa_bp)
 
 @app.route('/')

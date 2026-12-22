@@ -14,6 +14,7 @@ INTERNAL_ERROR = -32603    # 服务层异常
 
 # MCP 扩展错误码
 UNAUTHORIZED = -32001      # Token 鉴权失败
+RESOURCE_NOT_FOUND = -32002  # 资源不存在（resources/read）
 
 
 class MCPError(Exception):

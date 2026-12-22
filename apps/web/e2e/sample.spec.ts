@@ -1,12 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-// v1.7.0 R1 竖切 e2e：左栏 6 项 + 文章列表/详情接真数据（判据 A1–A14，见 task/v1.7.0.md §11.6）。
-// global-setup 起 PLW + traveler-svc（临时 HOME）→ 造数（3 篇 R1 文件型文章）→ 跑用例。
-
+// v1.7.0 R1 竖切 e2e；v2.1 起左栏直挂知识五项 + 「共享」入口（去掉三区导航）。
 const R1_ARTICLES = ['R1 文章-A', 'R1 文章-B', 'R1 文章-C']
-const NAV_LABELS = ['文章', '图片', '知识库', '角色', '待办（需求）', '定时任务']
+// 左栏菜单（顺序固定：知识五项 + 共享）
+const NAV_LABELS = ['文章', '图片', '知识库', '素材', 'Memory', '共享']
 
-test('A1 · 左栏 6 项文本与顺序，且不含旧导航项', async ({ page }) => {
+test('A1 · 左栏直挂知识五项 + 共享入口；知识页无选项卡条', async ({ page }) => {
   await page.goto('/app')
   await expect(page.getByTestId('shell')).toBeVisible()
 
@@ -17,16 +16,23 @@ test('A1 · 左栏 6 项文本与顺序，且不含旧导航项', async ({ page 
   expect(labels).toHaveLength(6)
   expect(labels).toEqual(NAV_LABELS)
 
-  // 项目区（R1 只渲染空态）
-  await expect(page.getByText('项目', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('project-empty')).toContainText('项目区为空')
+  // 默认落在 /article → 知识页无选项卡条（子页已直挂左栏）
+  await expect(page.getByTestId('tabbar')).toHaveCount(0)
 
-  // 设置（底栏，独立于 6 项）
+  // 设置（底栏，独立于左栏主菜单）
   await expect(page.getByRole('link', { name: '设置' })).toBeVisible()
+
+  // 共享入口 → 默认 Skill，共享页顶部选项卡 2 个
+  await page.getByTestId('nav-shared').click()
+  await expect(page).toHaveURL(/\/app\/skill$/)
+  const tabbar = page.getByTestId('tabbar')
+  await expect(tabbar.getByRole('link')).toHaveCount(2)
+  for (const t of ['Skill', 'MCP']) {
+    await expect(tabbar.getByText(t, { exact: true })).toBeVisible()
+  }
 
   // O17 反向断言：旧导航项不得出现
   const rail = (await page.getByTestId('left-rail').textContent()) ?? ''
-  expect(rail).not.toContain('记忆')
   expect(rail).not.toContain('共享中心')
   expect(rail).not.toContain('自动化')
 })
@@ -77,7 +83,7 @@ test('A4 · 深链：/app/article?path= 直达并恢复同一篇', async ({ page
   await expect(page.getByTestId('article-title')).toHaveText('R1 文章-A')
 })
 
-test('A10 · 视觉对齐：行高 34px，激活态背景 = --primary', async ({ page }) => {
+test('A10 · 视觉对齐：菜单行高 34px，激活态背景 = --primary', async ({ page }) => {
   await page.goto('/app/article')
   const active = page.getByTestId('nav-article')
 

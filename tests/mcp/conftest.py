@@ -35,6 +35,14 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, 'ARTICLE_PATH', str(article_dir))
     monkeypatch.setattr(Config, 'WIKI_PATH', str(wiki_dir))
     monkeypatch.setattr(Config, 'INSTANCE_PATH', str(resource_dir / 'instance'))
+    # 数据子目录均在 RESOURCE_BASE_PATH 下，测试同样指向 tmp_path，避免触碰真实数据
+    for _attr, _sub in (
+        ('CONFIG_DIR', 'config'),
+        ('MCP_DIR', 'shared/mcp'),
+        ('SKILLS_DIR', 'shared/skills'),
+        ('SHARED_DIR', 'shared'),
+    ):
+        monkeypatch.setattr(Config, _attr, str(resource_dir / _sub))
 
     app = Flask(__name__)
     app.config.update(

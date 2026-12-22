@@ -187,7 +187,6 @@ function renderDetail(d) {
         + '<div class="sh-kv-row"><span class="sh-kv-key">版本</span><span class="sh-kv-val">' + esc(d.version || '—') + '</span></div>'
         + '<div class="sh-kv-row"><span class="sh-kv-key">作者</span><span class="sh-kv-val">' + esc(d.author || '—') + '</span></div>'
         + '<div class="sh-kv-row"><span class="sh-kv-key">来源等级</span><span class="sh-kv-val">' + esc(d.source_level || '同事') + '</span></div>'
-        + '<div class="sh-kv-row"><span class="sh-kv-key">DSH 依赖</span><span class="sh-kv-val">' + esc(d.requires_dsh || '—') + '</span></div>'
         + '<div class="sh-kv-row"><span class="sh-kv-key">MCP 依赖</span><span class="sh-kv-val">' + esc(requiresMcp || '—') + '</span></div>'
         + '<div class="sh-kv-row"><span class="sh-kv-key">安装动作</span><span class="sh-kv-val">' + esc(install.kind || '') + ' → ' + esc(install.target || '') + '</span></div>'
         + '</div>'

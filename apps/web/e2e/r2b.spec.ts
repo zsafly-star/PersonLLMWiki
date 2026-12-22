@@ -11,106 +11,94 @@ test('A1 · 图片页：树出现造数目录，网格 3 张缩略图，点开�
   await expect(page.getByTestId('picture-preview')).toBeVisible()
 })
 
-test('A2 · 角色页：来自 /api/traveler/roles，条目 >0，无编辑控件', async ({ page }) => {
-  await page.goto('/app/roles')
-  await expect(page.getByTestId('roles-list')).toBeVisible()
-  await expect(page.locator('[data-testid^="role-"]').first()).toBeVisible()
-
-  // 只读：无 input / textarea，无「编辑/保存」按钮
-  await expect(page.locator('input')).toHaveCount(0)
-  await expect(page.locator('textarea')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /编辑|保存/ })).toHaveCount(0)
-})
-
-test('A3 · 待办 tab：3 条出现，勾选同步 done/status，清理已完成', async ({ page }) => {
-  await page.goto('/app/todo')
-
-  const list = page.getByTestId('todo-list')
-  await expect(list.getByTestId('todo-R2b 待办-A')).toBeVisible()
-  await expect(list.getByTestId('todo-R2b 待办-B')).toBeVisible()
-  await expect(list.getByTestId('todo-R2b 待办-C')).toBeVisible()
-
-  await page.getByTestId('todo-toggle-R2b 待办-A').click()
-  // 先等 UI 反映（expect 轮询），再打一次性 API 复核，避免竞态
-  await expect(page.getByTestId('todo-R2b 待办-A')).toContainText('已完成')
-
-  let resp = await (await page.request.get('/api/todos')).json()
-  const itemA = resp.data.find((t: { title: string }) => t.title === 'R2b 待办-A')
-  expect(itemA.done).toBe(true)
-  expect(itemA.status).toBe('done')
-
-  await page.getByTestId('todo-clear-done').click()
-  // 先等已完成的 A 从 UI 消失，再复核 API
-  await expect(list.getByTestId('todo-R2b 待办-A')).toHaveCount(0)
-
-  resp = await (await page.request.get('/api/todos')).json()
-  const titles = resp.data.map((t: { title: string }) => t.title)
-  expect(titles).not.toContain('R2b 待办-A')
-  expect(titles).not.toContain('R2b 待办-C')
-  expect(titles).toContain('R2b 待办-B')
-})
-
-test('A4 · 需求 tab：2 条出现，无新建/编辑按钮', async ({ page }) => {
-  await page.goto('/app/todo')
-  await page.getByTestId('todo-tab-demands').click()
-
-  const list = page.getByTestId('demands-list')
-  await expect(list).toContainText('R2b 需求-A')
-  await expect(list).toContainText('R2b 需求-B')
-
-  await expect(page.locator('input')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /新增|编辑/ })).toHaveCount(0)
-})
-
-test('A5 · 定时任务：2 条，字段 is_active，toggle 翻转，无 run 请求', async ({ page }) => {
-  const runRequests: string[] = []
-  page.on('request', (req) => {
-    if (req.url().includes('/api/automation/tasks/') && req.url().includes('/run')) {
-      runRequests.push(req.url())
-    }
-  })
-
-  await page.goto('/app/scheduler')
-  const list = page.getByTestId('scheduler-list')
-  await expect(list.getByTestId('task-R2b 任务-A')).toBeVisible()
-  await expect(list.getByTestId('task-R2b 任务-B')).toBeVisible()
-
-  await expect(page.getByTestId('task-active-R2b 任务-A')).toHaveText('启用')
-  await expect(page.getByTestId('task-active-R2b 任务-B')).toHaveText('停用')
-
-  await page.getByTestId('task-toggle-R2b 任务-A').click()
-  // 先等 UI 反映（启用→停用），再打一次性 API 复核，避免竞态
-  await expect(page.getByTestId('task-active-R2b 任务-A')).toHaveText('停用')
-
-  const resp = await (await page.request.get('/api/automation/tasks')).json()
-  const taskA = resp.data.find((t: { name: string }) => t.name === 'R2b 任务-A')
-  expect(taskA.is_active).toBe(false)
-
-  expect(runRequests).toEqual([])
-})
-
-test('A6 · 记忆 tab：2 条，数据取自 data.items[]，无删除/晋升按钮', async ({ page }) => {
+test('A6 · 知识库「来源」tab 只列文章，记忆走 Memory 页入口', async ({ page }) => {
   await page.goto('/app/wiki')
-  await page.getByTestId('wiki-tab-memory').click()
+  await page.getByTestId('wiki-tab-sources').click()
+  await expect(page.getByTestId('wiki-source-list')).toBeVisible()
 
-  const list = page.getByTestId('wiki-memories')
-  await expect(list.getByTestId('wiki-memory-r2b-memory-a')).toBeVisible()
-  await expect(list.getByTestId('wiki-memory-r2b-memory-b')).toBeVisible()
+  // 来源里不再有记忆条目（记忆属于记忆域）
+  await expect(page.locator('[data-testid^="wiki-source-item-m:"]')).toHaveCount(0)
 
-  await expect(page.getByRole('button', { name: /删除|晋升|遗忘/ })).toHaveCount(0)
+  // 文章条目：点开右侧渲染 markdown
+  const firstArticle = page.locator('[data-testid^="wiki-source-item-a:"]').first()
+  await expect(firstArticle).toBeVisible()
+  await firstArticle.click()
+  await expect(page.getByTestId('wiki-source-detail-badge')).toHaveText('文章')
+  await expect(page.getByTestId('wiki-source-detail').locator('article')).toBeVisible()
+  const articleText = await page.getByTestId('wiki-source-detail').locator('article').innerText()
+  expect(articleText.length).toBeGreaterThan(0)
+
+  // 记忆入口 → 跳 Memory 页
+  await expect(page.getByTestId('wiki-source-goto-memory')).toBeVisible()
+  await page.getByTestId('wiki-source-goto-memory').click()
+  await expect(page).toHaveURL(/\/app\/memory$/)
 })
 
-test('A7 · 左栏 7 项不变，四页无占位文案', async ({ page }) => {
+test('A7 · 左栏知识五项 + 共享入口，共享页选项卡可切，各页无占位文案', async ({ page }) => {
   await page.goto('/app/article')
   const nav = page.getByTestId('nav')
-  for (const label of ['文章', '图片', '知识库', '角色', '待办（需求）', '定时任务']) {
-    await expect(nav.getByText(label)).toBeVisible()
+  for (const label of ['文章', '图片', '知识库', '素材', 'Memory', '共享']) {
+    await expect(nav.getByText(label, { exact: true })).toBeVisible()
   }
 
-  for (const path of ['/app/picture', '/app/roles', '/app/todo', '/app/scheduler']) {
+  // 知识页无选项卡条（子页直挂左栏）
+  await expect(page.getByTestId('tabbar')).toHaveCount(0)
+
+  // 共享页：顶部选项卡 2 个
+  await page.goto('/app/mcp')
+  const tabbar = page.getByTestId('tabbar')
+  for (const t of ['Skill', 'MCP']) {
+    await expect(tabbar.getByText(t, { exact: true })).toBeVisible()
+  }
+
+  for (const path of ['/app/picture']) {
     await page.goto(path)
     await expect(page.getByText('R2 接入')).toHaveCount(0)
   }
+})
+
+test('A8 · Memory 页：默认看待确认 + 左列表/右详情 + 新增/撤回', async ({ page }) => {
+  const resp = (await (await page.request.get('/api/memory/list?limit=500')).json()) as {
+    data: { total: number; items: { slug: string; status: string }[] }
+  }
+  const autoCount = resp.data.items.filter((m) => m.status === 'auto').length
+  const revokedCount = resp.data.items.filter((m) => m.status === 'revoked').length
+
+  await page.goto('/app/memory')
+  await expect(page.getByTestId('memory-page')).toBeVisible()
+  // 默认筛选 = 待确认（不是全量）
+  await expect(page.getByTestId('memory-count')).toHaveText(`${autoCount} 条`)
+
+  // 状态下拉：切到「已撤回」，条数跟着变
+  await page.getByTestId('memory-status-select').click()
+  await page.getByTestId('memory-status-opt-revoked').click()
+  await expect(page.getByTestId('memory-count')).toHaveText(`${revokedCount} 条`)
+  await page.getByTestId('memory-status-select').click()
+  await page.getByTestId('memory-status-opt-auto').click()
+  await expect(page.getByTestId('memory-count')).toHaveText(`${autoCount} 条`)
+
+  // 左列表选中 → 右详情显示完整正文
+  await page.getByTestId('memory-row-r2b-memory-a').click()
+  await expect(page.getByTestId('memory-detail')).toContainText('R2b 记忆-A')
+
+  // 新增一条 → 自动选中并出现在左列表
+  await page.getByTestId('memory-new').click()
+  await page.getByTestId('memory-new-input').fill('E2E 新增记忆正文：用于验收 Memory 页写入。')
+  await page.getByTestId('memory-new-save').click()
+  const newRow = page.locator('[data-testid^="memory-row-manual_"]').first()
+  await expect(newRow).toBeVisible()
+
+  // 撤回（软删除）→ 筛选自动切到「已撤回」，状态变 revoked，按钮禁用
+  await page.getByTestId('memory-action-forget').click()
+  await page.getByTestId('memory-forget-confirm').click()
+  await expect(page.getByTestId('memory-detail')).toContainText('revoked')
+  await expect(page.getByTestId('memory-action-forget')).toBeDisabled()
+
+  // 数据落盘：revoked 的那条在接口里能查到
+  const after = (await (await page.request.get('/api/memory/list?limit=500')).json()) as {
+    data: { items: { slug: string; status: string }[] }
+  }
+  expect(after.data.items.some((m) => m.status === 'revoked')).toBe(true)
 })
 
 test('A14 · O20-O22：星链节点可点跳详情、标题去重、邻居分隔', async ({ page }) => {
@@ -124,8 +112,8 @@ test('A14 · O20-O22：星链节点可点跳详情、标题去重、邻居分隔
   // O21：正文首个 h1 已剥离，标题只留卡片头一处
   await expect(page.getByTestId('wiki-prose').locator('h1')).toHaveCount(0)
 
-  // O20：点星链节点 → 打开对应详情
-  await page.getByTestId('wiki-graph-open').click()
+  // O20：点星链节点 → 打开对应详情（v1.9.0 P3a：入口从「星链图」按钮改为「星链」tab）
+  await page.getByTestId('wiki-tab-graph').click()
   await page.getByTestId('graph-node-r2-concept-b').click()
   await expect(page.getByTestId('wiki-detail-title')).toHaveText('R2 概念-B')
 })

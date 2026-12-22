@@ -45,11 +45,30 @@ test('A4 · 深链：/app/wiki?slug=r2-concept-c 直达详情', async ({ page })
 
 test('星链图 · 5 节点 + 4 边', async ({ page }) => {
   await page.goto('/app/wiki')
-  await page.getByTestId('wiki-graph-open').click()
+  await page.getByTestId('wiki-tab-graph').click()
   const svg = page.getByTestId('wiki-graph')
   await expect(svg).toBeVisible()
-  await expect(svg.locator('circle')).toHaveCount(5)
+  // 每个节点有两个 circle（命中区 + 可见圆），所以按节点组计数
+  await expect(svg.locator('[data-testid^="graph-node-"]')).toHaveCount(5)
   await expect(svg.locator('line')).toHaveCount(4)
+})
+
+test('A24 · 统计卡可点开：磁盘文件 → 对账弹窗（仅库 / 仅文件）', async ({ page }) => {
+  await page.goto('/app/wiki')
+  await page.getByTestId('wiki-stat-local-card').click()
+  const dlg = page.getByTestId('wiki-reconcile-dialog')
+  await expect(dlg).toBeVisible()
+  await expect(dlg.getByTestId('wiki-reconcile-db-only')).toBeVisible()
+  await expect(dlg.getByTestId('wiki-reconcile-file-only')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
+})
+
+test('A25 · 库内概念卡 → 切回已收录；候选清空后 tab 收起', async ({ page }) => {
+  await page.goto('/app/wiki')
+  await page.getByTestId('wiki-tab-candidates').click()
+  await page.getByTestId('wiki-stat-concepts-card').click()
+  await expect(page.getByTestId('wiki-tab-approved')).toHaveAttribute('data-state', 'active')
 })
 
 test('A5 · 审批通过：候选 2→1，统计卡同步', async ({ page }) => {
@@ -74,6 +93,8 @@ test('A6 · 审批拒绝：候选清空，统计卡归零', async ({ page }) => 
 
   await expect(page.getByTestId('wiki-candidates-empty')).toBeVisible()
   await expect(page.getByTestId('wiki-stat-candidates')).toHaveText('0')
+  // P3b：候选清空后 tab 收起（入口不该长期占位）
+  await expect(page.getByTestId('wiki-tab-candidates')).toHaveCount(0)
 
   const resp = await (await page.request.get('/api/wiki/candidates')).json()
   expect(resp.data).toEqual([])
@@ -86,7 +107,9 @@ test('A7 · 编译不真跑：只弹窗，全程无 /api/wiki/compile 请求', a
   })
 
   await page.goto('/app/wiki')
-  await page.getByTestId('wiki-compile').click()
+  // v1.9.0 P3d：编译入口从"概念列表底部"移到「来源」tab（编译的输入就是文章源）
+  await page.getByTestId('wiki-tab-sources').click()
+  await page.getByTestId('wiki-compile-run').click()
   await expect(page.getByTestId('wiki-compile-dialog')).toBeVisible()
   await expect(page.getByTestId('wiki-compile-dialog')).toContainText('LLM 配额')
 

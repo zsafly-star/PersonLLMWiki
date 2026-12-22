@@ -99,7 +99,7 @@ if _THIS_DIR not in sys.path:
 
 from common.port_utils import find_free_port
 from common.desktop_prefs import get_port, set_port, get_window_state, set_window_state
-from common.window_chrome import WindowChrome, WINDOW_TITLE
+from common.window_chrome import WindowChrome, WINDOW_TITLE, find_app_window
 
 # Flask 就绪超时（秒）
 FLASK_READY_TIMEOUT = 30
@@ -169,13 +169,16 @@ def _check_single_instance():
     user32 = ctypes.windll.user32
 
     mutex_name = "PersonLLMWiki_SingleInstance_Mutex"
+    # 先清零 last-error：CreateMutexW 成功且互斥体“已存在”时才置 183，
+    # 线程里之前的 Win32 调用残留同样会读到 183，造成误判（1.4.2.004 实测过）。
+    kernel32.SetLastError(0)
     mutex = kernel32.CreateMutexW(None, False, mutex_name)
     if not mutex:
         return True  # 连 mutex 都创建不了，继续启动
 
     if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
-        # 找到已有窗口并激活
-        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        # 找到已有窗口并激活（按类名+标题枚举，FindWindowW 会被 Win11 TabProxyWindow 截胡）
+        hwnd = find_app_window()
         if hwnd:
             # 如果最小化了，先恢复
             if user32.IsIconic(hwnd):
@@ -196,7 +199,7 @@ def main():
 
     # ========== 一次性初始化 ==========
 
-    # 1. 分配端口（固定默认 5000，与 DSH 插件 MCP 地址对齐；被占用则回退动态端口并持久化）
+    # 1. 分配端口（固定默认 5000，桌面壳需要确定性端口；被占用则回退动态端口并持久化）
     try:
         port = get_port()
         _probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -245,12 +248,6 @@ def main():
             set_window_state(bounds, maximized)
         except Exception as e:
             print(f"[Desktop] 保存窗口状态失败: {e}")
-        # 停止 PLW 拉起的 DSH（只杀本进程拉起的，用户自启的不误杀；绝不阻塞退出）
-        try:
-            from common import dsh_bridge
-            dsh_bridge.stop()
-        except Exception as e:
-            print(f"[Desktop] 停止 DSH 失败: {e}")
         chrome.request_close()
 
     # F8: 暴露退出入口，供安装版自动升级 launch-installer 调用
@@ -261,18 +258,10 @@ def main():
 
     from common.tray_manager import TrayManager
 
-    def _toggle_mode():
-        """托盘回调：切换 shell 页的 Wiki/DSH 模式（iframe 聚焦时键盘快捷键无效，托盘兜底）。"""
-        try:
-            window.evaluate_js("window.__shellToggleMode && window.__shellToggleMode()")
-        except Exception as e:
-            print(f"[Desktop] 切换模式失败: {e}")
-
     tray = TrayManager(
         icon_path=_get_icon_path(),
         on_show_window=chrome.restore_window,
         on_quit=_quit_app,
-        on_toggle_mode=_toggle_mode,
     )
 
     url = f"http://127.0.0.1:{port}/shell"
@@ -311,9 +300,14 @@ def main():
 
     def _on_closing():
         # 关闭：非退出态隐藏到托盘并取消关闭，退出态放行
+        _t0 = time.time()
+        print(f"[Desktop] closing 事件触发 {time.strftime('%H:%M:%S')}.{int(_t0*1000)%1000:03d} allow_close={chrome.allow_close}", flush=True)
         if chrome.allow_close:
             return True
+        # 隐藏不能在 FormClosing 里直接做（会被 WinForms 回滚），hide_to_tray 只投递
+        # WM_APP_HIDE，真正的 Form.Hide 在关闭流程结束后由 _wndproc 执行（1.4.2.005）
         chrome.hide_to_tray()
+        print(f"[Desktop] 已投递关闭到托盘（WM_APP_HIDE），耗时 {time.time()-_t0:.3f}s", flush=True)
         return False
 
     window.events.closing += _on_closing
@@ -328,21 +322,12 @@ def main():
     print("[Desktop] 托盘已启动")
 
     # 阻塞直到用户点击托盘"退出"
-    # private_mode=False：让 WebView2 持久化 cookie/local storage。DSH 0.1.5 起 web
-    # 需 token 认证，认证后靠持久签名 cookie 维持会话；private_mode 下 cookie 每次
-    # 启动清空，跨 PLW 重启后（尤其 DSH 由其他进程拉起、本进程拿不到 stdout token）
-    # iframe 只能 401。持久化后只要成功认证过一次即可跨重启复用。
+    # private_mode=False：让 WebView2 持久化 cookie/local storage，跨重启保留
+    # 登录态等本地状态，避免每次启动清空。
     # 注意：private_mode 是 start() 的参数（非 create_window()），传错位置会直接
     # TypeError（1.2.3.012 实测）。
     webview.start(private_mode=False)
     print("[Desktop] 已退出")
-
-    # 兜底：覆盖其它退出路径，幂等停止 PLW 拉起的 DSH（用户自启的不杀）
-    try:
-        from common import dsh_bridge
-        dsh_bridge.stop()
-    except Exception as e:
-        print(f"[Desktop] 停止 DSH 失败: {e}")
 
     tray.stop()
 

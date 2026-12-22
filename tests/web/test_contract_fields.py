@@ -5,8 +5,8 @@
 2. 造数据后字段 —— list/list_items 类先造 ≥1 条，再断言字段都在条目里；
 3. 一致性守卫 —— 字段名必须出现在契约对应行的「→ … |」声明片段里（防自编字段）。
 
-判据（task/v1.8.1.md §14）：
-- A1：FIELD_CASES ≥ 10 条，字段均在响应里
+判据（task/v1.8.1.md §14；v2.1 后端裁撤后 FIELD_CASES 收为 7 条）：
+- A1：字段均在响应里
 - A2：一致性守卫对正例通过、对负例拒绝
 - A3：纯 test_client，不起服务、不访问网络
 """
@@ -65,16 +65,13 @@ def field_in_contract(method, path, field):
 #   'list_items' —— data 是 dict，字段在 data['items'][0]
 #   'dict'       —— data 是 dict，字段在 data 直接键上，无需造数据
 FIELD_CASES = [
-    # —— 必选 6（Q1：以实际响应为准）——
+    # —— 必选 6（Q1：以实际响应为准；v2.1 裁撤智能体状态端点）——
     ('GET', '/api/articles', ['id', 'title', 'content', 'folder_id', 'created_at', 'updated_at'], 'list'),
     ('GET', '/api/wiki/pages', ['slug', 'title', 'summary'], 'list'),
     ('GET', '/api/wiki/stats', ['db_pages', 'pending_candidates', 'local_concepts', 'common_concepts'], 'dict'),
-    ('GET', '/api/agent/status', ['status', 'installed', 'version', 'running', 'url'], 'dict'),
     ('GET', '/api/wiki/status', ['running', 'progress', 'completed', 'total'], 'dict'),
     ('GET', '/api/wiki/embeddings/status', ['indexed_count', 'index_exists', 'configured', 'engine'], 'dict'),
-    # —— 自选 4（Q4：本地造数据，无网络）——
-    ('GET', '/api/todos', ['id', 'title', 'done'], 'list'),
-    ('GET', '/api/automation/tasks', ['id', 'name', 'is_active'], 'list'),
+    # —— 自选 4（Q4：本地造数据，无网络；v2.1 裁撤待办/自动化端点）——
     ('GET', '/api/memory/list', ['slug', 'kind', 'status'], 'list_items'),
     ('GET', '/api/settings/version', ['current', 'python_version', 'mode'], 'dict'),
 ]
@@ -86,10 +83,6 @@ def _seed(client, method, path):
     """对 list/list_items 端点造 ≥1 条数据；dict 端点无需造。"""
     if (method, path) == ('GET', '/api/articles'):
         r = client.post('/api/articles', json={'title': 'E2 测试文章', 'content': '正文'})
-    elif (method, path) == ('GET', '/api/todos'):
-        r = client.post('/api/todos', json={'title': 'E2 测试待办'})
-    elif (method, path) == ('GET', '/api/automation/tasks'):
-        r = client.post('/api/automation/tasks', json={'name': 'E2 测试任务', 'prompt': '提示词'})
     elif (method, path) == ('GET', '/api/memory/list'):
         r = client.post('/api/memory/remember', json={'body': 'E2 测试记忆'})
     elif (method, path) == ('GET', '/api/wiki/pages'):
@@ -159,7 +152,6 @@ def test_guard_accepts_declared_field():
     """守卫正例：字段确实在契约声明片段里 → 通过。"""
     assert field_in_contract('GET', '/api/articles', 'content') is True
     assert field_in_contract('GET', '/api/wiki/stats', 'db_pages') is True
-    assert field_in_contract('GET', '/api/agent/status', 'status') is True
 
 
 def test_guard_rejects_unknown_field():

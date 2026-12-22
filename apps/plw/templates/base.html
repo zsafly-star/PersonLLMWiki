@@ -5,14 +5,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LLM Wiki Note</title>
+    <title>PersonLLMWiki</title>
     <link rel="icon" href="{{ url_for('static', filename='img/app.ico') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Ma+Shan+Zheng&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
     <style>
     .emoji-icon{display:inline-block;width:1em;height:1em;vertical-align:-0.125em;object-fit:contain}
     .emoji-icon-sm{width:14px;height:14px}
@@ -22,19 +17,18 @@
     .emoji-spin{animation:emoji-spin 1s linear infinite}
     @keyframes emoji-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     </style>
-    <script src="{{ url_for('static', filename='lib/chart.js') }}"></script>
 </head>
 <body>
     {#
     v1.3.0 R2.4 侧栏随段分治（D13）：
-    - wiki 组只出 Wiki·记忆·文章·图片；ops 组只出 待办·自动化·共享中心（v1.4.2 R3.1 移除「工单」）
+    - wiki 组只出 Wiki·记忆·文章·图片；ops 组只出 共享中心（v2.1 裁撤 待办/自动化）
     - 不出现分组标题文字（v0.3 被否的是分组文字，不是分治本身）
     - 设置项在分组容器之外常显；从作业段进设置靠 ?from=ops 保组别，
       否则设置页（active_view='settings' 回落 wiki 组）会把知识组 4 项
       渲染进作业 iframe。注意：from 的值是组名（wiki|ops），
       不是页面名，故先判组名、再回落 active_view。
     #}
-    {% set ops_views = ['todo','automation','shared','traveler'] %}
+    {% set ops_views = ['shared'] %}
     {% set _from = request.args.get('from') or '' %}
     {% set _av = active_view|default('') %}
     {% set nav_group = 'ops' if _from == 'ops' or (_from == '' and _av in ops_views) else 'wiki' %}
@@ -63,14 +57,6 @@
                         </a>
                         {% endif %}
                         {% if nav_group == 'ops' %}
-                        <a href="/todo" data-nav class="item-menu {% if active_view == 'todo' %}is-active{% endif %}" aria-label="待办">
-                            <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                            <span>待办</span>
-                        </a>
-                        <a href="/automation" data-nav class="item-menu {% if active_view == 'automation' %}is-active{% endif %}" aria-label="自动化">
-                            <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-                            <span>自动化</span>
-                        </a>
                         <a href="/shared" data-nav class="item-menu {% if active_view == 'shared' %}is-active{% endif %}" aria-label="共享中心">
                             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                             <span>共享中心</span>
@@ -106,11 +92,7 @@
     });
     </script>
 
-    <script src="{{ url_for('static', filename='js/index.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/utils/md.js') }}"></script>
-
-    {# v1.6.0 P1 复核 R1.1：全局对话框抽出单一实现（片段模式不带 body 内联脚本，
-       壳侧 shell.html 引同一份；customConfirm/customAlert/showToast 在此定义）。 #}
+    {# v2.3：旧多页壳模块已清理；/shared 兼容页只需全局对话框（customConfirm/customAlert/showToast）。 #}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dialog.css') }}">
     <script src="{{ url_for('static', filename='js/dialog.js') }}"></script>
 

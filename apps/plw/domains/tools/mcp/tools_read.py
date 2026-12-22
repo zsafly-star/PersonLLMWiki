@@ -166,9 +166,11 @@ def handle_list_wiki_pages(args: dict) -> dict:
     limit = min(limit, 200)  # 硬上限
 
     from domains.knowledge.wiki.models import WikiPage
+    from sqlalchemy.orm import defer
 
     pages = (
         WikiPage.query
+        .options(defer(WikiPage.body))
         .filter(WikiPage.review_status.in_(['approved', 'chat']))
         .order_by(WikiPage.updated_at.desc())
         .offset(offset)
@@ -178,8 +180,7 @@ def handle_list_wiki_pages(args: dict) -> dict:
 
     result = []
     for p in pages:
-        import json as _json
-        sources = _json.loads(p.sources) if p.sources else []
+        sources = json.loads(p.sources) if p.sources else []
         result.append({
             'slug': p.slug,
             'title': p.title,
@@ -227,8 +228,7 @@ def handle_read_wiki_page(args: dict) -> dict:
 
     # 优先用 DB 的元数据
     if page:
-        import json as _json
-        sources = _json.loads(page.sources) if page.sources else []
+        sources = json.loads(page.sources) if page.sources else []
         # body 优先从文件系统读（与 routes.py 一致：DB 存的是生成时的快照）
         content = page.body or ''
         try:
@@ -318,8 +318,7 @@ def handle_list_candidates(args: dict) -> dict:
 
     result = []
     for p in pages:
-        import json as _json
-        sources = _json.loads(p.sources) if p.sources else []
+        sources = json.loads(p.sources) if p.sources else []
         if sources:
             first = sources[0]
             source_file = first.get('file', '') if isinstance(first, dict) else str(first)
@@ -363,10 +362,15 @@ def handle_get_graph(args: dict) -> dict:
 
     from domains.knowledge.wiki.models import WikiPage
     from domains.knowledge.wiki.graph_builder import build_adjacency
+    from sqlalchemy.orm import defer
 
-    pages = WikiPage.query.filter(
-        WikiPage.review_status.in_(['approved', 'chat'])
-    ).all()
+    # 图谱只用到 slug/title/links，延迟加载正文与来源列表
+    pages = (
+        WikiPage.query
+        .options(defer(WikiPage.body), defer(WikiPage.sources))
+        .filter(WikiPage.review_status.in_(['approved', 'chat']))
+        .all()
+    )
 
     if not pages:
         return text_content({'nodes': [], 'edges': []})

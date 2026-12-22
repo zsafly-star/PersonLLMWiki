@@ -9,14 +9,12 @@ export default async function globalTeardown() {
   if (!fs.existsSync(STATE_FILE)) return
   const state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8')) as {
     plwPid?: number
-    svcPid?: number
     tmpDir?: string
   }
 
-  for (const pid of [state.plwPid, state.svcPid]) {
-    if (!pid) continue
+  if (state.plwPid) {
     try {
-      process.kill(pid)
+      process.kill(state.plwPid)
     } catch {
       /* 已退出 */
     }

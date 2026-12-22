@@ -20,6 +20,9 @@ from .. import wiki_service
 
 EMBEDDINGS_FILE = 'embeddings.json'
 
+# 只有已入库（审批通过 / 对话产生）的页面参与检索，待审批候选页不可被检索到
+ACTIVE_REVIEW_STATUSES = ('approved', 'chat')
+
 _embeddings_lock = threading.Lock()
 _bm25_lock = threading.Lock()
 
@@ -129,16 +132,25 @@ def _tokenize(text):
     return [t for t in jieba.cut_for_search(text) if t.strip()]
 
 
+def invalidate_bm25():
+    """使 BM25 内存索引失效，下次检索时从数据库重建。
+
+    页面审批 / 删除 / 初始化后调用，避免继续命中过期索引。
+    """
+    global _bm25_index, _bm25_slug_map, _bm25_title_map
+    with _bm25_lock:
+        _bm25_index = None
+        _bm25_slug_map = []
+        _bm25_title_map = {}
+
+
 def _rebuild_bm25_from_db():
-    """从数据库重建 BM25 索引"""
+    """从数据库重建 BM25 索引（仅包含已入库页面）"""
     global _bm25_index, _bm25_slug_map, _bm25_title_map
 
-    pages = WikiPage.query.all()
+    pages = WikiPage.query.filter(WikiPage.review_status.in_(ACTIVE_REVIEW_STATUSES)).all()
     if not pages:
-        with _bm25_lock:
-            _bm25_index = None
-            _bm25_slug_map = []
-            _bm25_title_map = {}
+        invalidate_bm25()
         return
 
     corpus = []
@@ -203,7 +215,8 @@ def find_relevant_pages(question, top_k=5):
 
     try:
         question_vec = _cached_query_embedding(question)
-    except RuntimeError:
+    except Exception:
+        # 未配置 Embedding / API 调用失败时降级为纯 BM25 检索
         return []
 
     scored = []
@@ -248,7 +261,7 @@ def update_page_embeddings():
     """更新向量索引和 BM25 索引（编译后调用）"""
     global _embeddings_cache
 
-    pages = WikiPage.query.all()
+    pages = WikiPage.query.filter(WikiPage.review_status.in_(ACTIVE_REVIEW_STATUSES)).all()
 
     # --- 向量索引 ---
     embeddings = _load_embeddings()

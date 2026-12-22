@@ -75,6 +75,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   UserDataPath: string;
+  DataPath: string;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
@@ -82,5 +83,16 @@ begin
     UserDataPath := GetEnv('USERPROFILE') + '\.personllmwiki\.env';
     if FileExists(UserDataPath) then
       DeleteFile(UserDataPath);
+
+    // 27 号 §20：数据是否删除**问人**，默认"否"（保留工单/会话/指纹）
+    DataPath := ExpandConstant('{commonappdata}\PersonLLMWiki');
+    if DirExists(DataPath) then
+    begin
+      if MsgBox('是否同时删除本机数据（工单、会话、签名、指纹、配置）？' + #13#10 +
+                DataPath + #13#10 + #13#10 +
+                '选择"否"将保留数据，重装后可继续使用。',
+                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(DataPath, True, True, True);
+    end;
   end;
 end;

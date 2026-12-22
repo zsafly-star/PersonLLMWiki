@@ -1,9 +1,8 @@
-import json
 import os
 import re
 import urllib.parse
 
-from flask import Blueprint, request, send_from_directory, render_template, send_file, redirect
+from flask import Blueprint, request, send_from_directory, send_file, redirect
 from config import Config
 from common.response import success_response, error_response
 from common.paths import app_dir, repo_root
@@ -36,8 +35,8 @@ def get_article(article_id):
 
 @article_bp.route('/api/articles', methods=['POST'])
 def create_article():
-    data = request.get_json()
-    if not data or 'title' not in data:
+    data = request.get_json(silent=True) or {}
+    if 'title' not in data:
         return error_response('缺少标题')
     article = ArticleService.create(data)
     return success_response(article, '创建成功')
@@ -45,7 +44,7 @@ def create_article():
 
 @article_bp.route('/api/articles/<int:article_id>', methods=['PUT'])
 def update_article(article_id):
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     article = ArticleService.update(article_id, data)
     if article:
         return success_response(article, '更新成功')
@@ -83,20 +82,10 @@ def get_article_content():
         return error_response('缺少文件路径')
 
     if os.path.isdir(file_path):
-        icon = ''
-        folder_name = os.path.basename(file_path)
-        description = ''
-        meta_path = os.path.join(file_path, '.zsnote.json')
-        if os.path.isfile(meta_path):
-            try:
-                with open(meta_path, 'r', encoding='utf-8') as mf:
-                    meta = json.load(mf)
-                    icon = meta.get('icon', '')
-                    if meta.get('name'):
-                        folder_name = meta.get('name')
-                    description = meta.get('description', '')
-            except Exception:
-                pass
+        meta = file_service.get_folder_meta(file_path) or {}
+        icon = meta.get('icon', '')
+        folder_name = meta.get('name') or os.path.basename(file_path)
+        description = meta.get('description', '')
 
         html_content = markdown_service.render_markdown(description) if description else ''
 
@@ -133,7 +122,7 @@ def get_article_content():
 
 @article_bp.route('/api/article/content', methods=['POST'])
 def save_article_content():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     file_path = data.get('path', '')
     content = data.get('content', '')
 
@@ -147,7 +136,7 @@ def save_article_content():
 
 @article_bp.route('/api/article/preview', methods=['POST'])
 def preview_article():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     content = data.get('content', '')
 
     image_path = data.get('image_path', '') or Config.IMAGE_PATH
@@ -159,7 +148,7 @@ def preview_article():
 
 @article_bp.route('/api/article/folder', methods=['POST'])
 def create_folder():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     parent_path = data.get('parent_path', '')
     name = (data.get('name') or '').strip()
     icon = data.get('icon', 'open_file_folder')
@@ -169,7 +158,9 @@ def create_folder():
         return error_response('缺少父目录路径')
     if not name:
         return error_response('请输入文件夹名称')
-    
+    if name in ('.', '..') or any(c in name for c in '<>:"/\\|?*'):
+        return error_response('文件夹名称包含非法字符')
+
     # 将相对路径转换为绝对路径
     if parent_path.startswith('/'):
         parent_path = os.path.join(repo_root(__file__), parent_path.lstrip('/'))
@@ -185,7 +176,7 @@ def create_folder():
 
 @article_bp.route('/api/article/document', methods=['POST'])
 def create_document():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     folder_path = data.get('folder_path', '')
 
     if not folder_path:
@@ -199,7 +190,7 @@ def create_document():
 
 @article_bp.route('/api/article/rename', methods=['POST'])
 def rename_document():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     file_path = data.get('file_path', '')
     new_name = (data.get('new_name') or '').strip()
 
@@ -219,7 +210,7 @@ def rename_document():
 
 @article_bp.route('/api/article/move', methods=['POST'])
 def move_document():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     src_path = data.get('src_path', '')
     target_folder = data.get('target_folder', '') or Config.ARTICLE_PATH
 
@@ -234,9 +225,11 @@ def move_document():
 
 @article_bp.route('/api/article/sort-order', methods=['POST'])
 def save_sort_order():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     folder_path = data.get('folder_path', '') or Config.ARTICLE_PATH
     sort_order = data.get('sort_order', [])
+    if not isinstance(sort_order, list):
+        return error_response('排序数据格式错误')
 
     result = file_service.save_sort_order(folder_path, sort_order)
     if result is None:
@@ -277,8 +270,8 @@ def upload_attachment():
 
 @article_bp.route('/api/article/attachments', methods=['GET'])
 def get_attachments():
-    page = int(request.args.get('page', 1))
-    page_size = int(request.args.get('page_size', 20))
+    page = request.args.get('page', 1, type=int) or 1
+    page_size = request.args.get('page_size', 20, type=int) or 20
     result = file_service.list_attachments(page, page_size)
     return success_response(result)
 
@@ -303,14 +296,16 @@ def get_attachment():
     if attachment_path is None:
         return error_response(f'文件不存在: {file_name}', 404)
 
-    return send_file(attachment_path, as_attachment=True, download_name=file_name)
+    return send_file(
+        attachment_path, as_attachment=True, download_name=os.path.basename(attachment_path)
+    )
 
 
 @article_bp.route('/api/article/attachment', methods=['DELETE'])
 def delete_attachment():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     file_name = data.get('file', '')
-    
+
     if not file_name:
         return error_response('缺少文件名')
     
@@ -320,7 +315,7 @@ def delete_attachment():
     
     try:
         os.remove(attachment_path)
-        return success_response('删除成功')
+        return success_response(None, '删除成功')
     except Exception as e:
         return error_response(f'删除失败: {str(e)}', 500)
 
@@ -365,7 +360,7 @@ def get_folder_meta():
 
 @article_bp.route('/api/article/folder-meta', methods=['POST'])
 def save_folder_meta():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     folder_path = data.get('path', '')
 
     if not folder_path:

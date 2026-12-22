@@ -21,8 +21,12 @@ SRC_DIR = os.path.join(PROJECT_DIR, "apps", "plw")    # PersonLLMWiki/apps/plw/
 BUILD_DIR = os.path.join(THIS_DIR, "build")
 DIST_DIR = os.path.join(THIS_DIR, "dist")
 
+# 复制 app 代码时排除的条目。
+# ⚠ 不要排除 'dist'：SPA 构建产物就在 apps/plw/static/dist/（v1.8.2 起 zip 也要带它），
+#   旧版把 'dist' 放进排除表，zip 部署会缺前端 bundle（页面白屏）。工程构建目录在
+#   仓库根（packaging/build、release/），本来就不在复制源 apps/plw 下。
 EXCLUDE_PATTERNS = {
-    "__pycache__", "resource", "build", "dist", "bin",
+    "__pycache__", "resource", "build", "bin",
     ".env", ".env.local", ".env.example"
 }
 

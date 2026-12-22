@@ -1,0 +1,105 @@
+/* 站内 Markdown 渲染补丁（作用域 .md-body，v1.10.0 P1）
+ *
+ * 渲染真源在服务端：apps/plw/domains/knowledge/article/markdown_service.py
+ * （Python-Markdown + 站内语法后处理：任务列表 / [[wiki]] / ^[来源] / 图片路径重写）。
+ * 这里只补 Tailwind Typography（prose）不认识的类，**不要在这里重新实现排版**，
+ * 否则又会长出第二套渲染。
+ */
+
+/* [[标题]] —— 服务端已转成 <a class="wiki-link" data-target="...">。
+   v1.10.0 不含跳转（标题→slug 需索引，见 task/v1.10.0.md D9），
+   所以刻意不做可点击样式，避免"看起来能点但点了没反应"。 */
+.md-body .wiki-link {
+  color: var(--primary);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--primary);
+  padding: 0 2px;
+  cursor: default;
+}
+
+.md-body .wiki-link:hover {
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  border-bottom-style: solid;
+}
+
+/* ^[来源文件] —— 溯源标注 */
+.md-body .wk-provenance {
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+  font-style: italic;
+  background: var(--muted);
+  padding: 1px 4px;
+  border-radius: 3px;
+  cursor: help;
+  white-space: nowrap;
+}
+
+/* - [ ] / - [x] —— 服务端转成 <input class="task-list-checkbox" disabled> */
+.md-body .task-list-checkbox {
+  width: 15px;
+  height: 15px;
+  margin-right: 8px;
+  vertical-align: middle;
+  accent-color: var(--primary);
+  cursor: default;
+}
+
+.md-body li:has(.task-list-checkbox) {
+  list-style: none;
+  margin-left: -1.25em;
+}
+
+/* codehilite（后端 extension）产出 <div class="codehilite"><pre>…
+   底色与 token 配色由 styles/pygments.css 提供（Pygments `native` 深色主题，服务端已产出
+   .k/.nf/.s1 这些类名，前端只负责上色）；这里只负责圆角、横向滚动与清掉容器内的多余底色。 */
+.md-body .codehilite {
+  border-radius: var(--radius-md, 0.5rem);
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.md-body .codehilite pre {
+  margin: 0;
+  background: transparent;
+  border: 0;
+}
+
+.md-body .codehilite code {
+  background: transparent;
+  padding: 0;
+}
+
+/* ── 两个照 GitHub 观感做的微调（v1.10.1，用户选定） ── */
+
+/* 1) 行内代码：prose 默认用 ::before/::after 在两侧塞反引号字符；
+   现在改成"浅底胶囊 + 无引号"，更接近代码块的观感。
+   代码块里的 code 本来就该无引号，一起钉死。 */
+.md-body code::before,
+.md-body code::after,
+.md-body pre code::before,
+.md-body pre code::after {
+  content: none;
+}
+
+.md-body :not(pre) > code {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.1em 0.36em;
+  font-size: 0.9em;
+}
+
+/* 2) 表格：prose 默认只有底线（横线），加浅色网格更像"文档"。
+   表头用 muted 底色，边框取主题的 --border，深色模式自动跟随。 */
+.md-body table {
+  border-collapse: collapse;
+}
+
+.md-body th,
+.md-body td {
+  border: 1px solid var(--border);
+}
+
+.md-body thead th {
+  background: var(--muted);
+}

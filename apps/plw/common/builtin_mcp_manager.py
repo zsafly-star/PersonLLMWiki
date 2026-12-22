@@ -1,21 +1,23 @@
 """内置服务统一管理器。
 
-扫描 ~/.personllmwiki/mcp/*/service.json，自动发现并管理所有内置服务。
-每个服务自包含在自己的文件夹下，与 Skills 的 SKILL.md 自描述模式一致。
+扫描全局共享目录 Config.MCP_DIR（<resource>/shared/mcp/*/service.json），
+自动发现并管理可用服务。每个服务自包含在自己的文件夹下，与 Skills 的
+SKILL.md 自描述模式一致；用户可增删服务，或在 service.json 中设置
+"enabled": false 临时停用（seed 升级不会覆盖用户修改）。
 
 服务类型：
 - subprocess：pip 安装的 MCP 服务器，子进程拉起 → 健康检查 → 注册到 MCPClientBus
 - binary：预编译二进制，由 tools_*.py 直接调用，此处仅做状态探测
 
-新增一个内置服务只需在 ~/.personllmwiki/mcp/ 下创建文件夹 + service.json，无需写新的 runner。
+新增一个服务只需在 resource/shared/mcp/ 下创建文件夹 + service.json，无需写新的 runner。
 
 目录约定：
-  ~/.personllmwiki/mcp/<name>/           每个服务一个文件夹（自包含）
-  ~/.personllmwiki/mcp/<name>/service.json   服务声明
-  ~/.personllmwiki/mcp/<name>/launcher.py    启动脚本（subprocess 类型）
-  ~/.personllmwiki/mcp/<name>/models/        模型等运行时数据（ensure_dirs 声明）
-  ~/.personllmwiki/mcp/<name>/cache/         缓存
-  ~/.personllmwiki/skills/<name>/SKILL.md    Skill 工作流指令
+  resource/shared/mcp/<name>/           每个服务一个文件夹（自包含）
+  resource/shared/mcp/<name>/service.json   服务声明（"enabled": false 可停用）
+  resource/shared/mcp/<name>/launcher.py    启动脚本（subprocess 类型）
+  resource/shared/mcp/<name>/models/        模型等运行时数据（ensure_dirs 声明）
+  resource/shared/mcp/<name>/cache/         缓存
+  resource/shared/skills/<name>/SKILL.md    Skill 工作流指令
 """
 import os
 import sys
@@ -27,7 +29,7 @@ import atexit
 import threading
 import subprocess
 
-# MCP_DIR（~/.personllmwiki/mcp/，首次启动时从 seed/ 播种）
+# MCP_DIR（<resource>/shared/mcp/，首次启动时从 seed/ 播种基线服务）
 def _get_bin_mcp_dir():
     """获取 MCP 服务目录，统一从 Config.MCP_DIR 读取。"""
     from config import Config
@@ -47,7 +49,7 @@ def _is_windows():
 # ─── service.json 发现 ─────────────────────────────────────────
 
 def _discover_services():
-    """扫描 ~/.personllmwiki/mcp/*/service.json，返回所有服务声明的列表。
+    """扫描 resource/shared/mcp/*/service.json，返回所有服务声明的列表。
 
     每个文件夹自包含：有 service.json 就是一个服务，没有就跳过。
     删除文件夹 = 移除服务，零配置。
@@ -222,9 +224,19 @@ def _start_subprocess_service(svc):
             description=svc.get('description', name),
             persist=False,
         )
+        tool_names = []
+        try:
+            tool_names = [
+                t.get('_original_name') or t.get('name')
+                for t in bus.get_server_tools(name)
+                if t.get('_original_name') or t.get('name')
+            ]
+        except Exception:
+            pass
         return {
             'available': True, 'running': True,
-            'tool_count': status.get('tool_count', 0),
+            'tool_count': status.get('tool_count', len(tool_names)),
+            'tool_names': tool_names,
         }
     except Exception as e:
         _stop_service(name)
@@ -241,7 +253,7 @@ def _check_binary_service(svc):
     tool_count = svc.get('tool_count', 0)
 
     if not os.path.isdir(bin_dir):
-        return {'available': False, 'running': False, 'error': f'目录不存在: ~/.personllmwiki/mcp/{name}/', 'tool_count': tool_count}
+        return {'available': False, 'running': False, 'error': f'目录不存在: {os.path.join(_get_bin_mcp_dir(), name)}', 'tool_count': tool_count}
 
     # 检查目录下是否有任何二进制文件
     try:
@@ -260,20 +272,36 @@ def _check_embedded_service(svc):
     """检查 embedded 类型的服务（如 PersonLLMWiki 自身 MCP Server）。
 
     嵌入在当前进程内，无需独立启动，始终可用。
-    Returns: {available, running, tool_count}
+    Returns: {available, running, tool_count, tool_names}
     """
-    return {'available': True, 'running': True}
+    tool_names = []
+    try:
+        from common.mcp_client import get_bus
+        tools = get_bus().get_all_tools()
+        tool_names = [
+            t.get('name') for t in tools
+            if t.get('_source') == 'local' and t.get('name')
+        ]
+    except Exception:
+        pass
+    return {
+        'available': True, 'running': True,
+        'tool_count': len(tool_names), 'tool_names': tool_names,
+    }
 
 
 # ─── 公共 API ──────────────────────────────────────────────────
 
 def start_service(svc):
-    """启动单个服务并记录状态。"""
+    """启动单个服务并记录状态；service.json 中 enabled=false 视为用户停用。"""
     name = svc['name']
     svc_type = svc.get('type', 'subprocess')
 
     try:
-        if svc_type == 'subprocess':
+        if svc.get('enabled') is False:
+            result = {'available': False, 'running': False,
+                      'disabled': True, 'error': '用户已停用（enabled=false）'}
+        elif svc_type == 'subprocess':
             result = _start_subprocess_service(svc)
         elif svc_type == 'binary':
             result = _check_binary_service(svc)
@@ -350,7 +378,7 @@ def is_running(name):
 def init_all_async():
     """异步启动所有内置服务（非阻塞，后台线程执行）。
 
-    扫描 ~/.personllmwiki/mcp/*/service.json 自动发现服务，逐个启动。
+    扫描 Config.MCP_DIR（resource/shared/mcp）下的 service.json 自动发现服务并逐个启动。
     主应用启动时不等待服务就绪，避免拖慢启动。
     """
     def _worker():
@@ -363,6 +391,8 @@ def init_all_async():
                     tc = result.get('tool_count', '')
                     extra = f'，工具数: {tc}' if tc else ''
                     print(f'[Builtin] {name} 已就绪{extra}')
+                elif result.get('disabled'):
+                    print(f'[Builtin] {name} 已停用，跳过启动')
                 else:
                     print(f'[Builtin] {name} 不可用: {result.get("error", "未知")}')
             except Exception as e:

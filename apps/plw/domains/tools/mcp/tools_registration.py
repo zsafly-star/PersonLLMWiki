@@ -21,7 +21,6 @@ from .tools_write import (
     handle_reject_candidate,
     handle_create_folder,
     handle_submit_to_public,
-    handle_create_todo,
     handle_save_text_file,
 )
 from .tools_workspace import (
@@ -38,7 +37,11 @@ from .tools_memory import (
     handle_stage_memory_signals,
 )
 from .tools_skill import (
+    handle_list_skills,
+    handle_get_skill,
     handle_suggest_skill,
+    handle_create_skill,
+    handle_update_skill,
 )
 
 
@@ -369,30 +372,6 @@ def _register_all():
             cost='none',
         ),
 
-        # ---------- Phase 7: 待办工具 ----------
-        Tool(
-            name='create_todo',
-            description='创建一条待办事项。可关联 Wiki 页面。AI 助手可用此工具帮用户记下待办。',
-            input_schema={
-                'type': 'object',
-                'properties': {
-                    'title': {'type': 'string', 'description': '待办内容'},
-                    'priority': {
-                        'type': 'string', 'default': 'normal',
-                        'description': '优先级：high / normal / low',
-                    },
-                    'related_slug': {
-                        'type': 'string',
-                        'description': '关联的 Wiki 页面 slug（可选）',
-                    },
-                },
-                'required': ['title'],
-                'additionalProperties': False,
-            },
-            handler=handle_create_todo,
-            cost='none',
-        ),
-
         # ---------- Phase 8: 工作空间工具 ----------
         Tool(
             name='list_workspace',
@@ -611,19 +590,153 @@ def _register_all():
             cost='openai-embedding',
         ),
         Tool(
+            name='list_skills',
+            description='列出全局共享技能（resource/shared/skills）的名称、描述、版本、最后更新日期与类型。无副作用，无成本。',
+            input_schema={
+                'type': 'object',
+                'properties': {},
+                'additionalProperties': False,
+            },
+            handler=handle_list_skills,
+            cost='none',
+        ),
+        Tool(
+            name='get_skill',
+            description='按名称读取全局共享技能的完整 SKILL.md 内容、版本、最后更新日期、类型和随附文件列表。无副作用，无成本。',
+            input_schema={
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'description': '技能名称（目录名或 front matter 中的 name）'},
+                },
+                'required': ['name'],
+                'additionalProperties': False,
+            },
+            handler=handle_get_skill,
+            cost='none',
+        ),
+        Tool(
             name='suggest_skill',
-            description='当识别到可复用操作流程时，生成技能候选草案（写入 candidates/，需人工审批后才生效）。',
+            description='当识别到可复用操作流程时，生成技能候选草案（写入 candidates/，需人工审批后才生效）。可附上 version、when_to_use、enabled、author/maintainer、license、tags、category、allowed_tools 等 front matter 元数据。',
             input_schema={
                 'type': 'object',
                 'properties': {
                     'name': {'type': 'string', 'description': '技能名'},
                     'description': {'type': 'string', 'description': '技能描述'},
                     'body': {'type': 'string', 'description': '技能工作流正文（Markdown）'},
+                    'version': {'type': 'string', 'description': '语义化版本（x.y.z），可选，默认 1.0.0'},
+                    'when_to_use': {'type': 'string', 'description': '何时使用该技能（单行，可选）'},
+                    'enabled': {'type': 'boolean', 'description': '是否启用，默认 true（可选）'},
+                    'author': {'type': 'string', 'description': '作者（单行，可选）'},
+                    'maintainer': {'type': 'string', 'description': '维护者（单行，可选）'},
+                    'license': {'type': 'string', 'description': '许可证（如 MIT，可选）'},
+                    'tags': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '标签列表（可选）',
+                    },
+                    'category': {'type': 'string', 'description': '分类（可选）'},
+                    'allowed_tools': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '允许使用的工具名称列表，写入 front matter 的 allowed-tools（可选）',
+                    },
                 },
                 'required': ['name', 'description', 'body'],
                 'additionalProperties': False,
             },
             handler=handle_suggest_skill,
+            cost='none',
+        ),
+        Tool(
+            name='create_skill',
+            description='新增全局共享技能（写入 resource/shared/skills/<name>/），自动生成 SKILL.md front matter（必需 name、description、version，version 为语义化版本，默认 1.0.0；可选 when_to_use、enabled、author/maintainer、license、tags、category、allowed_tools），并可通过 files 写入文本附件（如 scripts/、references/）。新增后立即对所有接入智能体生效；仅在用户明确要求新增技能时调用。',
+            input_schema={
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'description': '技能名称（同时作为目录名，不能包含路径分隔符或 ..）'},
+                    'description': {'type': 'string', 'description': '技能描述（单行）'},
+                    'body': {'type': 'string', 'description': '技能工作流正文（Markdown）'},
+                    'version': {'type': 'string', 'description': '语义化版本（x.y.z），可选，默认 1.0.0'},
+                    'when_to_use': {'type': 'string', 'description': '何时使用该技能（单行，可选）'},
+                    'enabled': {'type': 'boolean', 'description': '是否启用，默认 true（可选）'},
+                    'author': {'type': 'string', 'description': '作者（单行，可选）'},
+                    'maintainer': {'type': 'string', 'description': '维护者（单行，可选）'},
+                    'license': {'type': 'string', 'description': '许可证（如 MIT，可选）'},
+                    'tags': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '标签列表（可选）',
+                    },
+                    'category': {'type': 'string', 'description': '分类（可选）'},
+                    'allowed_tools': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '允许使用的工具名称列表，写入 front matter 的 allowed-tools（可选）',
+                    },
+                    'files': {
+                        'type': 'array',
+                        'description': '可选附件文件列表（仅文本文件），路径为技能目录内相对路径',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'path': {'type': 'string', 'description': '技能内相对路径，如 scripts/check.py'},
+                                'content': {'type': 'string', 'description': '文件文本内容'},
+                            },
+                            'required': ['path', 'content'],
+                            'additionalProperties': False,
+                        },
+                    },
+                },
+                'required': ['name', 'description', 'body'],
+                'additionalProperties': False,
+            },
+            handler=handle_create_skill,
+            cost='none',
+        ),
+        Tool(
+            name='update_skill',
+            description='更新已有全局共享技能：可修改 description、body、version 及可选元数据（when_to_use、enabled、author/maintainer、license、tags、category、allowed_tools），和/或覆盖、新增附件文件；未提供的字段保持原值，未提供 version 时自动递增 patch 版本；保留 front matter 其他字段，不删除未列出的附件。更新会立即对所有接入智能体生效；仅在用户明确要求更新技能时调用。',
+            input_schema={
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'description': '要更新的技能名称'},
+                    'description': {'type': 'string', 'description': '新的单行技能描述（可选）'},
+                    'body': {'type': 'string', 'description': '新的技能工作流正文（Markdown，可选）'},
+                    'version': {'type': 'string', 'description': '新的语义化版本（x.y.z，可选；不传则自动递增 patch，如 1.0.0 → 1.0.1）'},
+                    'when_to_use': {'type': 'string', 'description': '何时使用该技能（单行；传空字符串可清除，可选）'},
+                    'enabled': {'type': 'boolean', 'description': '是否启用；设为 false 可临时停用（可选）'},
+                    'author': {'type': 'string', 'description': '作者（单行，可选）'},
+                    'maintainer': {'type': 'string', 'description': '维护者（单行，可选）'},
+                    'license': {'type': 'string', 'description': '许可证（如 MIT，可选）'},
+                    'tags': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '标签列表（可选）',
+                    },
+                    'category': {'type': 'string', 'description': '分类（可选）'},
+                    'allowed_tools': {
+                        'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': '允许使用的工具名称列表，写入 front matter 的 allowed-tools（可选）',
+                    },
+                    'files': {
+                        'type': 'array',
+                        'description': '可选附件文件列表（仅文本文件）；覆盖或新增，不删除其他文件',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'path': {'type': 'string', 'description': '技能内相对路径，如 scripts/check.py'},
+                                'content': {'type': 'string', 'description': '文件文本内容'},
+                            },
+                            'required': ['path', 'content'],
+                            'additionalProperties': False,
+                        },
+                    },
+                },
+                'required': ['name'],
+                'additionalProperties': False,
+            },
+            handler=handle_update_skill,
             cost='none',
         ),
     ]

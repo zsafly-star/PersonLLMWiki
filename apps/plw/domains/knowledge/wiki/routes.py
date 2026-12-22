@@ -1,7 +1,7 @@
-import os
 import json
+import os
 
-from flask import Blueprint, request, render_template, current_app, redirect
+from flask import Blueprint, request, current_app, redirect
 from config import Config
 from common.response import success_response, error_response
 from common.paths import repo_root
@@ -48,22 +48,111 @@ def wiki_stats():
     })
 
 
+@wiki_bp.route('/api/wiki/sources', methods=['GET'])
+def wiki_sources():
+    """知识库的两类来源（v1.9.0 P3d）。
+
+    概念不是凭空来的：
+      - **文章** → 编译 → 候选 → 审核 → 概念
+      - **记忆** → 晋升（写成 `_promoted/<slug>.md` 一篇"文章"）→ 再走编译 → 候选 → 审核 → 概念
+
+    所以"来源"必须可见：哪篇文章编过了、哪篇改了还没编、哪些记忆可晋升。
+    """
+    # ── 文章源：编译状态由 source_hashes 记录判定 ──
+    articles = []
+    try:
+        articles = wiki_service.scan_article_files()
+    except Exception:
+        articles = []
+    try:
+        hashes = wiki_service.load_source_hashes() or {}
+    except Exception:
+        hashes = {}
+
+    art_items = []
+    counts = {'compiled': 0, 'stale': 0, 'new': 0}
+    for f in articles:
+        title = f.get('title', '')
+        state = 'new'
+        if title in hashes:
+            state = 'compiled' if hashes[title] == f.get('hash') else 'stale'
+        counts[state] += 1
+        rel = f.get('path', '')
+        try:
+            rel = os.path.relpath(rel, Config.ARTICLE_PATH).replace('\\', '/')
+        except Exception:
+            pass
+        art_items.append({
+            'title': title,
+            'path': f.get('path', ''),  # 绝对路径：/api/article/content 需要
+            'rel': rel,  # 展示用相对路径
+            'state': state,
+            'modified': f.get('modified', 0),
+            'promoted': rel.startswith('_promoted/'),
+        })
+    # 待编译的排前面
+    order = {'stale': 0, 'new': 1, 'compiled': 2}
+    art_items.sort(key=lambda a: (order.get(a['state'], 3), a['title']))
+
+    # ── 记忆不在这里列（知识库只认文章）；只给个数，供"去 Memory 页挑记忆"入口用 ──
+    memory_count = 0
+    try:
+        from domains.knowledge.memory import storage as mem_storage
+
+        memory_count = sum(
+            1
+            for m in mem_storage.list_memories(include_body=False)
+            if m.get('status') != 'promoted'
+        )
+    except Exception:
+        memory_count = 0
+
+    return success_response({
+        'articles': art_items,
+        'article_counts': counts,
+        'memory_count': memory_count,
+    })
+
+
+@wiki_bp.route('/api/wiki/reconcile', methods=['GET'])
+def wiki_reconcile():
+    """库内概念（DB）与磁盘概念页（wiki/concepts/*.md）的对账。
+
+    两条写入路径历史上没有一致性守卫：可能"库里有、盘上没有"（旧 dev 库），
+    也可能"盘上有、库里没有"（编译只写文件）。这里把差集显式暴露出来，
+    供界面"点开数字看列表"用，避免同一屏两个概念数互不相认。
+    """
+    try:
+        db_map = {
+            slug: title
+            for slug, title in WikiPage.query.with_entities(WikiPage.slug, WikiPage.title)
+        }
+    except Exception:
+        db_map = {}
+    try:
+        file_map = {
+            fm.get('slug', ''): fm.get('title', fm.get('slug', ''))
+            for fm in wiki_service.list_concept_pages()
+            if fm.get('slug')
+        }
+    except Exception:
+        file_map = {}
+
+    db_only = [{'slug': s, 'title': t} for s, t in db_map.items() if s not in file_map]
+    file_only = [{'slug': s, 'title': t} for s, t in file_map.items() if s not in db_map]
+
+    return success_response({
+        'db_count': len(db_map),
+        'file_count': len(file_map),
+        'db_only': db_only,
+        'file_only': file_only,
+    })
+
+
 @wiki_bp.route('/graph')
 def graph_page():
-    """重定向到 Wiki 页（星链已合并入 Wiki 的「星链」tab）。"""
-    return redirect('/wiki', code=301)
-
-
-@wiki_bp.route('/api/wiki/sources', methods=['GET'])
-def get_sources():
-    files = wiki_service.scan_article_files()
-    compiled_hashes = wiki_service.load_source_hashes()
-
-    for f in files:
-        f['status'] = 'compiled' if f['title'] in compiled_hashes and compiled_hashes[f['title']] == f['hash'] else 'pending'
-        del f['content']
-
-    return success_response(files)
+    """旧版 /graph 星链页：星链已合并入 Wiki 页 tab，直跳 SPA。"""
+    return redirect('/app/wiki', code=301)
 
 
 @wiki_bp.route('/api/wiki/compile', methods=['POST'])
@@ -86,7 +175,6 @@ def get_compile_status():
 @wiki_bp.route('/api/wiki/embeddings/status', methods=['GET'])
 def get_embeddings_status():
     """获取向量索引状态"""
-    import os
     from .compiler.retrieval import _embeddings_path, _load_embeddings
     from common.embedding_config import EmbeddingConfigService
 
@@ -187,6 +275,7 @@ def get_page(slug):
 
     if page:
         page_dict = page.to_dict()
+        page_dict['source'] = 'local'
 
     file_data = wiki_service.read_concept_page(slug)
     if file_data:
@@ -204,24 +293,142 @@ def get_page(slug):
                 'links': [],
                 'created_at': None,
                 'updated_at': None,
+                'source': 'local',
             }
         else:
             page_dict['body'] = file_data['body']
     elif page_dict is None:
-        return error_response('页面不存在', 404)
+        # 本地没有则回退公共库（只读）
+        common = wiki_service.read_common_concept_page(slug)
+        if common:
+            fm = common['frontmatter']
+            page_dict = {
+                'id': 0,
+                'title': fm.get('title', slug),
+                'slug': slug,
+                'kind': fm.get('kind', 'concept'),
+                'summary': fm.get('summary', ''),
+                'body': common['body'],
+                'sources': fm.get('sources', []),
+                'confidence': fm.get('confidence', 0.0),
+                'links': [],
+                'created_at': None,
+                'updated_at': None,
+                'source': 'common',
+            }
+        else:
+            return error_response('页面不存在', 404)
 
     return success_response(page_dict)
+
+
+@wiki_bp.route('/api/wiki/pages/<slug>', methods=['PUT'])
+def update_page(slug):
+    """编辑本地概念页（标题 / 摘要 / 正文），同步 DB 与磁盘并重建索引。"""
+    data = request.get_json(silent=True) or {}
+    if not any(k in data for k in ('title', 'summary', 'body')):
+        return error_response('至少提供 title、summary 或 body', 400)
+
+    page = WikiPage.query.filter_by(slug=slug).first()
+    file_data = wiki_service.read_concept_page(slug)
+    if not page and not file_data:
+        if wiki_service.read_common_concept_page(slug):
+            return error_response('公共库概念只读，不能修改', 403)
+        return error_response('页面不存在', 404)
+
+    fm = (file_data or {}).get('frontmatter') or {}
+    title = page.title if page else fm.get('title', slug)
+    summary = page.summary if page else fm.get('summary', '')
+    body = page.body if page else (file_data or {}).get('body', '')
+    kind = page.kind if page else fm.get('kind', 'concept')
+    try:
+        sources = json.loads(page.sources) if page and page.sources else fm.get('sources', [])
+    except (TypeError, ValueError):
+        sources = fm.get('sources', [])
+    confidence = page.confidence if page else fm.get('confidence', 0.0)
+
+    if 'title' in data:
+        if not isinstance(data['title'], str) or not data['title'].strip():
+            return error_response('标题不能为空', 400)
+        title = data['title'].strip()[:200]
+    if 'summary' in data:
+        if not isinstance(data['summary'], str):
+            return error_response('摘要必须是字符串', 400)
+        summary = data['summary'].strip()
+    if 'body' in data:
+        if not isinstance(data['body'], str):
+            return error_response('正文必须是字符串', 400)
+        body = data['body']
+
+    wiki_service.save_concept_page(
+        slug, title, body, summary=summary, sources=sources, kind=kind, confidence=confidence
+    )
+    if page:
+        page.title = title
+        page.summary = summary
+        page.body = body
+        page.content_hash = wiki_service.compute_hash(body)
+        db.session.commit()
+    else:
+        # 仅磁盘存在：若已有同 slug 记录则不会走到这里；返回文件态
+        pass
+
+    wiki_service.generate_index()
+    from .compiler.retrieval import invalidate_bm25
+    invalidate_bm25()
+
+    import threading
+    app_ref = current_app._get_current_object()
+
+    def _bg():
+        with app_ref.app_context():
+            try:
+                from .compiler.retrieval import update_page_embeddings
+                update_page_embeddings()
+            except Exception:
+                pass
+
+    threading.Thread(target=_bg, daemon=True).start()
+
+    if page:
+        result = page.to_dict()
+    else:
+        result = {
+            'id': 0,
+            'title': title,
+            'slug': slug,
+            'kind': kind,
+            'summary': summary,
+            'body': body,
+            'sources': sources,
+            'confidence': confidence,
+            'links': [],
+            'provenance_refs': [],
+            'review_status': 'approved',
+            'author': '',
+            'created_at': None,
+            'updated_at': None,
+        }
+    result['source'] = 'local'
+    return success_response(result, '已保存')
 
 
 @wiki_bp.route('/api/wiki/pages/<slug>', methods=['DELETE'])
 def delete_page(slug):
     page = WikiPage.query.filter_by(slug=slug).first()
-    if not page:
+    file_data = wiki_service.read_concept_page(slug)
+    if not page and not file_data:
+        if wiki_service.read_common_concept_page(slug):
+            return error_response('公共库概念只读，不能删除', 403)
         return error_response('页面不存在', 404)
 
     wiki_service.delete_concept_page(slug)
-    db.session.delete(page)
-    db.session.commit()
+    if page:
+        db.session.delete(page)
+        db.session.commit()
+    wiki_service.generate_index()
+    from .compiler.retrieval import invalidate_bm25
+    invalidate_bm25()
     return success_response(None, '删除成功')
 
 
@@ -263,39 +470,18 @@ def get_queries():
     return success_response(queries)
 
 
-@wiki_bp.route('/api/wiki/analyze', methods=['POST'])
-def analyze_concept():
-    """概念卡「用智能体深入分析」：经 dsh_bridge 调 DSH headless。
+@wiki_bp.route('/api/wiki/queries/<slug>', methods=['GET'])
+def get_query_detail(slug):
+    """读取一条已保存的问答记录（queries/<slug>.md）。"""
+    from common.slug_utils import safe_slug as _safe_slug_fn
 
-    Body: {slug: str}
-    结果展示在 PersonLLMWiki 侧（详情弹层），需继续交互时再切到 DSH 模式。
-    """
-    data = request.get_json(silent=True) or {}
-    slug = (data.get('slug') or '').strip()
-    if not slug:
-        return error_response('slug 必填', 400)
-
-    # 解析概念标题（优先 DB，回退概念页 frontmatter）
-    title = slug
-    page = WikiPage.query.filter_by(slug=slug).first()
-    if page:
-        title = page.title
-    else:
-        fd = wiki_service.read_concept_page(slug)
-        if fd:
-            title = fd['frontmatter'].get('title', slug)
-
-    # v1.5.0 P1 R1.4：dispatch.run_adhoc 随 traveler 迁出，此处内联等价包装
-    from common import dsh_bridge
-    _out = dsh_bridge.run_headless(f'分析概念 {title}')
-    result = {
-        'ok': _out.get('success', False),
-        'detail': (_out.get('output') if _out.get('success') else _out.get('error')) or '',
-    }
-    if not result.get('ok'):
-        return error_response(result.get('detail') or 'DSH 深入分析失败', 502)
-
-    return success_response({'title': title, 'output': result.get('detail', '')}, '深入分析完成')
+    safe = _safe_slug_fn(slug)
+    filepath = os.path.join(wiki_service.get_queries_dir(), safe + '.md')
+    if not os.path.isfile(filepath):
+        return error_response('查询记录不存在', 404)
+    with open(filepath, 'r', encoding='utf-8') as f:
+        content = f.read()
+    return success_response({'slug': safe, 'content': content})
 
 
 @wiki_bp.route('/api/wiki/graph', methods=['GET'])
@@ -357,30 +543,32 @@ def get_graph():
     slug_set = set()
     slug_title_map = {}
 
+    # 每页只解析一次 links，避免 to_dict() 重复做 JSON 反序列化
+    page_links = []
     for p in pages:
-        pd = p.to_dict()
-        slug_set.add(pd['slug'])
-        slug_title_map[pd['slug']] = pd['title']
+        links = json.loads(p.links) if p.links else []
+        page_links.append((p, links))
+        slug_set.add(p.slug)
+        slug_title_map[p.slug] = p.title
         nodes.append({
-            'id': pd['slug'],
-            'label': pd['title'],
-            'kind': pd.get('kind', 'concept'),
-            'size': len(pd.get('links', [])) + 1,
+            'id': p.slug,
+            'label': p.title,
+            'kind': p.kind or 'concept',
+            'size': len(links) + 1,
             'source': 'local',
         })
 
     added_edges = set()
-    for p in pages:
-        pd = p.to_dict()
-        for link in pd.get('links', []):
+    for p, links in page_links:
+        for link in links:
             matched_slug = normalize_link(link, slug_set, slug_title_map)
 
             if matched_slug:
-                edge_key = f"{pd['slug']}->{matched_slug}"
+                edge_key = f"{p.slug}->{matched_slug}"
                 if edge_key not in added_edges:
                     added_edges.add(edge_key)
                     edges.append({
-                        'source': pd['slug'],
+                        'source': p.slug,
                         'target': matched_slug,
                     })
 
@@ -391,7 +579,14 @@ def get_graph():
 @wiki_bp.route('/api/wiki/candidates', methods=['GET'])
 def get_candidates():
     candidates = WikiPage.query.filter_by(review_status='pending').order_by(WikiPage.created_at.desc()).all()
-    return success_response([c.to_dict() for c in candidates])
+    out = []
+    for c in candidates:
+        d = c.to_dict()
+        srcs = d.get('sources') or []
+        # 来源判定：晋升出来的记忆会落成 _promoted/*.md 一篇"文章"
+        d['origin'] = 'memory' if any('_promoted/' in str(s) for s in srcs) else 'article'
+        out.append(d)
+    return success_response(out)
 
 
 @wiki_bp.route('/api/wiki/candidates/<int:page_id>/approve', methods=['POST'])
@@ -403,6 +598,8 @@ def approve_candidate(page_id):
     page.review_status = 'approved'
     db.session.commit()
     wiki_service.generate_index()
+    from .compiler.retrieval import invalidate_bm25
+    invalidate_bm25()
 
     import threading
     app_ref = current_app._get_current_object()
@@ -429,6 +626,8 @@ def reject_candidate(page_id):
     wiki_service.delete_concept_page(slug)
     db.session.delete(page)
     db.session.commit()
+    from .compiler.retrieval import invalidate_bm25
+    invalidate_bm25()
 
     return success_response(None, '已拒绝')
 

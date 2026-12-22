@@ -8,7 +8,7 @@ import os
 
 VALID_ACTIONS = {"minimize", "exit"}
 
-# Flask 默认固定端口（与 DSH 插件 mcp_servers.json 的 http://127.0.0.1:5000/mcp 对齐）
+# Flask 默认固定端口（http://127.0.0.1:5000，桌面壳确定性端口）
 DEFAULT_FLASK_PORT = 5000
 
 
@@ -87,7 +87,7 @@ def mark_launched():
 def get_port():
     """获取桌面端 Flask 固定端口（默认 5000）。
 
-    iframe / DSH 插件 MCP 地址需要确定性端口，故不再使用动态端口。
+    桌面壳需要确定性端口，故不再使用动态端口。
     """
     prefs = _read_prefs()
     try:

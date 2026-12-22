@@ -1,7 +1,14 @@
 {
   "name": "personllmwiki",
+  "version": "0.5.0",
   "source": "builtin",
   "location": "local",
   "type": "embedded",
-  "description": "PersonLLMWiki 自身 MCP Server，提供知识库读写、Wiki 编译、搜索等工具"
+  "description": "PersonLLMWiki MCP Server：知识库读写、Wiki 编译、搜索、记忆与全局共享技能（list_skills / get_skill / resources）",
+  "author": "official",
+  "source_level": "官方库",
+  "requires_dsh": ">=0.1.0",
+  "host": "127.0.0.1",
+  "port": 5000,
+  "path": "/mcp"
 }

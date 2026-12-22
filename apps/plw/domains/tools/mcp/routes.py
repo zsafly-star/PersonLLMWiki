@@ -5,17 +5,18 @@
 支持的 method：
 - initialize / notifications/initialized / ping
 - tools/list / tools/call
+- resources/list / resources/read（全局共享技能及随附文件）
 - DELETE /mcp（会话终止）
 
 会话：准无状态。initialize 生成 Mcp-Session-Id（uuid4）存内存 set。
 鉴权：可选 token（环境变量 ZSSNOTE_MCP_TOKEN）。
 """
-import os
+import json
 import uuid
 from threading import Lock
 from typing import Any, Dict, Optional
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from .errors import (
     INVALID_PARAMS,
@@ -26,21 +27,13 @@ from .errors import (
     UNAUTHORIZED,
 )
 from .registry import get_tool, list_tools
-from config import APP_VERSION
+from .tools_skill import list_skill_resources, read_skill_resource
+from config import APP_VERSION, Config
 
 
 MCP_PROTOCOL_VERSION = '2025-06-18'
 MCP_SERVER_NAME = 'PersonLLMWiki'
 MCP_SERVER_VERSION = APP_VERSION
-
-# 合法的 JSON-RPC 2.0 方法
-_KNOWN_METHODS = {
-    'initialize',
-    'notifications/initialized',
-    'ping',
-    'tools/list',
-    'tools/call',
-}
 
 # notification（无 id 的请求）集合
 _NOTIFICATION_METHODS = {
@@ -49,8 +42,9 @@ _NOTIFICATION_METHODS = {
 
 mcp_bp = Blueprint('mcp', __name__)
 
-# 会话存储（进程内）
-_sessions: set = set()
+# 会话存储（进程内，dict 保序用于淘汰最老会话，避免长期运行无限增长）
+_MAX_SESSIONS = 1000
+_sessions: Dict[str, None] = {}
 _sessions_lock = Lock()
 
 
@@ -97,17 +91,14 @@ def _check_token_auth():
     """Token 鉴权，返回权限级别。
 
     返回值：
-    - 'admin' — 管理员，全权限
-    - 'submitter' — 提交者，仅 submit_to_public
-    - 'open' — 未设置任何 Token，全权限（向后兼容）
+    - 'admin' — 管理员，全权限（未配置任何 Token 时也回退为 admin，向后兼容）
+    - 'submitter' — 提交者，仅 submit_to_public + 只读工具
 
     权限分级：
-    - 无 Token 配置 → open（向后兼容，全权限）
+    - 无 Token 配置 → admin（向后兼容，全权限）
     - 匹配 ADMIN_TOKEN → admin（全权限）
     - 匹配 SUBMITTER_TOKEN → submitter（仅 submit_to_public + 只读工具）
     """
-    from config import Config
-
     admin_token = Config.MCP_ADMIN_TOKEN
     submitter_token = Config.MCP_SUBMITTER_TOKEN
 
@@ -129,13 +120,13 @@ def _check_token_auth():
 # 管理员专属工具（submitter 不可调用）
 _ADMIN_ONLY_TOOLS = {
     'write_note', 'compile_wiki', 'approve_candidate',
-    'reject_candidate', 'create_folder',
+    'reject_candidate', 'create_folder', 'create_skill', 'update_skill',
 }
 
 
 def _check_tool_permission(permission_level, tool_name):
     """检查工具调用权限"""
-    if permission_level == 'admin' or permission_level == 'open':
+    if permission_level == 'admin':
         return
     if permission_level == 'submitter':
         if tool_name in _ADMIN_ONLY_TOOLS:
@@ -145,7 +136,9 @@ def _check_tool_permission(permission_level, tool_name):
 def _new_session() -> str:
     sid = str(uuid.uuid4())
     with _sessions_lock:
-        _sessions.add(sid)
+        _sessions[sid] = None
+        while len(_sessions) > _MAX_SESSIONS:
+            _sessions.pop(next(iter(_sessions)))
     return sid
 
 
@@ -167,6 +160,7 @@ def _handle_initialize(params: Dict[str, Any], body: Dict[str, Any]):
         'protocolVersion': MCP_PROTOCOL_VERSION,
         'capabilities': {
             'tools': {},
+            'resources': {},
         },
         'serverInfo': {
             'name': MCP_SERVER_NAME,
@@ -183,6 +177,18 @@ def _handle_ping(body: Dict[str, Any]):
 def _handle_tools_list(body: Dict[str, Any]):
     tools = [t.to_public_dict() for t in list_tools()]
     return _make_jsonrpc_response({'tools': tools}, body.get('id'))
+
+
+def _handle_resources_list(body: Dict[str, Any]):
+    return _make_jsonrpc_response(
+        {'resources': list_skill_resources()}, body.get('id'))
+
+
+def _handle_resources_read(params: Dict[str, Any], body: Dict[str, Any]):
+    uri = params.get('uri') if isinstance(params, dict) else None
+    if not uri:
+        raise MCPError(INVALID_PARAMS, 'resources/read 缺少 uri 参数')
+    return _make_jsonrpc_response(read_skill_resource(uri), body.get('id'))
 
 
 def _handle_tools_call(params: Dict[str, Any], body: Dict[str, Any]):
@@ -215,14 +221,9 @@ def _handle_tools_call(params: Dict[str, Any], body: Dict[str, Any]):
     if not isinstance(result, dict):
         result = {'content': [{'type': 'text', 'text': str(result)}]}
     if 'content' not in result:
-        result = {'content': [{'type': 'text', 'text': json_dumps(result)}]}
+        result = {'content': [{'type': 'text', 'text': json.dumps(result, ensure_ascii=False)}]}
 
     return _make_jsonrpc_response(result, body.get('id'))
-
-
-def json_dumps(obj):
-    import json as _json
-    return _json.dumps(obj, ensure_ascii=False)
 
 
 @mcp_bp.route('/mcp', methods=['POST'])
@@ -237,7 +238,6 @@ def mcp_endpoint():
     # 2. 解析 JSON
     raw = request.get_data(as_text=True)
     try:
-        import json
         body = json.loads(raw)
     except (ValueError, TypeError):
         return _make_jsonrpc_error(PARSE_ERROR, 'Parse error', request_id=None)
@@ -270,6 +270,10 @@ def mcp_endpoint():
         if method == 'tools/call':
             _check_tool_permission(permission_level, params.get('name', ''))
             return _handle_tools_call(params, body)
+        if method == 'resources/list':
+            return _handle_resources_list(body)
+        if method == 'resources/read':
+            return _handle_resources_read(params, body)
         # 未知方法
         return _make_jsonrpc_error(METHOD_NOT_FOUND, f'Method not found: {method}',
                                    request_id=body.get('id'))
@@ -277,7 +281,6 @@ def mcp_endpoint():
         return _make_jsonrpc_error(e.code, e.message, request_id=body.get('id'),
                                    data=e.data)
     except Exception as e:
-        from flask import current_app
         current_app.logger.exception('MCP dispatch error')
         return _make_jsonrpc_error(-32603, f'Internal error: {e}',
                                    request_id=body.get('id'))
@@ -291,5 +294,5 @@ def mcp_delete_session():
     """
     sid = request.headers.get('Mcp-Session-Id', '')
     with _sessions_lock:
-        _sessions.discard(sid)
+        _sessions.pop(sid, None)
     return Response(b'', status=200, mimetype='application/json')

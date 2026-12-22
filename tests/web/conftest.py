@@ -1,8 +1,8 @@
-"""页面层测试 fixtures（v1.3.0 R1.5 新增）。
+"""页面层测试 fixtures（v1.3.0 R1.5 新增；v2.1 裁撤 todo/plan/automation/agent 蓝图）。
 
 app_full：注册全量 blueprint（与 apps/plw/app.py 同序），Config 路径全部指向
 tmp_path，模板/静态目录指向仓库内的 apps/plw/templates 与 apps/plw/static。
-本版覆盖：三段路由可达、/home 处置、/ 仍 302 到 /shell、侧栏分治（A3）。
+本版覆盖：路由可达、/home 处置、/ 仍 302 到 /app、侧栏分治（A3）。
 """
 import os
 
@@ -18,21 +18,18 @@ def app_full(tmp_path, monkeypatch):
     from flask import Flask
     from extensions import db as _db
     from config import Config
-    from domains.knowledge.folder import folder_bp
-    from domains.ops.plan import plan_bp
+    from domains.knowledge.folder.models import Folder  # noqa: F401  # 建表：article.folder_id 外键
     from domains.shell.settings import settings_bp
-    from domains.shell.agent import agent_bp
     from domains.shell.shared import shared_bp
-    from domains.shell.traveler import traveler_bp
+    from domains.shell.spa import spa_bp
     from domains.knowledge.article import article_bp
+    from domains.knowledge.artifact import artifact_bp
+    from domains.knowledge.artifact.plugins import plugin_bp
     from domains.knowledge.memory import memory_bp
     from domains.knowledge.wiki import wiki_bp
     from domains.ops.picture import picture_bp
-    from domains.ops.todo import todo_bp
-    from domains.shell.weather import weather_bp
     from domains.tools.mcp import mcp_bp
-    from domains.tools.mcp.client_routes import mcp_client_bp
-    from domains.ops.automation import automation_bp
+    from domains.shell.hub import hub_bp
 
     resource_dir = tmp_path / 'resource'
     resource_dir.mkdir()
@@ -51,7 +48,16 @@ def app_full(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, 'INSTANCE_PATH', str(instance_dir))
     monkeypatch.setattr(Config, 'IMAGE_PATH', str(resource_dir / 'img'))
     monkeypatch.setattr(Config, 'ATTACHMENT_PATH', str(resource_dir / 'attachments'))
-    monkeypatch.setattr(Config, 'TRAVELER_PATH', str(resource_dir / 'traveler'))
+    # 数据子目录均在 RESOURCE_BASE_PATH 下，测试同样指向 tmp_path，避免触碰真实数据
+    for _attr, _sub in (
+        ('CONFIG_DIR', 'config'),
+        ('MCP_DIR', os.path.join('shared', 'mcp')),
+        ('SKILLS_DIR', os.path.join('shared', 'skills')),
+        ('SHARED_DIR', 'shared'),
+        ('ARTIFACTS_PATH', 'artifacts'),
+        ('PLUGIN_PATH', 'plugins'),
+    ):
+        monkeypatch.setattr(Config, _attr, str(resource_dir / _sub))
 
     app = Flask(
         __name__,
@@ -73,20 +79,16 @@ def app_full(tmp_path, monkeypatch):
     _db.init_app(app)
     # 与 apps/plw/app.py 同序注册全量 blueprint
     app.register_blueprint(article_bp)
+    app.register_blueprint(artifact_bp)
+    app.register_blueprint(plugin_bp)
     app.register_blueprint(picture_bp)
-    app.register_blueprint(folder_bp)
-    app.register_blueprint(todo_bp)
-    app.register_blueprint(plan_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(wiki_bp)
-    app.register_blueprint(weather_bp)
     app.register_blueprint(mcp_bp)
-    app.register_blueprint(mcp_client_bp)
-    app.register_blueprint(automation_bp)
-    app.register_blueprint(agent_bp)
     app.register_blueprint(shared_bp)
     app.register_blueprint(memory_bp)
-    app.register_blueprint(traveler_bp)
+    app.register_blueprint(hub_bp)
+    app.register_blueprint(spa_bp)
 
     # `/` → `/app` 的 302 住在 app 层（apps/plw/app.py，v1.7.0 R5b），
     # 不属于任何 blueprint；此处镜像注册同一行为

@@ -143,9 +143,9 @@ class TestOldDbBaseline:
 
         applied, baseline = migrate.run_migrations(str(db))
 
-        # 缺的 4 列被补上；其余已具备的项（automation 两表 + 9 列）打基线
-        assert applied == 4
-        assert baseline == len(migrate.MIGRATIONS) - 4
+        # 缺的 4 列 + v1.10.0 产物两表 + v1.12.0 来源状态两列被补上；其余已具备的项（automation 两表 + 9 列）打基线
+        assert applied == 8
+        assert baseline == len(migrate.MIGRATIONS) - 8
         assert 'provenance_refs' in _cols(db, 'wiki_page')
         assert 'status' in _cols(db, 'todo_item')
         assert 'automation_task' in _tables(db)
@@ -183,9 +183,9 @@ class TestModernDb:
         _make_db(db, OLD_DB + WIKI_TODO_MISSING)
 
         applied, baseline = migrate.run_migrations(str(db))
-        # 现代库已具备历史全部项 → 全部打基线
-        assert applied == 0
-        assert baseline == len(migrate.MIGRATIONS)
+        # 现代库已具备历史全部项 → 打基线；产物两表/两列在旧 fixture 里没有，属正常增量
+        assert applied == 4
+        assert baseline == len(migrate.MIGRATIONS) - 4
 
         applied2, baseline2 = migrate.run_migrations(str(db))
         assert (applied2, baseline2) == (0, 0)
@@ -263,8 +263,8 @@ class TestEdgeCases:
         _make_db(db, ["CREATE TABLE keepme (id INTEGER PRIMARY KEY)"])
 
         applied, baseline = migrate.run_migrations(str(db))
-        # 2 个建表（automation_task/run）+ schedule_config 补列
-        assert applied == 3
+        # automation_task/run 建表 + schedule_config 补列 + 产物两表/两列
+        assert applied == 7
         assert 'automation_task' in _tables(db)
         assert 'schedule_config' in _cols(db, 'automation_task')
         # 已有的无关表不受影响
@@ -279,8 +279,8 @@ class TestEdgeCases:
         ])
 
         applied, _ = migrate.run_migrations(str(db))
-        # review_status / author / todo_item.status
-        assert applied == 3
+        # review_status / author / todo_item.status + 产物两表/两列
+        assert applied == 7
         cols = _cols(db, 'wiki_page')
         assert {'provenance_refs', 'review_status', 'author'} <= cols
 
@@ -295,3 +295,4 @@ class TestDeadMigrationsDropped:
         """A4：traveler 三表的建表/索引/收口迁移项全部移除。"""
         ids = {m['id'] for m in migrate.MIGRATIONS}
         assert not any(i.startswith('traveler_') for i in ids)
+

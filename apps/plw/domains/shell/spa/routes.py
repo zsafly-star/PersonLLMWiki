@@ -6,7 +6,7 @@
 """
 import os
 
-from flask import Blueprint, send_from_directory
+from flask import Blueprint, redirect, send_from_directory
 
 from common.paths import app_dir
 
@@ -14,6 +14,12 @@ spa_bp = Blueprint('spa', __name__)
 
 # app 代码目录按锚点上溯（app_dir 找 app.py+config.py），再拼 static/dist（v1.7.0 R5d）。
 _DIST_DIR = os.path.normpath(os.path.join(app_dir(__file__), 'static', 'dist'))
+
+
+@spa_bp.route('/shell')
+def shell_redirect():
+    """桌面壳兼容：desktop.pyw 的 webview 初始 URL 是 /shell，302 进 SPA（v2.1 agent 域裁撤后收编）。"""
+    return redirect('/app', code=302)
 
 
 @spa_bp.route('/app')

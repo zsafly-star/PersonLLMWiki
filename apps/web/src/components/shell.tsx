@@ -1,25 +1,40 @@
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Separator } from '@/components/ui/separator'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { FOOTER, RAIL } from '@/registry'
+import { navRowClass } from '@/components/composed/NavRow'
+import { FOOTER, PAGES, RAIL, SHARED, isSharedPath } from '@/registry'
 
-const PROJECT_VIEW_KEY = 'plw.project-view'
+// v1.9.0 D4：记住共享页上次停留的选项卡，避免每次落回第一个。
+const LAST_CHILD_KEY = 'plw.last-child'
+
+function readLastChild(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LAST_CHILD_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveLastChild(regionId: string, path: string) {
+  try {
+    const next = { ...readLastChild(), [regionId]: path }
+    localStorage.setItem(LAST_CHILD_KEY, JSON.stringify(next))
+  } catch {
+    // localStorage 不可用时静默降级（只丢"记住上次"）
+  }
+}
 
 export function Shell() {
-  const [projectView, setProjectView] = useState<'grouped' | 'flat'>(
-    () => (localStorage.getItem(PROJECT_VIEW_KEY) === 'flat' ? 'flat' : 'grouped')
-  )
-  const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const location = useLocation()
+
+  const currentPath = location.pathname.replace(/^\/+/, '').split('/')[0]
+  const inShared = isSharedPath(currentPath)
+  const lastChild = readLastChild()
+  const tabs = inShared
+    ? SHARED.paths
+        .map((p) => PAGES.find((x) => x.path === p))
+        .filter((p): p is (typeof PAGES)[number] => Boolean(p))
+    : []
 
   return (
     <div
@@ -30,85 +45,36 @@ export function Shell() {
         data-testid="left-rail"
         className="flex w-56 shrink-0 flex-col border-r border-border bg-muted/30"
       >
-        <div className="flex h-14 items-center border-b border-border px-4 text-sm font-semibold">
-          PersonLLMWiki
-        </div>
-
         <nav
           data-testid="nav"
-          className="flex flex-col gap-1 overflow-y-auto p-2"
+          className="flex flex-col gap-1 overflow-y-auto p-2 pt-3"
         >
           {RAIL.map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
               to={`/${path}`}
-              data-testid={`nav/${path}`.replace('/', '-')}
-              className={({ isActive }) =>
-                cn(
-                  'flex h-[34px] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                )
-              }
+              data-testid={`nav-${path}`}
+              className={({ isActive }) => navRowClass(isActive, 'gap-2')}
             >
               <Icon className="size-4 shrink-0" aria-hidden />
               <span className="truncate">{label}</span>
             </NavLink>
           ))}
-        </nav>
 
-        <Separator className="my-2" />
-
-        <div className="flex flex-col gap-1 px-3 pb-2">
-          <div className="flex h-[34px] items-center justify-between px-1 text-sm font-medium">
-            <span className="text-muted-foreground">项目</span>
-            <Dialog open={projectDialogOpen} onOpenChange={setProjectDialogOpen}>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-testid="project-add"
-                className="size-7"
-                aria-label="新建项目"
-                onClick={() => setProjectDialogOpen(true)}
-              >
-                <Plus className="size-4" />
-              </Button>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>新建项目</DialogTitle>
-                </DialogHeader>
-                <p className="text-sm text-muted-foreground">
-                  项目功能 R3 接入。
-                </p>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <Tabs
-            value={projectView}
-            onValueChange={(v) => {
-              const next = v === 'flat' ? 'flat' : 'grouped'
-              setProjectView(next)
-              localStorage.setItem(PROJECT_VIEW_KEY, next)
-            }}
+          <NavLink
+            // lastChild.shared 可能是已下线页（如 v2.1 裁撤的 todo）：不在 SHARED.paths 里就走 fallback
+            to={`/${
+              SHARED.paths.includes(lastChild.shared as (typeof SHARED.paths)[number])
+                ? lastChild.shared
+                : SHARED.fallback
+            }`}
+            data-testid="nav-shared"
+            className={({ isActive }) => navRowClass(isActive || inShared, 'gap-2')}
           >
-            <TabsList className="h-8 w-full">
-              <TabsTrigger value="grouped" className="flex-1 text-xs">
-                分组
-              </TabsTrigger>
-              <TabsTrigger value="flat" className="flex-1 text-xs">
-                平铺
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <p data-testid="project-empty" className="px-1 pt-2 text-xs text-muted-foreground">
-            项目区为空…
-          </p>
-        </div>
-
-        <Separator className="my-2" />
+            <SHARED.icon className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{SHARED.label}</span>
+          </NavLink>
+        </nav>
 
         <div className="mt-auto flex flex-col gap-1 p-2">
           {FOOTER.map(({ path, label, icon: Icon }) => (
@@ -116,14 +82,7 @@ export function Shell() {
               key={path}
               to={`/${path}`}
               data-testid={`nav/${path}`.replace('/', '-')}
-              className={({ isActive }) =>
-                cn(
-                  'flex h-[34px] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                )
-              }
+              className={({ isActive }) => navRowClass(isActive, 'gap-2')}
             >
               <Icon className="size-4 shrink-0" aria-hidden />
               <span>{label}</span>
@@ -132,8 +91,35 @@ export function Shell() {
         </div>
       </aside>
 
-      <main className="flex flex-1 flex-col overflow-hidden">
-        <Outlet />
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {inShared && (
+          <div
+            data-testid="tabbar"
+            className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3"
+          >
+            {tabs.map((t) => (
+              <NavLink
+                key={t.path}
+                to={`/${t.path}`}
+                data-testid={`tab-${t.path}`}
+                onClick={() => saveLastChild('shared', t.path)}
+                className={({ isActive }) =>
+                  cn(
+                    'rounded-full px-3 py-1 text-sm transition-colors',
+                    isActive
+                      ? 'bg-primary/10 font-semibold text-primary'
+                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  )
+                }
+              >
+                {t.label}
+              </NavLink>
+            ))}
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <Outlet />
+        </div>
       </main>
     </div>
   )

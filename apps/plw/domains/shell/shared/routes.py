@@ -40,22 +40,24 @@ _CONTENT_MAX_BYTES = 100 * 1024
 # ─── 路径解析 ──────────────────────────────────────────────
 
 def _get_shared_root():
-    """共享仓库根目录：优先公共库同步目录，回退本地 ~/.personllmwiki/shared/。"""
+    """共享仓库根目录：优先公共库同步目录，回退本地 RESOURCE_BASE_PATH/shared/。"""
     common = Config.COMMON_RESOURCE_PATH
     if common and os.path.isdir(common):
         return os.path.join(common, 'shared')
-    return os.path.join(Config.USER_DATA_DIR, 'shared')
+    return Config.SHARED_DIR
 
 
 def _get_dsh_home():
-    """DSH 运行时安装目录（只读引用，不改 dsh_bridge.py）。"""
-    try:
-        from common.dsh_bridge import get_dsh_home
-        return get_dsh_home()
-    except Exception:
-        return os.path.join(
-            os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'),
-            'DeepSeekHarness')
+    """DSH 数据目录：优先 ~/.dsh（含 profiles），回退 %LOCALAPPDATA%/DeepSeekHarness。"""
+    home = os.path.expanduser('~')
+    candidates = [
+        os.path.join(home, '.dsh'),
+        os.path.join(os.environ.get('LOCALAPPDATA') or home, 'DeepSeekHarness'),
+    ]
+    for path in candidates:
+        if os.path.isdir(os.path.join(path, 'profiles')):
+            return path
+    return candidates[1]
 
 
 def _ensure_shared_root():
@@ -294,8 +296,7 @@ def _atomic_write(path, content):
 def _append_cordis_patch(patch_path, name, url):
     """向 DSH cordis.patch.yml 追加 mcp 连接条目（数组 `- insert:` 语法），幂等。
 
-    条目结构对齐 DSH 实际 cordis.patch.yml（数组 `- insert:`，见 settings/routes.py 的
-    _build_insert_entry）。
+    条目结构对齐 DSH 实际 cordis.patch.yml（数组 `- insert:`）。
     """
     entry_lines = [
         '- insert:',
@@ -343,6 +344,20 @@ def _do_install(item_dir, kind, info):
         name = info.get('name') or os.path.basename(item_dir)
         dest = os.path.join(dest_root, name)
         os.makedirs(dest_root, exist_ok=True)
+        # 技能直接维护在全局共享目录时，源与目标为同一目录，无需也不应自复制
+        same_source = False
+        if kind == 'skill' and os.path.exists(dest):
+            try:
+                same_source = os.path.samefile(item_dir, dest)
+            except OSError:
+                same_source = False
+        if same_source:
+            return success_response({
+                'installed': True,
+                'dest': dest,
+                'already_shared': True,
+                'message': '技能已在全局共享目录中，无需安装',
+            }, '已就绪')
         shutil.copytree(item_dir, dest, dirs_exist_ok=True)
         ok = os.path.isdir(dest)
         return success_response({
@@ -374,8 +389,8 @@ def _install_mcp_connect(item_dir, info):
     if not url:
         return error_response('service.json 缺少 host/port 或 url，无法生成连接条目')
 
-    from common import dsh_bridge
-    patch_path = os.path.join(dsh_bridge.get_dsh_data_home(), 'profiles', 'web', 'cordis.patch.yml')
+    dsh_home = _get_dsh_home()
+    patch_path = os.path.join(dsh_home, 'profiles', 'web', 'cordis.patch.yml')
     appended = _append_cordis_patch(patch_path, name, url)
     return success_response({
         'installed': appended,

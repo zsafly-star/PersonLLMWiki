@@ -20,8 +20,8 @@ memory_bp = Blueprint('memory', __name__)
 
 @memory_bp.route('/memory')
 def memory_page():
-    """v1.7.0 R5c-1：/memory 页面下线，302 → /app/wiki（记忆在 SPA 知识库内）。"""
-    return redirect('/app/wiki', code=302)
+    """旧版 /memory 多页入口：v1.7.0 曾并入 wiki，v2.1 起 Memory 为 SPA 独立页。"""
+    return redirect('/app/memory', code=302)
 
 
 @memory_bp.route('/api/memory/list', methods=['GET'])
@@ -40,12 +40,49 @@ def api_memory_list():
     total = len(memories)
     items = memories[offset:offset + limit]
 
+    # v1.9.0 P3c：给每条记忆附上"相关概念"（记忆→概念的星链边），供详情页直接跳转。
+    try:
+        from domains.knowledge.memory.graph import collect_memory_nodes, build_memory_edges
+        from domains.knowledge.wiki.models import WikiPage
+
+        page_titles = {
+            slug: title
+            for slug, title in WikiPage.query.with_entities(WikiPage.slug, WikiPage.title)
+        }
+        edges = build_memory_edges(collect_memory_nodes(), set(page_titles))
+        by_mem = {}
+        for e in edges:
+            for side, other in ((e['source'], e['target']), (e['target'], e['source'])):
+                if side.startswith('mem:') and other in page_titles:
+                    by_mem.setdefault(side[4:], []).append(other)
+        for it in items:
+            related = sorted(set(by_mem.get(it.get('slug', ''), [])))
+            it['related_concepts'] = [{'slug': s, 'title': page_titles[s]} for s in related]
+    except Exception:
+        for it in items:
+            it.setdefault('related_concepts', [])
+
     return success_response({
         'items': items,
         'total': total,
         'kind': kind,
         'status': status,
     })
+
+
+@memory_bp.route('/api/memory/one', methods=['GET'])
+def api_memory_one():
+    """取单条记忆（含正文），供知识库「来源」页右侧详情用。"""
+    slug = request.args.get('slug')
+    if not slug:
+        return error_response('slug 必填', 400)
+    mem = storage.read_memory(slug)
+    if not mem:
+        return error_response('记忆不存在', 404)
+    fm = dict(mem.get('frontmatter') or {})
+    fm['slug'] = storage._safe_slug(slug)
+    fm['body'] = mem.get('body', '')
+    return success_response(fm)
 
 
 @memory_bp.route('/api/memory/forget', methods=['POST'])

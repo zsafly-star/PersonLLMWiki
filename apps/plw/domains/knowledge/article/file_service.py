@@ -6,20 +6,30 @@ import shutil
 from config import Config
 
 
+def _read_folder_meta(folder_path):
+    """安全读取目录 .zsnote.json，文件缺失或内容损坏时返回 {}。"""
+    meta_path = os.path.join(folder_path, '.zsnote.json')
+    if not os.path.isfile(meta_path):
+        return {}
+    try:
+        with open(meta_path, 'r', encoding='utf-8') as mf:
+            meta = json.load(mf)
+        return meta if isinstance(meta, dict) else {}
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def _has_parent_ref(path):
+    """判断路径是否包含上级目录引用（'..' 作为独立路径段）。"""
+    return '..' in path.replace('\\', '/').split('/')
+
+
 def build_file_tree(root_path):
     result = []
     try:
         entries = os.listdir(root_path)
 
-        meta_path = os.path.join(root_path, '.zsnote.json')
-        sort_order = []
-        if os.path.isfile(meta_path):
-            try:
-                with open(meta_path, 'r', encoding='utf-8') as mf:
-                    meta = json.load(mf)
-                    sort_order = meta.get('sort_order', [])
-            except Exception:
-                pass
+        sort_order = _read_folder_meta(root_path).get('sort_order', [])
 
         if sort_order:
             name_order = {n: i for i, n in enumerate(sort_order)}
@@ -32,15 +42,7 @@ def build_file_tree(root_path):
 
             if os.path.isdir(entry_path):
                 children = build_file_tree(entry_path)
-                icon = ''
-                meta_path = os.path.join(entry_path, '.zsnote.json')
-                if os.path.isfile(meta_path):
-                    try:
-                        with open(meta_path, 'r', encoding='utf-8') as mf:
-                            meta = json.load(mf)
-                            icon = meta.get('icon', '')
-                    except Exception:
-                        pass
+                icon = _read_folder_meta(entry_path).get('icon', '')
                 result.append({
                     'name': entry,
                     'path': entry_path,
@@ -60,14 +62,14 @@ def build_file_tree(root_path):
 
 
 def read_file_content(file_path):
-    if '..' in file_path or not os.path.isfile(file_path):
+    if _has_parent_ref(file_path) or not os.path.isfile(file_path):
         return None
     with open(file_path, 'r', encoding='utf-8') as f:
         return f.read()
 
 
 def write_file_content(file_path, content):
-    if '..' in file_path or not os.path.isfile(file_path):
+    if _has_parent_ref(file_path) or not os.path.isfile(file_path):
         return False
     with open(file_path, 'w', encoding='utf-8') as f:
         f.write(content)
@@ -173,15 +175,7 @@ def move_document(src_path, target_folder):
 def list_folder_children(folder_path):
     children = []
     try:
-        meta_path = os.path.join(folder_path, '.zsnote.json')
-        sort_order = []
-        if os.path.isfile(meta_path):
-            try:
-                with open(meta_path, 'r', encoding='utf-8') as mf:
-                    meta = json.load(mf)
-                    sort_order = meta.get('sort_order', [])
-            except Exception:
-                pass
+        sort_order = _read_folder_meta(folder_path).get('sort_order', [])
 
         for entry in os.listdir(folder_path):
             if entry.startswith('.') or entry == 'index.md':
@@ -201,13 +195,7 @@ def list_folder_children(folder_path):
 
 def save_sort_order(folder_path, sort_order):
     meta_path = os.path.join(folder_path, '.zsnote.json')
-    meta = {}
-    if os.path.isfile(meta_path):
-        try:
-            with open(meta_path, 'r', encoding='utf-8') as mf:
-                meta = json.load(mf)
-        except Exception:
-            pass
+    meta = _read_folder_meta(folder_path)
     meta['sort_order'] = sort_order
     try:
         with open(meta_path, 'w', encoding='utf-8') as mf:
@@ -246,11 +234,7 @@ def get_folder_meta(folder_path):
     if not os.path.isdir(folder_path):
         return None
 
-    meta_file = os.path.join(folder_path, '.zsnote.json')
-    meta = {}
-    if os.path.exists(meta_file):
-        with open(meta_file, 'r', encoding='utf-8') as f:
-            meta = json.load(f)
+    meta = _read_folder_meta(folder_path)
 
     meta.setdefault('icon', 'open_file_folder')
     meta.setdefault('name', os.path.basename(folder_path))
@@ -272,10 +256,7 @@ def save_folder_meta(folder_path, data):
         return False
 
     meta_file = os.path.join(folder_path, '.zsnote.json')
-    meta = {}
-    if os.path.exists(meta_file):
-        with open(meta_file, 'r', encoding='utf-8') as f:
-            meta = json.load(f)
+    meta = _read_folder_meta(folder_path)
 
     meta['icon'] = data.get('icon', meta.get('icon', 'open_file_folder'))
     meta['name'] = data.get('name', meta.get('name', os.path.basename(folder_path)))
@@ -293,12 +274,12 @@ def ensure_resource_dirs():
 
 
 def resolve_image_path(image_path, img):
-    if '..' in img:
+    if _has_parent_ref(img):
         return None
 
     img = img.replace('/', os.sep).replace('\\', os.sep)
-    full_path = os.path.normpath(os.path.join(image_path, img))
     image_path_norm = os.path.normpath(os.path.abspath(image_path))
+    full_path = os.path.normpath(os.path.join(image_path_norm, img))
 
     if not full_path.startswith(image_path_norm + os.sep) and full_path != image_path_norm:
         return None
@@ -310,6 +291,8 @@ def resolve_image_path(image_path, img):
 
 
 def list_attachments(page=1, page_size=20):
+    page = max(1, page)
+    page_size = min(max(1, page_size), 200)
     attachments_path = Config.ATTACHMENT_PATH
     os.makedirs(attachments_path, exist_ok=True)
 
@@ -357,10 +340,12 @@ def save_uploaded_attachments(files):
 
 
 def get_attachment_path(file_name):
-    if not file_name:
+    """返回附件目录内文件的绝对路径；含路径分隔符或越界引用一律拒绝。"""
+    if not file_name or os.path.basename(file_name) != file_name:
         return None
-    file_path = os.path.join(Config.ATTACHMENT_PATH, file_name)
-    if not os.path.exists(file_path) or not os.path.isfile(file_path):
+    base = os.path.abspath(Config.ATTACHMENT_PATH)
+    file_path = os.path.abspath(os.path.join(base, file_name))
+    if os.path.dirname(file_path) != base or not os.path.isfile(file_path):
         return None
     return file_path
 

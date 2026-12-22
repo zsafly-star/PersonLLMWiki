@@ -185,6 +185,13 @@ def handle_approve_candidate(args: dict) -> dict:
         db.session.rollback()
         return error_content(f'审批失败: {e}')
 
+    # 使 BM25 索引立即失效，下一次检索可命中新审批页面
+    try:
+        from domains.knowledge.wiki.compiler.retrieval import invalidate_bm25
+        invalidate_bm25()
+    except Exception:
+        pass
+
     # 异步更新向量索引（非阻塞，失败不影响审批）
     try:
         import threading
@@ -248,6 +255,12 @@ def handle_reject_candidate(args: dict) -> dict:
     except Exception as e:
         db.session.rollback()
         return error_content(f'拒绝失败: {e}')
+
+    try:
+        from domains.knowledge.wiki.compiler.retrieval import invalidate_bm25
+        invalidate_bm25()
+    except Exception:
+        pass
 
     return text_content({
         'id': page_id,
@@ -389,31 +402,6 @@ def handle_submit_to_public(args: dict) -> dict:
         'slug': slug,
         'review_status': 'pending',
         'message': f'已提交到审批队列（提交者：{author or "匿名"}）',
-    })
-
-
-def handle_create_todo(args: dict) -> dict:
-    """Phase 7: MCP 工具创建待办事项。"""
-    title = args.get('title', '').strip()
-    if not title:
-        raise INVALID_PARAMS.with_message('title 不能为空')
-
-    from domains.ops.todo.models import TodoItem
-    from extensions import db
-
-    item = TodoItem(
-        title=title,
-        priority=args.get('priority', 'normal'),
-        related_slug=args.get('related_slug'),
-        source='agent',
-    )
-    db.session.add(item)
-    db.session.commit()
-
-    return text_content({
-        'id': item.id,
-        'title': item.title,
-        'message': f'已创建待办：{title}',
     })
 
 

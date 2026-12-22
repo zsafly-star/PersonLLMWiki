@@ -1,0 +1,31 @@
+{
+  "id": "wecom",
+  "name": "企业微信",
+  "version": "1.0.0",
+  "description": "从企业微信微盘同步文件：给分享链接或 file_id，下载原件并转成 Markdown",
+  "icon": "building-2",
+  "capabilities": ["test", "import", "sync"],
+  "entry": {
+    "type": "command",
+    "command": ["python", "{plugin_dir}/adapter.py", "--action", "{action}"]
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "cli_path": {
+        "type": "string",
+        "title": "wecom-cli 路径",
+        "description": "企业微信官方 CLI；先执行 npm i -g @wecom/cli 并 wecom-cli auth init",
+        "default": "wecom-cli"
+      },
+      "sync_limit": {
+        "type": "integer",
+        "title": "每次同步条数上限",
+        "default": 20,
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "required": ["cli_path"]
+  }
+}

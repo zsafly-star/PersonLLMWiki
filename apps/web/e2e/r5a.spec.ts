@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-// v1.7.0 R5a · 设置页 e2e（A1–A5）+ O30（会话事件时间戳）。
+// v1.7.0 R5a · 设置页 e2e（A1–A5）。
 // 跑在 global-setup 的临时 HOME（临时 sseditor.db），不碰真实 LLM/向量配置（A11）。
 
-test('A1 · 版本与路径只读区：版本号 + 两条路径均渲染', async ({ page }) => {
+test('A1 · 版本号 + 资源路径输入框 + 数据目录均渲染', async ({ page }) => {
   await page.goto('/app/settings')
   await expect(page.getByTestId('settings-version')).toHaveText(/\d/)
-  await expect(page.getByTestId('settings-path-resource')).not.toHaveText('—')
+  await expect(page.getByTestId('settings-path-resource')).not.toHaveValue('')
   await expect(page.getByTestId('settings-path-data')).not.toHaveText('—')
 })
 
@@ -94,23 +94,12 @@ test('A4 · 向量：改字段 → 保存 → API 复核值已变', async ({ pag
   expect(json.data.base_url).toBe('https://api.openai.com/v1')
 })
 
-test('A5 · DSH 只读：状态渲染、无启停/插件/升级入口', async ({ page }) => {
+test('A5 · 设置页：无插件安装 / 更新 / 升级类危险入口', async ({ page }) => {
   await page.goto('/app/settings')
 
-  await expect(page.getByTestId('settings-dsh-status')).not.toHaveText('加载中…')
-
-  // 四类危险动作入口不得出现在渲染结果中（§18.3/A6 与后端路由呼应）
+  // 危险动作入口不得出现（§18.3/A6 的插件安装与更新类）
   const html = await page.content()
-  expect(html).not.toContain('dsh/start')
-  expect(html).not.toContain('dsh/stop')
   expect(html).not.toContain('install-plugin')
   expect(html).not.toContain('launch-installer')
   expect(html).not.toContain('upgrade/apply')
-})
-
-test('O30 · 会话事件流含时间戳（打印稿可见）', async ({ page }) => {
-  await page.goto('/app/chat/csR4A_R2')
-  const ts = page.locator('[data-testid^="event-time-"]')
-  await expect(ts).toHaveCount(4)
-  await expect(ts.first()).toHaveText(/\d{2}:\d{2}:\d{2}/)
 })

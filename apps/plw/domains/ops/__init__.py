@@ -1,5 +1,4 @@
-"""ops 域：todo（待办/计划）、automation（自动化任务）、picture（图片库）。
+"""ops 域：picture（图片库）。
 
-三者构成一个域，允许域内互引，
-禁止 import 其他域。
+单模块域，禁止 import 其他域（v2.1 裁撤 todo/plan/automation）。
 """

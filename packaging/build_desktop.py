@@ -71,9 +71,40 @@ def write_app_version(version):
     return path
 
 
+def _ensure_native_dll_path():
+    """把当前 Python 环境的原生运行库目录补进 PATH（PyInstaller 靠 PATH 解析依赖）。
+
+    conda 把 libffi / libssl / sqlite3 等运行库放在 ``<env>\\Library\\bin``（不在 DLLs/），
+    未激活 conda shell 直接跑 ``python packaging/build_desktop.py`` 时，PyInstaller 的
+    依赖分析找不到这些 DLL，冻结包会缺 ``ffi.dll`` 等 → 启动即
+    ``ImportError: DLL load failed while importing _ctypes: 找不到指定的模块``
+    （1.4.2.004 实测）。这里显式补齐，让打包结果不依赖调用方是否 activate 过。
+    """
+    prefixes = [p for p in (sys.prefix, sys.base_prefix, sys.exec_prefix) if p]
+    dirs = []
+    for prefix in prefixes:
+        for sub in (os.path.join('Library', 'bin'),
+                    os.path.join('Library', 'usr', 'bin'),
+                    'DLLs', ''):
+            d = os.path.join(prefix, sub) if sub else prefix
+            if os.path.isdir(d) and d not in dirs:
+                dirs.append(d)
+
+    parts = [p for p in os.environ.get('PATH', '').split(os.pathsep) if p]
+    added = []
+    for d in reversed(dirs):  # 依次插到最前，最终顺序：Library\bin → usr\bin → DLLs → 前缀
+        if d not in parts:
+            parts.insert(0, d)
+            added.append(d)
+    if added:
+        os.environ['PATH'] = os.pathsep.join(parts)
+        print(f"[build] PATH 已补充原生运行库目录: {', '.join(added)}")
+
+
 def run_pyinstaller():
     """调用 PyInstaller 打包"""
     print("[build] === PyInstaller 打包 ===")
+    _ensure_native_dll_path()
     spec = os.path.join(PACKAGING_DIR, "desktop.spec")
     cmd = [
         sys.executable, "-m", "PyInstaller",

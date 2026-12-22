@@ -1,9 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
-// R0 骨架 e2e：global-setup 起 PLW + traveler-svc（临时 HOME）→ 造数 → 跑 3 样例。
+// R0 骨架 e2e：global-setup 起 PLW（临时 HOME）→ 造数 → 跑样例。
 // 端口写死，避免与日常开发端口（5000/8091）冲突。
 export const PLW_PORT = 18180
-export const SVC_PORT = 18195
 
 export default defineConfig({
   testDir: './e2e',

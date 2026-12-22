@@ -4,9 +4,10 @@ from dotenv import load_dotenv
 
 from common.paths import repo_root
 
-# 用户数据目录（固定，不可自定义）
+# 用户数据目录：默认 ~/.personllmwiki；可用 PERSONLLMWIKI_HOME 覆盖（安装器/多机部署用）。
 _USER_HOME = os.path.expanduser('~')
-_USER_DATA_DIR = os.path.join(_USER_HOME, '.personllmwiki')
+_USER_DATA_DIR = os.path.expanduser(
+    os.environ.get('PERSONLLMWIKI_HOME') or os.path.join(_USER_HOME, '.personllmwiki'))
 
 # .env 只从用户数据目录读取
 _env_path = os.path.join(_USER_DATA_DIR, '.env')
@@ -65,29 +66,33 @@ class Config:
     SEED_DIR = _SEED_DIR
 
     # ===== 路径体系 =====
-    # USER_DATA_DIR       ~/.personllmwiki/       固定，不可自定义
-    # INSTANCE_PATH       USER_DATA_DIR/instance/  数据库
-    # CONFIG_DIR          USER_DATA_DIR/config/    LLM / embedding 配置（JSON）
-    # MCP_DIR             USER_DATA_DIR/mcp/       MCP 二进制
-    # SKILLS_DIR          USER_DATA_DIR/skills/    技能定义
-    # RESOURCE_BASE_PATH  从 .env 读取，默认 USER_DATA_DIR/resource/  用户可自定义
+    # USER_DATA_DIR       ~/.personllmwiki/       固定锚点，不可自定义，仅存 .env（指路牌）
+    # RESOURCE_BASE_PATH  从 .env 读取，默认 USER_DATA_DIR/resource/  用户可自定义，唯一数据根
+    # INSTANCE_PATH       RESOURCE_BASE_PATH/instance/  数据库
+    # CONFIG_DIR          RESOURCE_BASE_PATH/config/    LLM / embedding 配置（JSON）
+    # SHARED_DIR          RESOURCE_BASE_PATH/shared/    共享仓库（本地默认）
+    # MCP_DIR             SHARED_DIR/mcp/               全局共享 MCP 服务目录（单一真源）
+    # SKILLS_DIR          SHARED_DIR/skills/            全局共享技能目录（单一真源）
+    # 旧版位于 USER_DATA_DIR 下的同名目录由 common/data_root.py 在启动时安全迁入；
+    # 旧版 RESOURCE_BASE_PATH/skills/ 与 /mcp/ 会合并进共享目录并链接到新位置。
 
     USER_DATA_DIR = _USER_DATA_DIR
-    INSTANCE_PATH = os.path.join(USER_DATA_DIR, 'instance')
-    CONFIG_DIR = os.path.join(USER_DATA_DIR, 'config')
-    MCP_DIR = os.path.join(USER_DATA_DIR, 'mcp')
-    SKILLS_DIR = os.path.join(USER_DATA_DIR, 'skills')
-    # 随工单运行事实目录（卡/路线/角色，v1.3.0 P3）：与 RESOURCE_BASE_PATH 分开，
-    # 卡是运行事实、不是知识资产（D8/R3.10）
-    TRAVELER_PATH = os.path.join(USER_DATA_DIR, 'traveler')
-    # 随工单独立服务地址（v1.5.0 P1 R1.4）：/traveler 页面与 ops API 302 转发目标
-    TRAVELER_SVC_URL = os.getenv('TRAVELER_SVC_URL', 'http://127.0.0.1:8091')
-
     RESOURCE_BASE_PATH = os.getenv('RESOURCE_BASE_PATH',
                                    os.path.join(USER_DATA_DIR, 'resource'))
+
+    INSTANCE_PATH = os.path.join(RESOURCE_BASE_PATH, 'instance')
+    CONFIG_DIR = os.path.join(RESOURCE_BASE_PATH, 'config')
+    SHARED_DIR = os.path.join(RESOURCE_BASE_PATH, 'shared')
+    MCP_DIR = os.path.join(SHARED_DIR, 'mcp')
+    SKILLS_DIR = os.path.join(SHARED_DIR, 'skills')
+
     ARTICLE_PATH = os.path.join(RESOURCE_BASE_PATH, 'article')
     IMAGE_PATH = os.path.join(RESOURCE_BASE_PATH, 'img')
     ATTACHMENT_PATH = os.path.join(RESOURCE_BASE_PATH, 'attachments')
+    # v1.10.0 P4：产物库（一产物一目录；DB 只是它的可重建投影）
+    ARTIFACTS_PATH = os.path.join(RESOURCE_BASE_PATH, 'artifacts')
+    # v1.14.0：接入插件（每个来源一个目录，plugin.json 声明配置与入口）
+    PLUGIN_PATH = os.path.join(RESOURCE_BASE_PATH, 'plugins')
     WIKI_PATH = os.path.join(RESOURCE_BASE_PATH, 'wiki')
     MEMORIES_DIR = os.path.join(RESOURCE_BASE_PATH, 'memories')
     MEMORIES_RAW_DIR = os.path.join(MEMORIES_DIR, '_raw')

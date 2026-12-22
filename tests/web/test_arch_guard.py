@@ -12,9 +12,9 @@
   `modules/` 已归域删除，`modules.*` 反向依赖应归零，`ARCH_ALLOW_WHITELIST`
   置空（若出现即为回潮）。
 - R2b：`common/**` 禁止 `from domains.<域>.` / `import domains.<域>.`（knowledge 域
-  除外——`common → domains.knowledge` 属 D2 已定稿，不设守卫）。现有 8 处
-  orchestrator 例外（`bootstrap:171/172` + `scheduler:203/208/244/269` +
-  `mcp_client:278/334`）必须在 `DOMAINS_ORCHESTRATOR_WHITELIST` 逐行登记，
+  除外——`common → domains.knowledge` 属 D2 已定稿，不设守卫）。现有 2 处
+  orchestrator 例外（`mcp_client:278/334`）必须在
+  `DOMAINS_ORCHESTRATOR_WHITELIST` 逐行登记，
   且每处带 `# ARCH-ALLOW: orchestrator` 注释。
 - R3：负例自测——构造非法 import 源码，断言检查函数能报违规（防止写成永远通过）。
 - R4：`apps/plw/modules/` 目录必须不存在（防回潮）。
@@ -35,14 +35,8 @@ _FACADE_DOMAINS = {'tools'}
 ARCH_ALLOW_WHITELIST = {}
 
 # R2b 白名单：common/** 里已裁定的 orchestrator 例外（common → domains.<非 knowledge 域>）。
-# 键 = (相对路径, 行号)，值 = 完整模块名。逐行登记（v1.8.1 E1 实测 8 处）。
+# 键 = (相对路径, 行号)，值 = 完整模块名。逐行登记（v2.2 裁撤 weather 域后 2 处）。
 DOMAINS_ORCHESTRATOR_WHITELIST = {
-    ('apps/plw/common/bootstrap.py', 171): 'domains.ops.automation.models',
-    ('apps/plw/common/bootstrap.py', 172): 'domains.shell.weather.models',
-    ('apps/plw/common/scheduler.py', 203): 'domains.ops.automation.models',
-    ('apps/plw/common/scheduler.py', 208): 'domains.ops.automation.runner',
-    ('apps/plw/common/scheduler.py', 244): 'domains.ops.automation.models',
-    ('apps/plw/common/scheduler.py', 269): 'domains.ops.automation.models',
     ('apps/plw/common/mcp_client.py', 278): 'domains.tools.mcp.registry',
     ('apps/plw/common/mcp_client.py', 334): 'domains.tools.mcp.registry',
 }
@@ -241,7 +235,7 @@ def test_r3_negative_case_detects_illegal_import():
     assert 'modules.mcp' in v_modules[0]
 
     v_other_domain = _r1_violations_in_source(
-        rel, 'import domains.ops.todo\n'
+        rel, 'import domains.ops.picture\n'
     )
     assert v_other_domain, '守卫应当报出 domains.<其它域> 违规'
     assert 'domains.ops' in v_other_domain[0]
@@ -253,13 +247,13 @@ def test_r3_negative_case_detects_illegal_import():
     assert 'app' in v_app[0]
 
     # ops 域同样受 R1 管辖：import modules.* 或 knowledge 域均报错
-    ops_rel = 'apps/plw/domains/ops/todo/routes.py'
+    ops_rel = 'apps/plw/domains/ops/picture/routes.py'
 
     v_ops_modules = _r1_violations_in_source(
-        ops_rel, 'from modules.todo import x\n'
+        ops_rel, 'from modules.picture import x\n'
     )
     assert v_ops_modules, '守卫应当报出 ops 域的 modules.* 违规'
-    assert 'modules.todo' in v_ops_modules[0]
+    assert 'modules.picture' in v_ops_modules[0]
 
     v_ops_knowledge = _r1_violations_in_source(
         ops_rel, 'import domains.knowledge.wiki\n'
@@ -280,7 +274,7 @@ def test_r3_negative_case_detects_illegal_import():
     # ops 域内互引不应被误报
     v_ok_ops = _r1_violations_in_source(
         ops_rel,
-        'from domains.ops.todo.models import TodoItem\n'
+        'from domains.ops.picture.routes import router\n'
         'from common.response import success_response\n',
     )
     assert v_ok_ops == [], f'ops 域内合法 import 被误报: {v_ok_ops}'
@@ -294,7 +288,7 @@ def test_r3_tools_facade_exception():
     v_ok_tools = _r1_violations_in_source(
         tools_rel,
         'from domains.knowledge.wiki.models import WikiPage\n'
-        'from domains.ops.todo.models import TodoItem\n'
+        'from domains.ops.picture.routes import router\n'
         'from domains.tools.mcp.registry import register_tool\n',
     )
     assert v_ok_tools == [], f'tools 门面跨域合法 import 被误报: {v_ok_tools}'
@@ -318,7 +312,7 @@ def test_r3_r2b_matches_shell_and_tools():
     common_rel = 'apps/plw/common/some_module.py'
 
     v_shell = _r2b_violations_in_source(
-        common_rel, 'from domains.shell.weather.models import WeatherConfig\n'
+        common_rel, 'from domains.shell.settings.routes import settings_bp\n'
     )[0]
     assert v_shell, 'R2b 应报出 common → domains.shell 违规'
     assert 'domains.shell' in v_shell[0]
@@ -341,3 +335,5 @@ def test_r4_modules_directory_must_not_exist():
     assert not os.path.exists(_MODULES_DIR), (
         f'apps/plw/modules/ 不应存在（v1.8.1 E1 已归域删除），但检测到: {_MODULES_DIR}'
     )
+
+

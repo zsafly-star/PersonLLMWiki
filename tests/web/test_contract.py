@@ -1,13 +1,13 @@
 """契约测试（v1.8.0 D0）：解析 contract/api.md，逐条断言 endpoint 在当前 app 里真实存在。
 
-判据（task/v1.8.0.md §1.3）：
-- A1：输出「契约 N 条 → 缺失 0」，N ≥ 138
+判据（task/v1.8.0.md §1.3；v2.0 traveler 裁撤后基线 110；v2.1 后端裁撤后基线 78）：
+- A1：输出「契约 N 条 → 缺失 0」，N ≥ 78
 - A2：负例有效——构造不存在的端点时检查函数必须返回 False
 - A10：纯读 app.url_map，不连 svc、不连网络、不伪造请求
 
 匹配方式：把契约路径里的参数占位 `<...>` 归一化成具体占位值后交给
 werkzeug 的 url_map 规则匹配。这样 `<int:id>` / `<slug>` 的 converter 差异、
-`<path:sub>` 通配（svc 接口经 `/api/traveler/<path:sub>` 代理）都由
+`<path:sub>` 通配都由
 url_map 的既有语义覆盖，无需手写字符串比对。
 """
 import os
@@ -65,7 +65,7 @@ def endpoint_exists(url_map, method, path):
 def test_contract_endpoints_all_exist(app_full):
     """A1：契约里每条 endpoint 都在当前 app 的 url_map 中真实存在。"""
     endpoints = _parse_endpoints(_load_contract_text())
-    assert len(endpoints) >= 138, f'契约条目数 {len(endpoints)} < 138'
+    assert len(endpoints) >= 78, f'契约条目数 {len(endpoints)} < 78'
 
     missing = [
         f'{method} {path}'

@@ -1,4 +1,4 @@
-// PLW/DSH 前后端接口客户端（v1.7.0 R1）。
+// PLW 前后端接口客户端（v1.7.0 R1）。
 // 契约见 contract/api.md §0：HTTP 恒 200，以 data.code 判成败，data 为业务载荷。
 export interface ApiEnvelope<T> {
   code: number
@@ -14,11 +14,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!resp.ok) {
     throw new Error(`请求失败：HTTP ${resp.status}`)
   }
-  const json = (await resp.json()) as ApiEnvelope<T>
+  let json: ApiEnvelope<T>
+  try {
+    json = (await resp.json()) as ApiEnvelope<T>
+  } catch {
+    throw new Error(`响应解析失败：HTTP ${resp.status}`)
+  }
   if (json.code !== 200) {
     throw new Error(json.message || `业务失败：${json.code}`)
   }
   return json.data
+}
+
+/** 统一构造写请求的 JSON init，避免各方法重复 headers/body 处理。 */
+function jsonInit(method: string, body?: unknown): RequestInit {
+  if (body === undefined) return { method }
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }
 }
 
 export function apiGet<T>(path: string): Promise<T> {
@@ -26,23 +41,24 @@ export function apiGet<T>(path: string): Promise<T> {
 }
 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  return request<T>(path, {
-    method: 'POST',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  return request<T>(path, jsonInit('POST', body))
 }
 
 export function apiPut<T>(path: string, body?: unknown): Promise<T> {
-  return request<T>(path, {
-    method: 'PUT',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  return request<T>(path, jsonInit('PUT', body))
 }
 
-export function apiDelete<T>(path: string): Promise<T> {
-  return request<T>(path, { method: 'DELETE' })
+export function apiDelete<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, jsonInit('DELETE', body))
+}
+
+export function apiPatch<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, jsonInit('PATCH', body))
+}
+
+/** multipart 上传（v1.13.0：文档导入）。不要手动设 Content-Type，让 fetch 带 boundary。 */
+export function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: 'POST', body: form })
 }
 
 // ── 文章页契约类型（实测发现，见 contract/api.md §1.2）──
@@ -74,6 +90,211 @@ export function fetchArticleContent(path: string): Promise<ArticleContent> {
   )
 }
 
+// ── 文章页增删改查（v1.9.0 P2）──
+// 后端端点实测：POST content/folder/document/rename/move，DELETE document?path=
+// 返回体：create → {path,name}；rename/move → {path[,old_path]}；save/delete → null
+
+export function saveArticleContent(path: string, content: string): Promise<null> {
+  return apiPost<null>('/api/article/content', { path, content })
+}
+
+export function renderArticlePreview(content: string): Promise<{ content: string }> {
+  return apiPost<{ content: string }>('/api/article/preview', { content })
+}
+
+export function createArticleDocument(
+  folderPath: string
+): Promise<{ path: string; name: string }> {
+  return apiPost<{ path: string; name: string }>('/api/article/document', {
+    folder_path: folderPath,
+  })
+}
+
+export function createArticleFolder(
+  parentPath: string,
+  name: string
+): Promise<{ path: string; name: string }> {
+  return apiPost<{ path: string; name: string }>('/api/article/folder', {
+    parent_path: parentPath,
+    name,
+  })
+}
+
+export function renameArticleNode(
+  filePath: string,
+  newName: string
+): Promise<{ path: string; old_path?: string }> {
+  return apiPost<{ path: string; old_path?: string }>('/api/article/rename', {
+    file_path: filePath,
+    new_name: newName,
+  })
+}
+
+export function moveArticleNode(
+  srcPath: string,
+  targetFolder: string
+): Promise<{ path: string; old_path?: string }> {
+  return apiPost<{ path: string; old_path?: string }>('/api/article/move', {
+    src_path: srcPath,
+    target_folder: targetFolder,
+  })
+}
+
+export function deleteArticleNode(path: string): Promise<null> {
+  return apiDelete<null>(`/api/article/document?path=${encodeURIComponent(path)}`)
+}
+
+// ── 产物（v1.10.0 P4/P5）：三列 = 原始件 / 派生件 / 来源 ──
+
+export interface ArtifactDerived {
+  role: string
+  path: string
+  status: 'pending' | 'ready' | 'failed'
+  error: string
+  extractor_ver: string
+}
+
+export interface ArtifactDetail {
+  id: string
+  kind: string
+  title: string
+  author: string
+  published_at: string
+  /** 派生 markdown 的绝对路径（文章页路由吃绝对路径）；为空表示没有可用派生文章 */
+  article_path: string
+  provenance: {
+    source_uri: string
+    method: string
+    adapter: string
+    adapter_ver: string
+    captured_at: string
+    /** 来源存活状态（v1.12.0）：alive / dead / unknown / 空=未检查 */
+    status: string
+    /** 上次检查时间（ISO） */
+    last_check: string
+  }
+  original: { path: string; sha256: string; bytes: number; mime: string }
+  derived: ArtifactDerived[]
+  dir_path: string
+}
+
+export interface WechatImportResult {
+  id: string
+  title: string
+  article_path: string
+  article_rel: string
+  status: 'ready' | 'failed'
+  errors: string[]
+}
+
+export function importWechatArticle(url: string): Promise<WechatImportResult> {
+  return apiPost<WechatImportResult>('/api/artifact/import/wechat', { url })
+}
+
+/** 导入一个网页快照（v1.12.0） */
+export function importWebPage(url: string): Promise<WechatImportResult> {
+  return apiPost<WechatImportResult>('/api/artifact/import/web', { url })
+}
+
+export interface DocumentImportResult extends WechatImportResult {
+  kind: 'doc'
+  doc_type: 'pdf' | 'docx' | 'xlsx' | 'pptx'
+}
+
+/** 导入一个文档产物（PDF / Word / Excel / PPT，v1.13.0） */
+export function importDocumentFile(file: File, title?: string): Promise<DocumentImportResult> {
+  const form = new FormData()
+  form.append('file', file)
+  if (title) form.append('title', title)
+  return apiUpload<DocumentImportResult>('/api/artifact/import/document', form)
+}
+
+/** 复查来源是否还活着（v1.12.0）；只改状态，不动快照 */
+export function recheckArtifact(
+  id: string
+): Promise<{ id: string; status: string; last_check: string }> {
+  return apiPost<{ id: string; status: string; last_check: string }>(
+    `/api/artifact/${encodeURIComponent(id)}/recheck`
+  )
+}
+
+// ── 接入插件（v1.14.0）────────────────────────────────────────────────
+
+export interface PluginConfigProp {
+  type?: string
+  title?: string
+  description?: string
+  default?: string | number | boolean
+  enum?: string[]
+  minimum?: number
+  maximum?: number
+  'x-secret'?: boolean
+  'x-has-value'?: boolean
+}
+
+export interface PluginInfo {
+  id: string
+  name: string
+  version: string
+  description: string
+  icon: string
+  capabilities: string[]
+  builtin: boolean
+  entry_type: string
+  enabled: boolean
+  configured: boolean
+  config: Record<string, string | number | boolean | null>
+  config_schema: {
+    type: string
+    properties: Record<string, PluginConfigProp>
+    required: string[]
+  }
+}
+
+export function fetchPlugins(): Promise<{ items: PluginInfo[] }> {
+  return apiGet('/api/plugin/list')
+}
+
+export function savePluginConfig(
+  id: string,
+  config: Record<string, unknown>
+): Promise<PluginInfo> {
+  return apiPut(`/api/plugin/${encodeURIComponent(id)}/config`, config)
+}
+
+export function testPlugin(id: string): Promise<{ detail: unknown }> {
+  return apiPost(`/api/plugin/${encodeURIComponent(id)}/test`)
+}
+
+export interface PluginSyncResult {
+  imported: number
+  skipped: number
+  failed: number
+  total: number
+  items: unknown[]
+}
+
+export function syncPlugin(id: string, payload?: Record<string, unknown>): Promise<PluginSyncResult> {
+  return apiPost(`/api/plugin/${encodeURIComponent(id)}/sync`, payload ?? {})
+}
+
+export function fetchArtifactList(
+  kind?: string
+): Promise<{ items: ArtifactDetail[]; total: number }> {
+  return apiGet<{ items: ArtifactDetail[]; total: number }>(
+    `/api/artifact/list${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`
+  )
+}
+
+export function reindexArtifacts(): Promise<{
+  created: number
+  updated: number
+  pruned: number
+  total: number
+}> {
+  return apiPost('/api/artifact/reindex', { prune: true })
+}
+
 // ── 知识库契约类型（v1.7.0 R2a，见 contract/api.md §wiki）──
 
 export interface WikiStats {
@@ -98,7 +319,7 @@ export interface WikiPageItem {
   author: string
   created_at: string | null
   updated_at: string | null
-  source?: string
+  source?: 'local' | 'common' | string
 }
 
 export interface WikiGraphNode {
@@ -147,6 +368,51 @@ export function fetchWikiGraph(): Promise<WikiGraph> {
   return apiGet<WikiGraph>('/api/wiki/graph')
 }
 
+// v1.9.0 P3b：库内（DB）与磁盘（concepts/*.md）对账，供"点数字看差集"
+export interface WikiReconcile {
+  db_count: number
+  file_count: number
+  db_only: { slug: string; title: string }[]
+  file_only: { slug: string; title: string }[]
+}
+
+// v1.9.0 P3d：知识库的两类来源（文章 / 记忆）
+export interface WikiSourceArticle {
+  title: string
+  path: string
+  rel: string
+  state: 'compiled' | 'stale' | 'new'
+  modified: number
+  promoted: boolean
+}
+
+export interface WikiSourceMemory {
+  slug: string
+  kind: string
+  status: string
+  source: string
+  created_at: string
+}
+
+export interface WikiSources {
+  articles: WikiSourceArticle[]
+  article_counts: { compiled: number; stale: number; new: number }
+  /** 未晋升的记忆条数（知识库不列记忆，只给个数做跳转入口） */
+  memory_count: number
+}
+
+export function fetchWikiSources(): Promise<WikiSources> {
+  return apiGet<WikiSources>('/api/wiki/sources')
+}
+
+export function runWikiCompile(incremental = true): Promise<unknown> {
+  return apiPost<unknown>('/api/wiki/compile', { incremental })
+}
+
+export function fetchWikiReconcile(): Promise<WikiReconcile> {
+  return apiGet<WikiReconcile>('/api/wiki/reconcile')
+}
+
 // ── 图片契约类型（v1.7.0 R2b，见 contract/api.md §1.5）──
 
 export interface PictureTreeNode {
@@ -183,64 +449,38 @@ export function pictureImageUrl(img: string): string {
   return `/api/picture/image?img=${encodeURIComponent(img)}`
 }
 
-// ── 待办契约类型（v1.7.0 R2b，见 contract/api.md §1.6）──
+// ── 图片页增删（v1.9.0 P2c）──
+// 后端：POST /folder（建夹）、DELETE /folder（删夹）、POST /upload（multipart）、
+//       POST /delete-images（按相对路径批量删）
 
-export interface TodoItem {
-  id: number
-  title: string
-  done: boolean
-  priority: string
-  related_slug: string | null
-  source: string
-  status: string
-  created_at: string
-  updated_at: string
+export function createPictureFolder(
+  parentPath: string,
+  name: string,
+  icon = 'open_file_folder'
+): Promise<{ path: string; name: string }> {
+  return apiPost<{ path: string; name: string }>('/api/picture/folder', {
+    parent_path: parentPath,
+    name,
+    icon,
+  })
 }
 
-export function fetchTodos(): Promise<TodoItem[]> {
-  return apiGet<TodoItem[]>('/api/todos')
+export function deletePictureFolder(path: string): Promise<null> {
+  return apiDelete<null>('/api/picture/folder', { path })
 }
 
-export function createTodo(title: string): Promise<TodoItem> {
-  return apiPost<TodoItem>('/api/todos', { title })
+export function deletePictureImages(paths: string[]): Promise<{ deleted: number }> {
+  return apiPost<{ deleted: number }>('/api/picture/delete-images', { paths })
 }
 
-export function updateTodo(id: number, patch: { done?: boolean }): Promise<TodoItem> {
-  return apiPut<TodoItem>(`/api/todos/${id}`, patch)
-}
-
-export function deleteTodo(id: number): Promise<null> {
-  return apiDelete<null>(`/api/todos/${id}`)
-}
-
-export function clearDoneTodos(): Promise<null> {
-  return apiPost<null>('/api/todos/clear-done')
-}
-
-// ── 自动化契约类型（v1.7.0 R2b，见 contract/api.md §1.7）──
-
-export interface AutomationTask {
-  id: number
-  name: string
-  prompt: string
-  mcp_servers: string
-  cron_expression: string
-  schedule_config: string
-  start_date: string | null
-  end_date: string | null
-  is_active: boolean
-  last_run: string | null
-  last_result: string
-  created_at: string | null
-  updated_at: string | null
-}
-
-export function fetchAutomationTasks(): Promise<AutomationTask[]> {
-  return apiGet<AutomationTask[]>('/api/automation/tasks')
-}
-
-export function toggleAutomationTask(id: number): Promise<AutomationTask> {
-  return apiPost<AutomationTask>(`/api/automation/tasks/${id}/toggle`)
+export function uploadPictureImages(
+  targetFolder: string,
+  files: File[]
+): Promise<{ count: number }> {
+  const form = new FormData()
+  if (targetFolder) form.append('target_folder', targetFolder)
+  for (const f of files) form.append('files', f)
+  return apiUpload<{ count: number }>('/api/picture/upload', form)
 }
 
 // ── 记忆契约类型（v1.7.0 R2b，见 contract/api.md §1.4）──
@@ -253,6 +493,8 @@ export interface MemoryItem {
   body: string
   body_length: number
   created_at: string
+  source?: string
+  related_concepts?: { slug: string; title: string }[]
 }
 
 export interface MemoryList {
@@ -262,352 +504,117 @@ export interface MemoryList {
   status: string | null
 }
 
-export function fetchMemoryList(): Promise<MemoryList> {
-  return apiGet<MemoryList>('/api/memory/list')
+export function fetchMemoryList(status?: string, limit = 500): Promise<MemoryList> {
+  const qs = new URLSearchParams({ limit: String(limit) })
+  if (status) qs.set('status', status)
+  return apiGet<MemoryList>(`/api/memory/list?${qs.toString()}`)
 }
 
-// ── 角色契约类型（v1.7.0 R2b，走 traveler-svc，见 contract/api.md §2）──
-
-export interface RoleItem {
-  id: string
-  name: string
-  prompt: string
-  can_read: string[]
-  can_write: string[]
-  forbidden: string[]
-  skills_allowed: string[]
+// v1.9.0 P3c：记忆的三个写操作（撤回 / 晋升 / 新增）
+export function forgetMemory(slug: string): Promise<{ slug: string; status: string }> {
+  return apiPost<{ slug: string; status: string }>('/api/memory/forget', { slug })
 }
 
-export function fetchRoles(): Promise<RoleItem[]> {
-  return apiGet<RoleItem[]>('/api/traveler/roles')
-}
-
-// ── 需求契约类型（v1.7.0 R2b，走 traveler-svc，见 contract/api.md §2）──
-
-export interface DemandItem {
-  id: string
-  project: string
-  title: string
+export interface MemoryOne {
+  slug: string
+  kind: string
   status: string
-  created_at: string
-  source: string
   body: string
-  tickets: string[]
+  source?: string
+  created_at?: string
 }
 
-export function fetchDemands(): Promise<DemandItem[]> {
-  return apiGet<DemandItem[]>('/api/traveler/demands')
+export function fetchMemoryOne(slug: string): Promise<MemoryOne> {
+  return apiGet<MemoryOne>(`/api/memory/one?slug=${encodeURIComponent(slug)}`)
 }
 
-// ── 工单契约类型（v1.7.0 R3a，走 traveler-svc，见 contract/api.md §2.3；字段按 §15.3 实核）──
-
-export interface TicketRow {
-  id: string
-  demand: string
-  title: string
-  project: string
-  route: string
-  route_version: number | string
-  status: string
-  current_step: string
-  workspace: string
-  created_at: string
-  finished_at: string
-  stage: string
-  stage_label: string
-  stage_since: string
-  need_human?: boolean
-}
-
-export interface TicketList {
-  items: TicketRow[]
-}
-
-export interface TicketStep {
-  id: string
-  type?: string
-  role?: string
-  exit?: string
-  gate?: string[]
-  optional?: boolean
-  on?: Record<string, string>
-}
-
-export interface TicketRoute {
-  route: string
-  version: number | string
-  title?: string
-  workspace_required?: boolean
-  plan?: string[]
-  allowed?: string[]
-  steps?: TicketStep[]
-}
-
-export interface TicketDemand {
-  id: string
-  title?: string
-  project?: string
-  status?: string
-  body?: string
-  tickets?: string[]
-}
-
-export interface TicketChat {
-  id: string
-  step?: string
-  status?: string
-  verdict?: string
-  role_id?: string
-  [key: string]: unknown
-}
-
-export interface TicketDetail {
-  ticket: Record<string, unknown>
-  route: TicketRoute | null
-  demand: TicketDemand | null
-  chats: TicketChat[]
-  awaiting_human: AwaitingHuman | null
-  stage: string
-  stage_label: string
-  stage_since: string
-  plan_path: string[]
-  actual_path: string[]
-  deviations: unknown[]
-}
-
-export function fetchTickets(stage?: string): Promise<TicketList> {
-  const q = stage ? `?stage=${encodeURIComponent(stage)}&limit=200` : '?limit=200'
-  return apiGet<TicketList>(`/api/traveler/tickets${q}`)
-}
-
-export function fetchTicketDetail(id: string): Promise<TicketDetail> {
-  return apiGet<TicketDetail>(`/api/traveler/tickets/${encodeURIComponent(id)}`)
-}
-
-// ── R3b 写操作 + 事件流（v1.7.0，见 contract/api.md §2.3 与 §16.3）──
-
-export interface ChatEvent {
-  seq: number
-  type: string
-  payload: Record<string, unknown>
-  ts: string
-}
-
-export interface AwaitingHuman {
-  step: string
-  chat_id: string
-  verdict: string
-  since: string
-  attention_id: string
-  question: string
-  options: string[]
-}
-
-export interface TicketMessageAck {
-  chat_id: string
-  seq: number
-  job_id: string
-  queued: boolean
-}
-
-// 写操作返回后端落盘后的 ticket（message 例外：返回 {chat_id, seq, job_id, queued}）
-export function startTicket(id: string): Promise<Record<string, unknown>> {
-  return apiPost<Record<string, unknown>>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/start`
+export function promoteMemory(
+  slug: string
+): Promise<{ status: string; article_path: string; compile: string }> {
+  return apiPost<{ status: string; article_path: string; compile: string }>(
+    '/api/memory/promote',
+    { slug }
   )
 }
 
-export function resumeTicket(id: string): Promise<Record<string, unknown>> {
-  return apiPost<Record<string, unknown>>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/resume`
-  )
+export function rememberMemory(
+  body: string,
+  kind = 'other',
+  slug?: string
+): Promise<{ slug: string; status: string; kind: string }> {
+  return apiPost<{ slug: string; status: string; kind: string }>('/api/memory/remember', {
+    body,
+    kind,
+    ...(slug ? { slug } : {}),
+  })
 }
 
-export function cancelTicket(id: string): Promise<Record<string, unknown>> {
-  return apiPost<Record<string, unknown>>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/cancel`
-  )
+// ── 能力中心（v1.9.0 P2b）：Skill / MCP 只读清单 ──
+
+export interface SkillItem {
+  name: string
+  description: string
+  version: string
+  updated_at: string
+  when_to_use: string
+  enabled: boolean
+  author: string
+  maintainer: string
+  license: string
+  category: string
+  tags: string[]
+  allowed_tools: string[]
+  path: string
+  root: string
+  root_label: string
+  installed: boolean
 }
 
-export function skipTicketStep(
-  id: string,
-  step: string,
-  reason: string
-): Promise<Record<string, unknown>> {
-  return apiPost<Record<string, unknown>>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/step/${encodeURIComponent(step)}/skip`,
-    { reason }
-  )
+export interface SkillList {
+  items: SkillItem[]
+  installed: number
+  available: number
+  roots: { path: string; label: string; installed: boolean }[]
 }
 
-export function decideTicketStep(
-  id: string,
-  step: string,
-  body: { action: string; reason?: string; target?: string; note?: string }
-): Promise<Record<string, unknown>> {
-  return apiPost<Record<string, unknown>>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/step/${encodeURIComponent(step)}/decide`,
-    body
-  )
+export function fetchSkills(): Promise<SkillList> {
+  return apiGet<SkillList>('/api/hub/skills')
 }
 
-export function sendTicketMessage(
-  id: string,
-  text: string
-): Promise<TicketMessageAck> {
-  return apiPost<TicketMessageAck>(
-    `/api/traveler/tickets/${encodeURIComponent(id)}/message`,
-    { text }
-  )
+export interface SkillImportResult {
+  name: string
+  entry: string
+  kind: 'dir' | 'file'
+  path: string
+  files: string[]
+  source_url: string
+  download_url: string
+  imported: boolean
 }
 
-export function fetchChatEvents(
-  chatId: string,
-  afterSeq?: number,
-  limit = 100
-): Promise<ChatEvent[]> {
-  const q = new URLSearchParams({ limit: String(limit) })
-  if (afterSeq != null && afterSeq > 0) q.set('after_seq', String(afterSeq))
-  return apiGet<ChatEvent[]>(
-    `/api/traveler/chats/${encodeURIComponent(chatId)}/events?${q.toString()}`
-  )
+export function importSkillByUrl(url: string): Promise<SkillImportResult> {
+  return apiPost<SkillImportResult>('/api/hub/skills/import', { url })
 }
 
-// ── R4a 会话详情契约（v1.7.0，见 contract/api.md §17）──
-
-export interface ChatDetail {
-  id: string
-  ticket_id: string | null
-  project: string | null
-  parent_id: string | null
-  step: string | null
-  role_id: string | null
-  dsh_session_id: string | null
-  status: string
-  verdict: string | null
-  verdict_raw: string | null
-  code: string | null
-  started_at: string | null
-  finished_at: string | null
-  tokens_in: number
-  tokens_out: number
+export interface McpServerItem {
+  name: string
+  transport: string
+  endpoint: string
+  source: string
+  tools: number | null
+  tool_names: string[]
+  note: string
+  installed: boolean
 }
 
-export interface ChatSummaryRow {
-  id: string
-  step: string
-  round: number
-  status: string
-  verdict: string | null
-  role: string
-  started_at: string | null
-  finished_at: string | null
-  duration_ms: number | null
-  tokens_in: number
-  tokens_out: number
-  tokens_total: number
-  tools_count: number
-  conclusion: string
-  evidence: string[]
+export interface McpServerList {
+  items: McpServerItem[]
+  installed: number
+  available: number
 }
 
-export interface TicketSummary {
-  ticket: {
-    id: string
-    status: string
-    stage: string
-    stage_label: string
-    stage_since: string
-    current_step: string
-    route: string
-    route_version: number | string
-    workspace: string
-  }
-  steps: { id: string; type: string }[]
-  chats: ChatSummaryRow[]
-  summary: {
-    total_ms: number | null
-    tokens_total: number
-    tools_total: number
-    deviations_count: number
-    rework_count: number
-    verifier: string
-  }
-}
-
-export function fetchChatDetail(chatId: string): Promise<ChatDetail> {
-  return apiGet<ChatDetail>(`/api/traveler/chat/${encodeURIComponent(chatId)}`)
-}
-
-export function fetchTicketSummary(ticketId: string): Promise<TicketSummary> {
-  return apiGet<TicketSummary>(
-    `/api/traveler/tickets/${encodeURIComponent(ticketId)}/summary`
-  )
-}
-
-// ── 工艺路线 / 会话总览契约（v1.7.0 R5c-2 只读，走 traveler-svc，见 contract/api.md §2.3）──
-
-export interface RouteStep {
-  id: string
-  type?: string
-  role?: string
-  actor?: string
-  exit?: string
-  gate?: string[]
-  optional?: boolean
-  on?: Record<string, string>
-  [key: string]: unknown
-}
-
-export interface RouteItem {
-  key: string
-  title: string
-  version: number | string
-  workspace_required: boolean
-  steps: RouteStep[]
-  valid: boolean
-  error_code: string | null
-  error_detail: string | null
-}
-
-export interface ChatRow {
-  id: string
-  ticket_id: string | null
-  project: string | null
-  step: string
-  round: number
-  role_id: string
-  role_name: string
-  status: string
-  verdict: string | null
-  conclusion: string | null
-  tokens_total: number
-  duration_ms: number | null
-  started_at: string
-  finished_at: string
-  attention: boolean
-}
-
-export interface ChatList {
-  total: number
-  rows: ChatRow[]
-}
-
-export function fetchRoutes(): Promise<RouteItem[]> {
-  return apiGet<RouteItem[]>('/api/traveler/routes')
-}
-
-export function fetchChats(params?: {
-  status?: string
-  step?: string
-  role?: string
-}): Promise<ChatList> {
-  const q = new URLSearchParams()
-  if (params?.status) q.set('status', params.status)
-  if (params?.step) q.set('step', params.step)
-  if (params?.role) q.set('role', params.role)
-  const qs = q.toString()
-  return apiGet<ChatList>(`/api/traveler/chats${qs ? `?${qs}` : ''}`)
+export function fetchMcpServers(): Promise<McpServerList> {
+  return apiGet<McpServerList>('/api/hub/mcp-servers')
 }
 
 // ── 设置契约类型（v1.7.0 R5a，见 contract/api.md §1.9 实测发现）──
@@ -628,10 +635,13 @@ export interface VersionInfo {
 
 export interface PathInfo {
   resource_path: string
+  saved_resource_path?: string
+  restart_required?: boolean
   data_dir: string
   instance_path: string
   mcp_dir: string
   skills_dir: string
+  shared_dir?: string
 }
 
 export interface LlmProviders {
@@ -659,11 +669,6 @@ export interface EmbeddingConfig {
   is_active: boolean
 }
 
-export interface DshInfo {
-  config: Record<string, unknown>
-  status: Record<string, unknown>
-}
-
 export interface LlmTestResult {
   success: boolean
   message: string
@@ -675,6 +680,25 @@ export function fetchVersion(): Promise<VersionInfo> {
 
 export function fetchPath(): Promise<PathInfo> {
   return apiGet<PathInfo>('/api/settings/path')
+}
+
+export function savePath(body: {
+  resource_path: string
+}): Promise<{
+  resource_path: string
+  active_resource_path?: string
+  restart_required?: boolean
+  created_dirs: string[]
+}> {
+  return apiPost<{
+    resource_path: string
+    active_resource_path?: string
+    restart_required?: boolean
+    created_dirs: string[]
+  }>(
+    '/api/settings/path',
+    body,
+  )
 }
 
 export function fetchLlmProviders(): Promise<LlmProviders> {
@@ -735,6 +759,301 @@ export function testEmbedding(): Promise<LlmTestResult> {
   return apiPost<LlmTestResult>('/api/embedding/test')
 }
 
-export function fetchDsh(): Promise<DshInfo> {
-  return apiGet<DshInfo>('/api/settings/dsh')
+// ── 文章（legacy DB 表 /api/articles，与文件型文章两套并存）──
+
+export interface LegacyArticle {
+  id: number
+  title: string
+  content: string
+  folder_id: number | null
+  created_at: string
+  updated_at: string
 }
+
+export interface LegacyArticleDraft {
+  title: string
+  content?: string
+  folder_id?: number | null
+}
+
+export function fetchLegacyArticles(): Promise<LegacyArticle[]> {
+  return apiGet<LegacyArticle[]>('/api/articles')
+}
+
+export function createLegacyArticle(body: LegacyArticleDraft): Promise<LegacyArticle> {
+  return apiPost<LegacyArticle>('/api/articles', body)
+}
+
+export function fetchLegacyArticle(id: number): Promise<LegacyArticle> {
+  return apiGet<LegacyArticle>(`/api/articles/${id}`)
+}
+
+export function updateLegacyArticle(
+  id: number,
+  body: Partial<LegacyArticleDraft>
+): Promise<LegacyArticle> {
+  return apiPut<LegacyArticle>(`/api/articles/${id}`, body)
+}
+
+export function deleteLegacyArticle(id: number): Promise<null> {
+  return apiDelete<null>(`/api/articles/${id}`)
+}
+
+// ── 文章编辑器附件 / 排序 / 目录元信息 / emoji ──
+
+export function saveArticleSortOrder(
+  folderPath: string,
+  sortOrder: string[]
+): Promise<unknown> {
+  return apiPost<unknown>('/api/article/sort-order', {
+    folder_path: folderPath,
+    sort_order: sortOrder,
+  })
+}
+
+export function initArticlePaths(): Promise<{ article_path: string; img_path: string }> {
+  return apiPost<{ article_path: string; img_path: string }>('/api/article/init-paths')
+}
+
+export function uploadArticleAttachments(
+  files: File[]
+): Promise<{ uploaded: string[]; attachments_path: string }> {
+  const form = new FormData()
+  for (const f of files) form.append('files', f)
+  return apiUpload<{ uploaded: string[]; attachments_path: string }>(
+    '/api/article/upload-attachment',
+    form
+  )
+}
+
+export interface ArticleAttachmentItem {
+  name: string
+  size: number
+  modified: number
+}
+
+export interface ArticleAttachmentList {
+  attachments: ArticleAttachmentItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export function fetchArticleAttachments(
+  page = 1,
+  pageSize = 20
+): Promise<ArticleAttachmentList> {
+  const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
+  return apiGet<ArticleAttachmentList>(`/api/article/attachments?${q.toString()}`)
+}
+
+/** 附件下载地址（后端 send_file，非 JSON 载荷，故只给 URL）。 */
+export function articleAttachmentUrl(file: string): string {
+  return `/api/article/attachment?file=${encodeURIComponent(file)}`
+}
+
+export function deleteArticleAttachment(file: string): Promise<null> {
+  return apiDelete<null>('/api/article/attachment', { file })
+}
+
+/** 文章内图片地址（固定路径 + 查询参数，无 <name> 路径段）。 */
+export function articleImageUrl(imagePath: string, img: string): string {
+  const q = new URLSearchParams({ image_path: imagePath, img })
+  return `/api/article/image/?${q.toString()}`
+}
+
+export interface ArticleFolderMeta {
+  icon: string
+  name: string
+  description?: string
+}
+
+export function fetchArticleFolderMeta(path: string): Promise<ArticleFolderMeta> {
+  return apiGet<ArticleFolderMeta>(
+    `/api/article/folder-meta?path=${encodeURIComponent(path)}`
+  )
+}
+
+export function saveArticleFolderMeta(
+  path: string,
+  meta: Record<string, unknown>
+): Promise<null> {
+  return apiPost<null>('/api/article/folder-meta', { path, ...meta })
+}
+
+/** emoji 图标地址（后端静态 PNG，非 JSON 载荷）。 */
+export function articleEmojiUrl(name: string): string {
+  return `/api/article/emoji/${encodeURIComponent(name)}`
+}
+
+// ── 知识库（编译状态 / 向量索引 / 查询 / 同步 / 导入）──
+
+export interface WikiCompileStatus {
+  running: boolean
+  progress: string
+  errors: string[]
+  completed: number
+  total: number
+}
+
+export function fetchWikiCompileStatus(): Promise<WikiCompileStatus> {
+  return apiGet<WikiCompileStatus>('/api/wiki/status')
+}
+
+export interface WikiEmbeddingsStatus {
+  indexed_count: number
+  index_exists: boolean
+  configured: boolean
+  model: string | null
+  engine: string
+}
+
+export function fetchWikiEmbeddingsStatus(): Promise<WikiEmbeddingsStatus> {
+  return apiGet<WikiEmbeddingsStatus>('/api/wiki/embeddings/status')
+}
+
+export function buildWikiEmbeddings(): Promise<{ message: string }> {
+  return apiPost<{ message: string }>('/api/wiki/embeddings/build')
+}
+
+export function deleteWikiPage(slug: string): Promise<null> {
+  return apiDelete<null>(`/api/wiki/pages/${encodeURIComponent(slug)}`)
+}
+
+export function updateWikiPage(
+  slug: string,
+  payload: { title?: string; summary?: string; body?: string }
+): Promise<WikiPageItem> {
+  return apiPut<WikiPageItem>(`/api/wiki/pages/${encodeURIComponent(slug)}`, payload)
+}
+
+export function fetchWikiIndex(): Promise<{ content: string }> {
+  return apiGet<{ content: string }>('/api/wiki/index')
+}
+
+export interface WikiQueryResult {
+  answer: string
+  sources: string[]
+}
+
+export function queryWiki(question: string, save = false): Promise<WikiQueryResult> {
+  return apiPost<WikiQueryResult>('/api/wiki/query', { question, save })
+}
+
+export interface WikiQueryItem {
+  slug: string
+  title: string
+  file: string
+}
+
+export function fetchWikiQueries(): Promise<WikiQueryItem[]> {
+  return apiGet<WikiQueryItem[]>('/api/wiki/queries')
+}
+
+export function fetchWikiQuery(slug: string): Promise<{ slug: string; content: string }> {
+  return apiGet<{ slug: string; content: string }>(
+    `/api/wiki/queries/${encodeURIComponent(slug)}`
+  )
+}
+
+export function fetchWikiSyncStatus(): Promise<Record<string, unknown>> {
+  return apiGet<Record<string, unknown>>('/api/wiki/sync/status')
+}
+
+export function triggerWikiSync(): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>('/api/wiki/sync')
+}
+
+export function submitWikiToPublic(slug: string): Promise<Record<string, unknown>> {
+  return apiPost<Record<string, unknown>>('/api/wiki/submit', { slug })
+}
+
+export interface SapImportResult {
+  total: number
+  imported: number
+  skipped: number
+  errors: number
+  dry_run?: boolean
+}
+
+export function importSapMaterials(
+  body: { db_path?: string; batch?: number; dry_run?: boolean }
+): Promise<SapImportResult> {
+  return apiPost<SapImportResult>('/api/wiki/import-sap', body)
+}
+
+// ── 图片：文件夹图标 ──
+
+export function updatePictureFolderIcon(
+  path: string,
+  icon: string
+): Promise<{ icon: string }> {
+  return apiPost<{ icon: string }>('/api/picture/folder-icon', { path, icon })
+}
+
+// ── 共享中心（浏览 / 详情 / 安装 / 发布 / 我的）──
+
+export interface SharedItem {
+  name: string
+  type: string
+  version: string
+  description: string
+  author: string
+  source_level: string
+  requires_dsh: string
+  requires_mcp: string[]
+  install: Record<string, unknown>
+  manifest: Record<string, unknown>
+  path: string
+}
+
+export function fetchSharedItems(): Promise<SharedItem[]> {
+  return apiGet<SharedItem[]>('/api/shared/items')
+}
+
+export function fetchSharedItem(path: string): Promise<SharedItem> {
+  return apiGet<SharedItem>(`/api/shared/items/${encodeURIComponent(path)}`)
+}
+
+export interface SharedInstallResult {
+  installed: boolean
+  dest?: string
+  patch_path?: string
+  name?: string
+  url?: string
+  message: string
+}
+
+export function installSharedItem(path: string): Promise<SharedInstallResult> {
+  return apiPost<SharedInstallResult>('/api/shared/install', { path })
+}
+
+export interface SharedPublishDraft {
+  type: 'skill' | 'agent'
+  name: string
+  content: string
+  description?: string
+  version?: string
+  author?: string
+  source_level?: string
+  install?: Record<string, unknown>
+}
+
+export interface SharedPublishResult {
+  published: boolean
+  type: string
+  name: string
+  path: string
+  git: string
+  warning?: string
+}
+
+export function publishSharedItem(body: SharedPublishDraft): Promise<SharedPublishResult> {
+  return apiPost<SharedPublishResult>('/api/shared/publish', body)
+}
+
+export function fetchMySharedItems(author?: string): Promise<SharedItem[]> {
+  const q = author ? `?author=${encodeURIComponent(author)}` : ''
+  return apiGet<SharedItem[]>(`/api/shared/mine${q}`)
+}
+

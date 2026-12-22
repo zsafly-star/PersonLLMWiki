@@ -1,7 +1,7 @@
 """应用启动序列（v1.3.0 R1.3 自 apps/plw/app.py 外置）。
 
 apps/plw/app.py 只保留应用装配与路由；加播种源/启动步骤改这里，不再改启动流程主体。
-顺序：self-update → 播种 → 目录 → 建表 → 迁移 → Phase2 → 调度器 → 内置服务 → DSH。
+顺序：self-update → 播种 → 目录 → 建表 → 迁移 → Phase2 → 调度器 → 内置服务。
 
 必须在 Flask app_context 内调用。
 """
@@ -128,25 +128,88 @@ def run_startup(app):
             print(f'[SelfUpdate] 自更新失败（非致命）: {e}')
     threading.Thread(target=_async_self_update, name="self-update", daemon=True).start()
 
+    # ===== 旧版数据目录迁入资源根 =====
+    # 旧版 INSTANCE/CONFIG/MCP/SKILLS/SHARED 在 ~/.personllmwiki 下；新版统一在
+    # RESOURCE_BASE_PATH 下。仅当目标缺失/为空时复制并校验哈希，源目录保留；
+    # 迁移失败会中断启动，避免在空目录上新建数据库造成「数据看起来丢失」。
+    from common.data_root import (
+        migrate_legacy_data, migrate_skills_to_shared, migrate_mcp_to_shared,
+        sync_stable_skills_link)
+    _mig_report = migrate_legacy_data(Config.USER_DATA_DIR, Config.RESOURCE_BASE_PATH)
+    for _item in _mig_report['migrated']:
+        print(f"[Migrate] 已迁入 {_item['name']}: {_item['files']} 个文件 → "
+              f"{_item['target']}（源目录保留）")
+    for _item in _mig_report['skipped']:
+        if _item['reason'] == 'target_non_empty':
+            print(f"[Migrate] 目标已有数据，跳过 {_item['name']}（未覆盖）")
+    for _b in _mig_report['backups']:
+        print(f"[Migrate] 旧目标已备份: {_b['from']} → {_b['to']}")
+    if _mig_report['errors']:
+        raise RuntimeError('数据目录迁移未完成，已中止启动以保护数据：'
+                           + '; '.join(_mig_report['errors']))
+
+    # ===== 旧 skills 合并到全局共享技能目录并建兼容链接 =====
+    _skills_mig = migrate_skills_to_shared(Config.RESOURCE_BASE_PATH)
+    if _skills_mig['status'] == 'migrated':
+        print(f"[Migrate] Skills 已合并到全局共享目录: {len(_skills_mig['copied'])} 个文件 → "
+              f"{_skills_mig['target']}；旧目录备份: {_skills_mig['backup']}")
+        if _skills_mig['conflicts']:
+            print(f"[Migrate] Skills 有 {len(_skills_mig['conflicts'])} 个同名冲突文件，"
+                  '已保留共享目录版本，旧文件在备份中')
+    if _skills_mig['link_error']:
+        print(f"[Migrate] Skills 兼容链接创建失败（不影响共享目录使用）: "
+              f"{_skills_mig['link_error']}")
+    if _skills_mig['errors']:
+        raise RuntimeError('Skills 共享目录迁移未完成，已中止启动以保护数据：'
+                           + '; '.join(_skills_mig['errors']))
+
+    # ===== 旧 mcp 合并到全局共享 MCP 目录并建兼容链接 =====
+    _mcp_mig = migrate_mcp_to_shared(Config.RESOURCE_BASE_PATH)
+    if _mcp_mig['status'] == 'migrated':
+        print(f"[Migrate] MCP 已合并到全局共享目录: {len(_mcp_mig['copied'])} 个文件 → "
+              f"{_mcp_mig['target']}；旧目录备份: {_mcp_mig['backup']}")
+        if _mcp_mig['conflicts']:
+            print(f"[Migrate] MCP 有 {len(_mcp_mig['conflicts'])} 个同名冲突文件，"
+                  '已保留共享目录版本，旧文件在备份中')
+    if _mcp_mig['link_error']:
+        print(f"[Migrate] MCP 兼容链接创建失败（不影响共享目录使用）: "
+              f"{_mcp_mig['link_error']}")
+    if _mcp_mig['errors']:
+        raise RuntimeError('MCP 共享目录迁移未完成，已中止启动以保护数据：'
+                           + '; '.join(_mcp_mig['errors']))
+
     # ===== 播种逻辑：智能同步 seed/ 到用户目录 =====
-    # seed 有变化/新增 → 覆盖/追加；用户自建文件不删除
+    # seed 只提供 PLW 无阻碍运行所需的基线工具；已有文件默认可由用户维护，
+    # 修改/停用不会被 seed 升级覆盖，自建/新增的同类型服务保留。
     _seed_smart_sync(
         os.path.join(Config.SEED_DIR, 'mcp'),
         Config.MCP_DIR,
-        'MCP 服务')
+        'MCP 服务',
+        protect_user_edits=True)
     _seed_smart_sync(
         os.path.join(Config.SEED_DIR, 'skills'),
         Config.SKILLS_DIR,
-        'Skills 技能')
+        'Skills 技能',
+        protect_user_edits=True)  # 全局共享技能由用户维护，seed 只补缺不覆盖用户修改
     _seed_smart_sync(
-        os.path.join(Config.SEED_DIR, 'traveler'),
-        Config.TRAVELER_PATH,
-        '随工单(路线/角色)',
-        protect_user_edits=True)  # 角色/路线可在界面编辑，用户改过则不覆盖（PRD §10.5 R2 / A19）
+        os.path.join(Config.SEED_DIR, 'plugins'),
+        Config.PLUGIN_PATH,
+        '接入插件',
+        protect_user_edits=True)  # v1.14.0：随包插件，用户改过 adapter 就不覆盖
+
+    # ===== 外部智能体稳定技能入口 =====
+    # 锚点下 links/skills 固定指向当前 shared/skills；更换资源路径后 DSH 无需改配置。
+    _skills_link = sync_stable_skills_link()
+    if _skills_link['status'] in ('created', 'updated'):
+        print(f"[Link] 稳定技能入口: {_skills_link['link_path']} -> "
+              f"{_skills_link['target_path']}")
+    elif _skills_link['status'] in ('error', 'skipped_not_link'):
+        print(f"[Link] 稳定技能入口未更新（非致命）: {_skills_link['error']}")
 
     # ===== 创建目录 =====
-    # 用户数据目录
+    # 数据目录（均在 RESOURCE_BASE_PATH 下）
     os.makedirs(Config.INSTANCE_PATH, exist_ok=True)
+    os.makedirs(Config.CONFIG_DIR, exist_ok=True)
 
     # 用户内容目录
     _content_dirs = [
@@ -154,6 +217,8 @@ def run_startup(app):
         app.config['IMAGE_PATH'],
         app.config['ATTACHMENT_PATH'],
         app.config['WIKI_PATH'],
+        app.config['ARTIFACTS_PATH'],
+        app.config['PLUGIN_PATH'],
     ]
     for d in _content_dirs:
         os.makedirs(d, exist_ok=True)
@@ -168,18 +233,14 @@ def run_startup(app):
     # ===== 建表与迁移 =====
     # 导入全部 model，让 db.create_all() 能建全量表（自 app.py 迁入）
     from domains.knowledge.wiki.models import WikiPage  # noqa: F401
-    from domains.ops.automation.models import AutomationTask, TaskRun  # noqa: F401  # ARCH-ALLOW: orchestrator 例外
-    from domains.shell.weather.models import WeatherConfig  # noqa: F401  # ARCH-ALLOW: orchestrator 例外（common→domains.shell.weather）
+    from domains.knowledge.artifact.models import Artifact, ArtifactDerived  # noqa: F401  # v1.10.0 P4
+    from domains.knowledge.folder.models import Folder  # noqa: F401  # v2.2 folder 路由裁撤后仍需建表（article.folder_id 外键）
     from common.llm_config import LLMProviderConfig  # noqa: F401
     from common.embedding_config import EmbeddingConfig  # noqa: F401
     db.create_all()
     from common.migrate import run_migrations
     run_migrations(
         app.config['SQLALCHEMY_DATABASE_URI'].replace('sqlite:///', ''))
-
-    # v1.5.0 P1 R1.4：随工单已独立为 traveler-svc（本仓 traveler-svc/），
-    # 僵死收口（reap_interrupted / reap_chats）与 TravelerRun 建表随迁，
-    # PLW 侧不再执行；库中三张 traveler 旧表保留不动。
 
     # Phase 2: personal 模式下启动时尝试同步公共库
     if Config.INSTANCE_MODE == 'personal' and Config.COMMON_RESOURCE_PATH:
@@ -209,21 +270,3 @@ def run_startup(app):
             init_all_async()
     except Exception as e:
         print(f"[Builtin] 启动失败（非致命）: {e}")
-
-    # DeepSeek Harness 自动拉起（auto_start）：后台线程启动，不阻塞应用启动
-    try:
-        if is_main_worker:
-            from common import dsh_bridge
-            if dsh_bridge.get_config().get('auto_start'):
-                def _auto_start_dsh():
-                    try:
-                        result = dsh_bridge.start()
-                        if not result.get('started'):
-                            print(f"[DSH] 自动启动未成功: {result.get('error')}")
-                    except Exception as _e:
-                        print(f"[DSH] 自动启动失败（非致命）: {_e}")
-
-                threading.Thread(target=_auto_start_dsh, name='dsh-auto-start', daemon=True).start()
-                print("[DSH] auto_start 已开启，正在后台拉起")
-    except Exception as e:
-        print(f"[DSH] auto_start 检查失败（非致命）: {e}")

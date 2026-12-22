@@ -6,6 +6,9 @@ MARKDOWN_EXTENSIONS = [
     'markdown.extensions.extra',
     'markdown.extensions.codehilite',
     'markdown.extensions.tables',
+    # v1.10.1 回归修复：没有 sane_lists 时，相邻的 `-` 列表与 `1.` 列表会被合并成
+    # 第一个列表的类型（有序列表变圆点）。加上它，切换标记类型即新起一个列表。
+    'markdown.extensions.sane_lists',
 ]
 
 
@@ -21,22 +24,33 @@ def render_markdown(content):
 
 
 def _convert_task_lists(html_content):
-    """将 <li>[ ] 文本</li> / <li>[x] 文本</li> 转换为禁用复选框。"""
-    def replace_li(match):
-        prefix = match.group(1)  # <li> 或 <li ...>
-        checked = match.group(2).lower() == 'x'
-        rest = match.group(3)
-        checkbox = '<input type="checkbox" disabled{0} class="task-list-checkbox">'.format(
-            ' checked' if checked else ''
-        )
-        return '{0}{1} {2}</li>'.format(prefix, checkbox, rest)
+    """将 `[ ]` / `[x]` 列表项转成禁用复选框。
 
-    # 匹配 <li>[ ] ... 或 <li>[x] ... （兼容 <li> 带属性的情况）
-    pattern = re.compile(
+    两种形态都要认（v1.10.1 修）：
+      - 紧凑列表：`<li>[x] 文本</li>`
+      - 松散列表：`<li><p>[x] 文本</p></li>`（列表项之间有空行时 Python-Markdown 会包一层 <p>）
+    """
+    checkbox = ('<input type="checkbox" disabled{0} class="task-list-checkbox">')
+
+    def replace_tight(match):
+        prefix, mark, rest = match.group(1), match.group(2), match.group(3)
+        box = checkbox.format(' checked' if mark.lower() == 'x' else '')
+        return '{0}{1} {2}</li>'.format(prefix, box, rest)
+
+    def replace_loose(match):
+        prefix, mark, rest = match.group(1), match.group(2), match.group(3)
+        box = checkbox.format(' checked' if mark.lower() == 'x' else '')
+        return '{0}<p>{1} {2}</p></li>'.format(prefix, box, rest)
+
+    loose = re.compile(
+        r'(<li[^>]*>)\s*<p>\s*\[([ xX])\]\s*(.*?)</p>\s*</li>',
+        re.DOTALL,
+    )
+    tight = re.compile(
         r'(<li[^>]*>)\s*\[([ xX])\]\s*(.*?)</li>',
         re.DOTALL,
     )
-    return pattern.sub(replace_li, html_content)
+    return tight.sub(replace_tight, loose.sub(replace_loose, html_content))
 
 
 def _convert_wiki_links(html_content):

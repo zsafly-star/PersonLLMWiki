@@ -76,8 +76,7 @@ _AUTOMATION_TASK_DDL = """
     )
 """
 
-_AUTOMATION_TASK_RUN_DDL = """
-    CREATE TABLE automation_task_run (
+_AUTOMATION_TASK_RUN_DDL = """    CREATE TABLE automation_task_run (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         task_id INTEGER NOT NULL REFERENCES automation_task(id) ON DELETE CASCADE,
         started_at DATETIME,
@@ -85,6 +84,43 @@ _AUTOMATION_TASK_RUN_DDL = """
         status VARCHAR(20) DEFAULT 'running',
         result TEXT DEFAULT '',
         trigger VARCHAR(20) DEFAULT 'manual'
+    )
+"""
+
+_ARTIFACT_DDL = """
+    CREATE TABLE IF NOT EXISTS artifact (
+        id VARCHAR(40) PRIMARY KEY,
+        kind VARCHAR(32) NOT NULL,
+        title VARCHAR(300) DEFAULT '',
+        author VARCHAR(200) DEFAULT '',
+        published_at VARCHAR(40) DEFAULT '',
+        source_uri TEXT DEFAULT '',
+        method VARCHAR(40) DEFAULT '',
+        adapter VARCHAR(40) DEFAULT '',
+        adapter_ver VARCHAR(20) DEFAULT '',
+        captured_at VARCHAR(40) DEFAULT '',
+        original_path TEXT DEFAULT '',
+        sha256 VARCHAR(64) DEFAULT '',
+        size_bytes INTEGER DEFAULT 0,
+        mime VARCHAR(100) DEFAULT '',
+        meta_path TEXT DEFAULT '',
+        dir_path TEXT DEFAULT '',
+        created_at DATETIME,
+        updated_at DATETIME
+    )
+"""
+
+_ARTIFACT_DERIVED_DDL = """
+    CREATE TABLE IF NOT EXISTS artifact_derived (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        artifact_id VARCHAR(40) NOT NULL REFERENCES artifact(id) ON DELETE CASCADE,
+        role VARCHAR(24) NOT NULL,
+        path TEXT DEFAULT '',
+        status VARCHAR(16) DEFAULT 'pending',
+        error TEXT DEFAULT '',
+        extractor_ver VARCHAR(20) DEFAULT '',
+        updated_at DATETIME,
+        CONSTRAINT uq_artifact_derived_role UNIQUE (artifact_id, role)
     )
 """
 
@@ -167,6 +203,28 @@ MIGRATIONS = [
         'id': 'automation_task_run.table',
         'probe': _table_created('automation_task_run'),
         'sql': _AUTOMATION_TASK_RUN_DDL,
+    },
+    # v1.10.0 P4：产物两表（ORM 也会建，这里给老库补 + 与 create_all 双保险）
+    {
+        'id': 'artifact.table',
+        'probe': _table_created('artifact'),
+        'sql': _ARTIFACT_DDL,
+    },
+    {
+        'id': 'artifact_derived.table',
+        'probe': _table_created('artifact_derived'),
+        'sql': _ARTIFACT_DERIVED_DDL,
+    },
+    # v1.12.0：来源存活状态（网页会失效）
+    {
+        'id': 'artifact.source_status',
+        'probe': _column_added('artifact', 'source_status'),
+        'sql': "ALTER TABLE artifact ADD COLUMN source_status VARCHAR(16) DEFAULT ''",
+    },
+    {
+        'id': 'artifact.source_checked_at',
+        'probe': _column_added('artifact', 'source_checked_at'),
+        'sql': "ALTER TABLE artifact ADD COLUMN source_checked_at VARCHAR(40) DEFAULT ''",
     },
 ]
 
@@ -271,7 +329,7 @@ if __name__ == '__main__':
     import argparse
     import sys
 
-    # GBK 控制台中文输出乱码加固（与 traveler-svc/domain/migrate.py:290 一致）
+    # GBK 控制台中文输出乱码加固
     sys.stdout.reconfigure(encoding='utf-8')
 
     parser = argparse.ArgumentParser(
